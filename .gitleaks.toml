@@ -1,0 +1,7 @@
+# Règles par défaut de gitleaks, moins un faux positif : les raccourcis clavier de l'interface.
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Codes de touches, comme Ctrl+Shift+KeyO"
+regexes = ['''^(Ctrl\+|Alt\+|Shift\+)*(Key[A-Z]|Digit\d|Comma)$''']

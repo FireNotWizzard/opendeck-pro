@@ -22,7 +22,7 @@ impl Active {
 
 /// Heure locale, utilisable dans un nom de fichier.
 pub fn stamp() -> String {
-    chrono::Local::now().format("%Y-%m-%d %Hh%Mm%S").to_string()
+    jiff::ZonedDateTime::now().strftime("%Y-%m-%d %Hh%Mm%S").to_string()
 }
 
 impl App {

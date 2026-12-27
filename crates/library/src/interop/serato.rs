@@ -8,7 +8,7 @@ use lofty::file::AudioFile;
 use lofty::id3::v2::{Frame, GeneralEncapsulatedObject, Id3v2Tag};
 
 use super::{ForeignLibrary, ForeignList, ForeignTrack};
-use crate::error::{LibError, Result, reject};
+use crate::error::{LibError, Result, contained, reject};
 use crate::model::{Cue, CueKind};
 use crate::validate::clean_text;
 
@@ -98,6 +98,10 @@ fn id3(p: &Path) -> Option<Id3v2Tag> {
 }
 
 pub fn read_cues(p: &Path) -> Option<Vec<Cue>> {
+    contained(|| find_markers(p))?
+}
+
+fn find_markers(p: &Path) -> Option<Vec<Cue>> {
     let tag = id3(p)?;
     for f in &tag {
         if let Frame::Binary(b) = f

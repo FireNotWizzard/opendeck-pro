@@ -229,7 +229,7 @@ fn extract(archive: &Path, wanted: &[&str], out: &Path) -> Result<()> {
         let mut z = zip::ZipArchive::new(File::open(archive)?).map_err(bad)?;
         for i in 0..z.len() {
             let mut e = z.by_index(i).map_err(bad)?;
-            if let Some(to) = target(&e.name().replace('\\', "/")).filter(|_| e.is_file()) {
+            if let Some(to) = target(&e.name().map_err(bad)?.replace('\\', "/")).filter(|_| e.is_file()) {
                 save(&mut e, &to)?;
             }
         }

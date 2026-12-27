@@ -259,7 +259,7 @@ pub(crate) fn accept(tmp: &Path, dir: &Path, name: &str, max: u64) -> Result<Vec
     let (mut out, mut budget) = (vec![], max.max(1 << 30));
     for i in 0..z.len().min(5_000) {
         let mut e = z.by_index(i).map_err(text)?;
-        let name = e.name().to_string();
+        let Ok(name) = e.name().map(|n| n.into_owned()) else { continue };
         if !e.is_file() || !has_audio_extension(Path::new(&name)) || name.contains("__MACOSX") {
             continue;
         }

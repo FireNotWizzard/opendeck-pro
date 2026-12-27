@@ -326,7 +326,7 @@ impl S3 {
             Some(k) => format!("/{}/{}", enc(&self.bucket, false), enc(&format!("{}/{k}", self.prefix), true)),
             None => format!("/{}", enc(&self.bucket, false)),
         };
-        let stamp = chrono::Utc::now().format("%Y%m%dT%H%M%SZ").to_string();
+        let stamp = jiff::Timestamp::now().strftime("%Y%m%dT%H%M%SZ").to_string();
         let payload = hex(&Sha256::digest(body));
         let h = [("host", self.host.clone()), ("x-amz-content-sha256", payload.clone()), ("x-amz-date", stamp.clone())];
         let auth = sign_v4(method, &path, query, &h, &payload, (&self.id, &self.secret, &self.region), &stamp)?;
@@ -498,7 +498,7 @@ impl App {
                     None => (data, "db"),
                 };
                 ctx.progress(0.5);
-                let name = format!("opendeck-{}.{ext}", chrono::Utc::now().format("%Y%m%d-%H%M%S"));
+                let name = format!("opendeck-{}.{ext}", jiff::Timestamp::now().strftime("%Y%m%d-%H%M%S"));
                 remote.put(&format!("bibliotheque/{name}"), &data)?;
                 let mut all: Vec<String> =
                     remote.list("bibliotheque")?.into_iter().filter(|n| is_snapshot(n)).collect();

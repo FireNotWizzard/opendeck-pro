@@ -18,6 +18,7 @@ use symphonia::core::meta::MetadataOptions;
 use crate::Frame;
 use crate::buffer::{CHUNK, TrackBuffer};
 use crate::dsp::interp::Resampler;
+use crate::dsp::sane;
 
 #[derive(Debug, thiserror::Error)]
 pub enum DecodeError {
@@ -59,9 +60,15 @@ pub struct Decoder {
     pub num_frames: Option<u64>,
 }
 
+/// Un fichier piégé peut faire paniquer un décodeur tiers : la panne reste limitée à ce fichier.
+fn contained<T>(f: impl FnOnce() -> Result<T, DecodeError>) -> Result<T, DecodeError> {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(f))
+        .unwrap_or_else(|_| Err(DecodeError::Unsupported("fichier corrompu".into())))
+}
+
 impl Decoder {
     pub fn open(path: &Path) -> Result<Self, DecodeError> {
-        match Self::open_symphonia(path) {
+        match contained(|| Self::open_symphonia(path)) {
             Ok(d) => Ok(d),
             Err(DecodeError::Io(e)) => Err(DecodeError::Io(e)),
             Err(e) => match FfmpegPipe::spawn(path) {
@@ -72,6 +79,11 @@ impl Decoder {
                 None => Err(e),
             },
         }
+    }
+
+    /// Vrai si le fichier s'ouvre sans l'aide de FFmpeg.
+    pub fn is_native(path: &Path) -> bool {
+        contained(|| Self::open_symphonia(path)).is_ok()
     }
 
     fn open_symphonia(path: &Path) -> Result<Self, DecodeError> {
@@ -100,6 +112,10 @@ impl Decoder {
 
     /// Ajoute le paquet suivant à `out`. Renvoie `false` en fin de fichier.
     pub fn next(&mut self, out: &mut Vec<Frame>) -> Result<bool, DecodeError> {
+        contained(|| self.packet(out))
+    }
+
+    fn packet(&mut self, out: &mut Vec<Frame>) -> Result<bool, DecodeError> {
         match &mut self.source {
             Source::Ffmpeg(p) => Ok(p.next(out)?),
             Source::Sym { format, decoder, track, scratch } => loop {
@@ -131,6 +147,8 @@ impl Decoder {
                         let ch = buf.spec().channels().count().max(1);
                         scratch.resize(buf.samples_interleaved(), 0.0);
                         buf.copy_to_slice_interleaved(&mut *scratch);
+                        // Un WAV flottant peut contenir des NaN : un seul rendrait muets les filtres du mixeur.
+                        scratch.iter_mut().for_each(|x| *x = sane(*x));
                         out.extend(scratch.chunks_exact(ch).map(downmix));
                         return Ok(true);
                     }
@@ -166,6 +184,8 @@ pub fn ffmpeg_path() -> Option<PathBuf> {
         std::env::var_os("PATH")
             .into_iter()
             .flat_map(|p| std::env::split_paths(&p).collect::<Vec<_>>())
+            // Lancée depuis le Dock, une application macOS ne reçoit pas le PATH du terminal.
+            .chain(["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin"].map(PathBuf::from))
             // Jamais de résolution relative : un `ffmpeg` déposé dans le dossier courant serait exécuté.
             .filter(|d| d.is_absolute())
             .map(|d| d.join(name))
@@ -177,7 +197,8 @@ pub fn ffmpeg_path() -> Option<PathBuf> {
 /// Prépare une commande FFmpeg sans shell, sans réseau et sans héritage d'environnement superflu.
 pub fn ffmpeg_command() -> Option<Command> {
     let mut c = Command::new(ffmpeg_path()?);
-    c.args(["-nostdin", "-hide_banner", "-loglevel", "error"]);
+    // Aucun bloc de plus de 512 Mio : un en-tête piégé ne peut pas épuiser la mémoire.
+    c.args(["-nostdin", "-hide_banner", "-loglevel", "error", "-max_alloc", "536870912"]);
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
@@ -243,7 +264,7 @@ impl FfmpegPipe {
                 .as_chunks::<8>()
                 .0
                 .iter()
-                .map(|b| [f32::from_le_bytes([b[0], b[1], b[2], b[3]]), f32::from_le_bytes([b[4], b[5], b[6], b[7]])]),
+                .map(|b| [[b[0], b[1], b[2], b[3]], [b[4], b[5], b[6], b[7]]].map(|x| sane(f32::from_le_bytes(x)))),
         );
         self.frames += (whole / 8) as u64;
         self.pending = take[whole..].to_vec();

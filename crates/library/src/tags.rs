@@ -9,7 +9,7 @@ use lofty::probe::Probe;
 use lofty::tag::{ItemKey, ItemValue, Tag, TagExt, TagItem};
 use serde::{Deserialize, Serialize};
 
-use crate::error::{LibError, Result};
+use crate::error::{LibError, Result, contained};
 use crate::validate::{clean_text, image_mime};
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -40,8 +40,8 @@ fn bad(e: impl std::fmt::Display) -> LibError {
 
 fn probe(p: &Path) -> Result<lofty::file::TaggedFile> {
     let o = ParseOptions::new().read_cover_art(false);
-    let f = Probe::open(p).map_err(bad)?.options(o).guess_file_type().map_err(bad)?;
-    f.read().map_err(bad)
+    contained(|| Probe::open(p).map_err(bad)?.options(o).guess_file_type().map_err(bad)?.read().map_err(bad))
+        .unwrap_or_else(|| Err(bad("fichier corrompu")))
 }
 
 fn year_of(s: &str) -> Option<i32> {
@@ -116,7 +116,8 @@ pub struct TagEdit {
 }
 
 pub fn write(p: &Path, e: &TagEdit) -> Result<()> {
-    let mut f = Probe::open(p).map_err(bad)?.guess_file_type().map_err(bad)?.read().map_err(bad)?;
+    let all = || Probe::open(p).map_err(bad)?.guess_file_type().map_err(bad)?.read().map_err(bad);
+    let mut f = contained(all).unwrap_or_else(|| Err(bad("fichier corrompu")))?;
     if f.primary_tag().is_none() {
         f.insert_tag(Tag::new(f.primary_tag_type()));
     }
@@ -149,7 +150,7 @@ pub fn write(p: &Path, e: &TagEdit) -> Result<()> {
 
 /// Pochette intégrée : premier visuel de couverture dont les octets sont vraiment une image.
 pub fn cover(p: &Path) -> Option<(&'static str, Vec<u8>)> {
-    let f = Probe::open(p).ok()?.guess_file_type().ok()?.read().ok()?;
+    let f = contained(|| Probe::open(p).ok()?.guess_file_type().ok()?.read().ok())??;
     let pics: Vec<_> = f.tags().iter().flat_map(|t| t.pictures()).collect();
     let pick = pics.iter().find(|x| x.pic_type() == PictureType::CoverFront).or(pics.first())?;
     let d = pick.data();

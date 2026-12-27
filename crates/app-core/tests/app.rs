@@ -465,7 +465,9 @@ fn four_decks_effects_recording_and_analysis_together() {
     std::thread::sleep(std::time::Duration::from_secs(4));
     r.app.wait_analysis();
     let before = ram();
-    let end = std::time::Instant::now() + std::time::Duration::from_secs(20);
+    // Endurance : `OPENDECK_SOAK_SECS=1800 cargo test --release -p opendeck-core --test app -- four_decks`.
+    let secs = std::env::var("OPENDECK_SOAK_SECS").ok().and_then(|s| s.parse().ok()).unwrap_or(20);
+    let end = std::time::Instant::now() + std::time::Duration::from_secs(secs);
     let mut n = 0u32;
     while std::time::Instant::now() < end {
         n += 1;
@@ -475,8 +477,14 @@ fn four_decks_effects_recording_and_analysis_together() {
         std::thread::sleep(std::time::Duration::from_millis(10));
     }
     let grown = ram() - before;
-    assert!(grown < 60.0, "mémoire en hausse de {grown} Mo");
     let s = r.st();
+    eprintln!(
+        "{secs} s : mémoire +{grown:.1} Mo, charge {:.0} %, crête {:.0} %, coupures {}",
+        s.dsp_load * 100.0,
+        s.dsp_peak * 100.0,
+        s.xruns
+    );
+    assert!(grown < 60.0, "mémoire en hausse de {grown} Mo");
     assert!(s.decks.iter().all(|d| d.playing), "les quatre decks jouent toujours");
     assert_eq!(s.dropped_cmds, 0);
     let f = r.call(json!({ "op": "recordStop" }));

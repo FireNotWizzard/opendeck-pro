@@ -32,7 +32,7 @@ tracing-subscriber = { version = "0.3", default-features = false, features = ["s
 tracing-appender = "0.2"
 sysinfo = { version = "0.38", default-features = false, features = ["system"] }
 getrandom = "0.3"
-chrono = { version = "0.4", default-features = false, features = ["clock"] }
+jiff = "1"
 argon2 = "0.5"
 chacha20poly1305 = { version = "0.10", features = ["stream"] }
 hmac = "0.12"
@@ -44,7 +44,7 @@ qrcode = { version = "0.14", default-features = false, features = ["svg"] }
 tokio = { version = "1", features = ["rt-multi-thread", "net", "fs", "io-util", "time", "sync"] }
 axum = { version = "0.8", default-features = false, features = ["http1", "tokio", "query"] }
 futures-util = { version = "0.3", default-features = false }
-zip = { version = "7", default-features = false, features = ["deflate"] }
+zip = { version = "9", default-features = false, features = ["deflate"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 keyring = { version = "3.6", features = ["sync-secret-service", "crypto-rust"] }
