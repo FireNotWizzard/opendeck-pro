@@ -10,6 +10,8 @@ $triple = (rustc -vV | Select-String '^host: (.+)$').Matches[0].Groups[1].Value
 $cargoHome = if ($env:CARGO_HOME) { $env:CARGO_HOME } else { Join-Path $HOME '.cargo' }
 # Même source, même binaire : date du commit et chemins neutres plutôt que ceux de cette machine.
 if (-not $env:SOURCE_DATE_EPOCH) { $env:SOURCE_DATE_EPOCH = (git log -1 --format=%ct) }
+# Rhai tire sinon une graine de hachage au hasard à chaque compilation.
+$env:CONST_RANDOM_SEED = 'opendeck-pro'
 # Séparateur 0x1F : les chemins Windows peuvent contenir des espaces.
 $env:CARGO_ENCODED_RUSTFLAGS = @("--remap-path-prefix=$root=/opendeck-pro", "--remap-path-prefix=$cargoHome=/cargo", '-Ctarget-feature=+crt-static') -join [char]0x1f
 

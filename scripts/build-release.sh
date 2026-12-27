@@ -21,6 +21,10 @@ exe=""; case "$triple" in *windows*) exe=.exe ;; esac
 SOURCE_DATE_EPOCH="${SOURCE_DATE_EPOCH:-$(git log -1 --format=%ct 2>/dev/null || echo 0)}"
 export SOURCE_DATE_EPOCH
 export RUSTFLAGS="${RUSTFLAGS:-} --remap-path-prefix=$root=/opendeck-pro --remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}=/cargo"
+map="-ffile-prefix-map=$root=/opendeck-pro -ffile-prefix-map=${CARGO_HOME:-$HOME/.cargo}=/cargo"
+export CFLAGS="${CFLAGS:-} $map" CXXFLAGS="${CXXFLAGS:-} $map"
+# Rhai tire sinon une graine de hachage au hasard à chaque compilation.
+export CONST_RANDOM_SEED=opendeck-pro
 
 pnpm install --frozen-lockfile
 cargo build --release --locked -p opendeck-cli ${target:+--target "$target"}
