@@ -35,3 +35,7 @@ id_rsa*
 *.log
 .DS_Store
 Thumbs.db
+
+# Produits de fabrication
+/release/
+apps/desktop/src-tauri/binaries/

@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# Refuse les fichiers interdits, le code mal formaté et les secrets avant qu'ils n'entrent dans Git.
+set -euo pipefail
+cd "$(git rev-parse --show-toplevel)"
+
+files="$(git diff --cached --name-only --diff-filter=ACMR)"
+[ -n "$files" ] || exit 0
+
+if bad="$(grep -iE '\.(wav|mp3|flac|aiff?|m4a|aac|ogg|opus|mp4|onnx|ort|pt|th|db|pem|key|p12)$|(^|/)\.env($|\.)' <<<"$files" | grep -v '\.env\.example$')"; then
+  printf 'Fichiers interdits dans le dépôt :\n%s\n' "$bad" >&2
+  exit 1
+fi
+if grep -q '\.rs$' <<<"$files"; then
+  cargo fmt --all --check >/dev/null || { echo "Code Rust non formaté : lancez cargo fmt --all" >&2; exit 1; }
+fi
+if command -v gitleaks >/dev/null; then
+  gitleaks git --staged --no-banner --redact --log-level warn || { echo "Secret détecté : retirez-le avant de valider." >&2; exit 1; }
+fi
