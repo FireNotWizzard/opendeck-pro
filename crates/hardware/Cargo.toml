@@ -1,0 +1,24 @@
+[package]
+name = "opendeck-hardware"
+description = "Contrôleurs DJ : Hercules DJ Console Mk2 (HID et MIDI), MIDI Learn, scripts isolés, simulateur"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[features]
+default = []
+# Accès aux vrais périphériques (hidraw/IOKit/Win32 et MIDI du système).
+native = ["dep:hidapi", "dep:midir"]
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+rhai = { version = "1.27", default-features = false, features = ["std", "sync", "no_module", "no_custom_syntax", "no_time", "serde"] }
+hidapi = { version = "2.6", optional = true }
+midir = { version = "0.11", optional = true }
+
+[lints]
+workspace = true
