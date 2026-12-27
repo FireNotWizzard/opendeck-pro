@@ -1,0 +1,40 @@
+[package]
+name = "opendeck-engine"
+description = "Moteur audio temps réel d'OpenDeck Pro : decks, mixage, effets, sampler, enregistrement"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[features]
+default = []
+# Sorties/entrées matérielles via cpal (WASAPI, CoreAudio, ALSA/PipeWire).
+device = ["dep:cpal"]
+# Pilotes ASIO sous Windows (nécessite le SDK Steinberg, voir docs).
+asio = ["device", "cpal/asio"]
+jack = ["device", "cpal/jack"]
+pipewire = ["device", "cpal/pipewire"]
+
+[dependencies]
+opendeck-stretch.workspace = true
+rtrb.workspace = true
+serde.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+parking_lot.workspace = true
+hound.workspace = true
+symphonia = { version = "0.6", features = ["all"] }
+symphonia-adapter-libopus = "0.3"
+cpal = { version = "0.18", features = ["realtime"], optional = true }
+vorbis_rs = "0.5"
+
+[dev-dependencies]
+serde_json.workspace = true
+tempfile.workspace = true
+
+[target.'cfg(all(target_os = "linux", target_env = "gnu"))'.dev-dependencies]
+libc = "0.2"
+
+[lints]
+workspace = true
