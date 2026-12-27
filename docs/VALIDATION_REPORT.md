@@ -64,8 +64,8 @@ renvoie. Le serveur est ensuite tué puis relancé : la lecture continue, et le 
 
 ### Paquets
 - **Linux** : le `.deb` a été installé, puis l'application et `opendeck-cli` lancés depuis le paquet. L'AppImage a été
-  extraite et lancée. Dans les deux cas : fenêtre ouverte, moteur actif, politique de sécurité en place. Essai dans un
-  écran virtuel, pas sur un vrai bureau.
+  extraite et lancée. Dans les deux cas : fenêtre ouverte, moteur actif, politique de sécurité en place, puis
+  désinstallation propre. Essai dans un écran virtuel, sous Ubuntu 22.04 et 24.04, pas sur un vrai bureau.
 - **Windows et macOS** : @@INSTALLEURS@@
 - Reproductibilité : deux fabrications dans deux dossiers différents donnent `opendeck-pro` et `opendeck-cli` identiques à
   l'octet près. Le `.deb` qui les contient diffère par ses dates.
