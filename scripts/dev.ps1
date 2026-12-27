@@ -10,7 +10,8 @@ if (-not (Test-Path node_modules)) { throw "Lancez d'abord .\scripts\setup.ps1" 
 if ($Mode -eq 'app') { pnpm tauri dev; exit $LASTEXITCODE }
 
 $data = if ($env:OPENDECK_DATA) { $env:OPENDECK_DATA } else { Join-Path $PWD 'target\dev-data' }
-$features = if ($Real) { @() } else { @('--no-default-features') }
+# Typé : PowerShell déballe un tableau d'un seul élément, et passerait alors le texte lettre par lettre.
+[string[]]$features = if (-not $Real) { '--no-default-features' }
 $serve = @('--data-dir', "`"$data`"", 'serve', '--port', '1421')
 if (-not $Real) { $serve += '--virtual' }
 cargo build -p opendeck-cli @features

@@ -14,6 +14,8 @@ pub fn init(dir: &Path, stderr: bool) -> LogGuard {
         let _ = tracing_subscriber::fmt().with_env_filter(filter()).with_writer(std::io::stderr).try_init();
         return LogGuard(None);
     }
+    // La rotation lit ce dossier avant de le créer, et s'en plaint au premier lancement.
+    let _ = std::fs::create_dir_all(dir);
     let file = tracing_appender::rolling::Builder::new()
         .rotation(tracing_appender::rolling::Rotation::DAILY)
         .filename_prefix("opendeck")
