@@ -108,7 +108,8 @@ Cette voie n'a pas été testée par le projet.
    `cargo check` pour mettre à jour `Cargo.lock`.
 2. Ajoutez la section `## [x.y.z]` dans `CHANGELOG.md`.
 3. `just check && just test && just e2e && just audit`
-4. `git tag vx.y.z && git push origin vx.y.z`
+4. `git tag vx.y.z && git push origin vx.y.z`, ou sur GitHub : *Releases*, *Draft a new release*, étiquette `vx.y.z`
+   sur `main`, *Publish release*. Les paquets s'y ajoutent une demi-heure plus tard.
 
 GitHub Actions rejoue tous les contrôles, construit Linux, Windows et macOS (Apple Silicon et Intel), puis crée la
 publication. Chaque paquet est installé, lancé, arrêté brutalement puis relancé (`scripts/try-packages.sh`), celui des Mac
