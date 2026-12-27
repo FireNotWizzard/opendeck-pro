@@ -1,0 +1,20 @@
+//! Bibliothèque musicale d'OpenDeck Pro.
+
+pub mod db;
+pub mod duplicates;
+pub mod error;
+pub mod interop;
+pub mod model;
+pub mod organize;
+pub mod paths;
+pub mod scan;
+pub mod schema;
+pub mod smart;
+pub mod tags;
+pub mod validate;
+pub mod watch;
+
+pub use db::{Added, Library, TrackPatch};
+pub use error::{LibError, Result};
+pub use model::*;
+pub use smart::Rule;

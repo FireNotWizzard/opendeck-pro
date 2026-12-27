@@ -1,0 +1,30 @@
+[package]
+name = "opendeck-library"
+description = "Bibliothèque musicale : SQLite, imports/exports, crates intelligentes, rangement réversible"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+opendeck-engine.workspace = true
+opendeck-analyzer.workspace = true
+rusqlite = { version = "0.44", features = ["bundled", "functions"] }
+lofty = "0.26"
+quick-xml = "0.43"
+walkdir = "2"
+notify = "9"
+base64 = "0.22"
+sha2.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+parking_lot.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

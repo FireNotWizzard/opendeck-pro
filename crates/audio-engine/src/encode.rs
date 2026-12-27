@@ -128,6 +128,15 @@ impl<W: Write + Send> Encoder for Vorbis<W> {
 }
 
 /// Encodeur Ogg Vorbis vers un flux quelconque (Icecast).
+/// Encode un signal complet en une fois.
+pub fn encode_file(path: &Path, format: AudioFormat, sr: u32, frames: &[Frame]) -> Result<(), EncodeError> {
+    let mut e = create(path, format, sr)?;
+    for c in frames.chunks(8_192) {
+        e.write(c)?;
+    }
+    e.finish()
+}
+
 pub fn vorbis_stream<W: Write + Send + 'static>(sink: W, sr: u32) -> Result<Box<dyn Encoder>, EncodeError> {
     Ok(Box::new(Vorbis::new(sink, sr)?))
 }
