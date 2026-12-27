@@ -44,8 +44,16 @@ async fn off_thread<T: Send + 'static>(f: impl FnOnce() -> Result<T, String> + S
     })?
 }
 
+/// La fenêtre des visuels affiche, elle ne commande rien.
+fn allowed(window: &str, request: &Request) -> bool {
+    window == "main" || matches!(request, Request::State | Request::Catalog)
+}
+
 #[tauri::command]
-async fn call(core: Core<'_>, request: Request) -> Result<Value, String> {
+async fn call(core: Core<'_>, window: WebviewWindow, request: Request) -> Result<Value, String> {
+    if !allowed(window.label(), &request) {
+        return Err("commande refusée dans cette fenêtre".into());
+    }
     let app = core.inner().clone();
     off_thread(move || app.call(request)).await
 }
@@ -278,6 +286,13 @@ mod tests {
         assert_eq!(a.data, Some(d.join("x")));
         assert_eq!(a.files, vec![d.join(".")]);
         assert!(v(&["--data-dir"]).data.is_none());
+    }
+
+    #[test]
+    fn the_visuals_window_only_reads() {
+        assert!(allowed("visuals", &Request::State) && allowed("visuals", &Request::Catalog));
+        assert!(!allowed("visuals", &Request::Eject { deck: 0 }));
+        assert!(allowed("main", &Request::Eject { deck: 0 }));
     }
 
     #[test]
