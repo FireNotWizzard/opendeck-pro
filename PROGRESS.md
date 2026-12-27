@@ -85,3 +85,6 @@
   (`psy.c`), dont la valeur est multipliée par zéro. Sans effet, laissée telle quelle.
 - Windows : les chemins rangés recevaient le préfixe `\\?\`, que rekordbox et Traktor ne lisent pas, et les crates Serato du
   disque système perdaient leur lettre de lecteur.
+- L'assistant de calibration du Mk2 laissait des traces : tempo décalé, repères posés. La console ne fait plus rien
+  d'autre pendant le test, et reprend la main seule après une minute sans étape franchie.
+- Sans signature locale, macOS aurait annoncé une application « endommagée » sur Apple Silicon.

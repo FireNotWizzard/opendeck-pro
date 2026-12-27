@@ -377,6 +377,9 @@ pub enum Request {
     },
     HwMonitor {
         on: bool,
+        /// Pendant l'assistant de calibration : les gestes n'agissent pas sur les decks.
+        #[serde(default)]
+        quiet: bool,
     },
     HwSimulator {
         transport: Option<SimTransport>,
@@ -714,7 +717,10 @@ impl App {
             R::AudioDevices => ok(crate::audio::list_devices()),
             R::DvsTimecode { path, minutes } => ok(self.write_timecode(with_ext(&path, &["wav"])?, minutes)?),
             R::HwLearn { on } => self.hub_ok(HubCmd::Learn(on)),
-            R::HwMonitor { on } => self.hub_ok(HubCmd::Monitor(on)),
+            R::HwMonitor { on, quiet } => {
+                self.hub_send(HubCmd::Quiet(on && quiet));
+                self.hub_ok(HubCmd::Monitor(on))
+            }
             R::HwSimulator { transport } => self.hub_ok(HubCmd::Simulator(transport)),
             R::HwSimState => Ok(self.hw.lock().sim.clone()),
             R::HwSim { input } => self.hub_ok(HubCmd::Sim(input)),

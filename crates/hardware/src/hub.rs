@@ -29,6 +29,9 @@ pub enum HubCmd {
     Learn(bool),
     /// Recopie les messages bruts reçus, pour l'écran de diagnostic.
     Monitor(bool),
+    /// Test de la console : les gestes sont lus sans agir sur les decks. Expire au bout de [`QUIET`] sans
+    /// renouvellement : une fenêtre fermée brutalement ne doit pas laisser une console muette en plein set.
+    Quiet(bool),
     Simulator(Option<SimTransport>),
     Sim(SimInput),
     Rescan,
@@ -111,6 +114,7 @@ pub struct Hub {
 }
 
 const SIM: &str = "simulateur";
+const QUIET: Duration = Duration::from_secs(60);
 
 impl Hub {
     /// `on_event` est appelé depuis le fil du hub : il doit rendre la main vite.
@@ -162,6 +166,7 @@ struct Worker {
     view: AppView,
     learner: Option<(Learner, Instant)>,
     monitor: bool,
+    quiet: Option<Instant>,
     sim: Option<(Mk2Sim, SimTransport)>,
     start: Instant,
     last_mode: Option<[(ButtonMode, bool, u8); 2]>,
@@ -177,6 +182,7 @@ impl Worker {
             view: AppView::default(),
             learner: None,
             monitor: false,
+            quiet: None,
             sim: None,
             start: Instant::now(),
             last_mode: None,
@@ -204,8 +210,8 @@ impl Worker {
     }
 
     fn act(&mut self, ev: Vec<ActionEvent>) {
-        // Pendant un apprentissage, les contrôles ne doivent rien déclencher.
-        if self.learner.is_none() {
+        // Pendant un apprentissage ou un test, les contrôles ne doivent rien déclencher.
+        if self.learner.is_none() && self.quiet.is_none_or(|t| t.elapsed() > QUIET) {
             ev.into_iter().for_each(|e| (self.emit)(HwEvent::Action(e)));
         }
     }
@@ -317,6 +323,7 @@ impl Worker {
             }
             HubCmd::Learn(on) => self.learner = on.then(|| (Learner::default(), Instant::now())),
             HubCmd::Monitor(on) => self.monitor = on,
+            HubCmd::Quiet(on) => self.quiet = on.then(Instant::now),
             HubCmd::Simulator(t) => {
                 self.sim = t.map(|t| (Mk2Sim::new(), t));
                 self.units.remove(SIM);

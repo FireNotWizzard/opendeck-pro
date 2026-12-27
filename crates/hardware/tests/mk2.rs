@@ -249,6 +249,18 @@ fn hub_drives_the_simulator_end_to_end() {
         v.decks[1].playing = true;
         hub.send(HubCmd::View(Box::new(v)));
         wait(&rx, |e| if let HwEvent::Sim(s) = e { s.leds["b.play"].then_some(()) } else { None });
+        // Pendant le test de la console, les octets passent mais rien n'agit.
+        hub.send(HubCmd::Monitor(true));
+        hub.send(HubCmd::Quiet(true));
+        hub.send(HubCmd::Sim(SimInput::Button { id: "b.play".into(), down: true }));
+        hub.send(HubCmd::Sim(SimInput::Button { id: "b.play".into(), down: false }));
+        let mut raw = 0;
+        while let Ok(e) = rx.recv_timeout(std::time::Duration::from_millis(200)) {
+            assert!(!matches!(e, HwEvent::Action(_)), "{e:?}");
+            raw += usize::from(matches!(e, HwEvent::Raw(..)));
+        }
+        assert!(raw >= 2, "{raw}");
+        hub.send(HubCmd::Quiet(false));
         // Un geste inconnu ou incohérent n'arrête pas le fil.
         hub.send(HubCmd::Sim(SimInput::Absolute { id: "b.cue".into(), value: 3 }));
         hub.send(HubCmd::Sim(SimInput::Button { id: "inconnu".into(), down: true }));

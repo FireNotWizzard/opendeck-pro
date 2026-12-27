@@ -43,6 +43,8 @@ for (const transport of ['hid', 'midi'] as const) {
       await wiz.getByRole('button', { name: 'Valider' }).click();
     }
     await expect(wiz).toContainText(`${all.length} commandes sur ${all.length} répondent correctement`);
+    // Le test de la console ne laisse aucune trace sur les decks.
+    for (const n of [0, 1]) expect(await server.deck(n)).toMatchObject({ tempo: 1, playing: false, pfl: false, fader: 1 });
     await app.getByRole('radiogroup', { name: 'Simulateur' }).getByText('Arrêté').click();
   });
 }

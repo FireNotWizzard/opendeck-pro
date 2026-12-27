@@ -176,10 +176,9 @@ export function Mk2Wizard() {
   });
   const next = useCallback(() => setStep((s) => s + 1), []);
 
-  useEffect(() => {
-    void run({ op: 'hwMonitor', on: true });
-    return () => void run({ op: 'hwMonitor', on: false });
-  }, []);
+  // Renouvelé à chaque étape : sans nouvelles de l'assistant, la console reprend la main d'elle-même.
+  useEffect(() => void run({ op: 'hwMonitor', on: true, quiet: true }), [step]);
+  useEffect(() => () => void run({ op: 'hwMonitor', on: false }), []);
   useEffect(() => onEvent('raw', (e) => {
     for (const x of reader.read(e.bytes)) {
       const label = layout.controls.find((c) => c.id === x.id)?.label ?? x.id;

@@ -49,7 +49,7 @@ devient un port MIDI.
 
 Vue **Diagnostic**, bouton **Tester et calibrer le Mk2**. L'assistant demande chaque geste, compare le signal reçu au
 profil, et vous laisse passer ce qui ne répond pas. Il mesure ensuite le nombre de crans par tour des jogs et des
-encodeurs de pitch. À la fin, **Copier le rapport** donne un résumé sans donnée personnelle : c'est ce qu'il faut
+encodeurs de pitch. Pendant le test, la console n'agit pas sur les decks : rien ne bouge dans un set en cours. À la fin, **Copier le rapport** donne un résumé sans donnée personnelle : c'est ce qu'il faut
 joindre à une demande d'aide.
 
 Sans boîtier, activez le **Mk2 virtuel** dans la même vue, en HID ou en MIDI. Chaque geste passe par le même pilote.
