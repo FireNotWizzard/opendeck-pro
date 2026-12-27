@@ -35,7 +35,7 @@
   },
   "bundle": {
     "active": true,
-    "targets": "all",
+    "targets": ["deb", "appimage", "nsis", "msi", "app", "dmg"],
     "category": "Music",
     "publisher": "OpenDeck Pro contributors",
     "copyright": "Licence MIT",
