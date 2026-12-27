@@ -75,6 +75,8 @@ la salle à droite.
 Pour une table de mixage externe, affectez chaque paire de sorties à un deck.
 
 ## Stems
+![Vue Stems](images/stems.jpg)
+
 Vue **Stems**, bouton **Séparer**. Coupez, baissez ou envoyez en effet chaque partie. **Acapella** et **Instrumental**
 sont à un clic. Le calcul commence autour de la tête de lecture : vous pouvez jouer pendant qu'il avance, et le résultat
 est gardé pour la prochaine fois.
@@ -112,6 +114,8 @@ coupure réseau, l'application se reconnecte seule.
 Enregistrer ou diffuser de la musique protégée demande les droits correspondants.
 
 ## Timeline
+![Vue Timeline](images/timeline.jpg)
+
 Glissez des morceaux, ou sélectionnez-les puis **Monter la sélection** : tempo, calage et transitions sont posés pour
 vous. Déplacez les clips, rognez les bords, `S` pour couper, et dessinez des courbes de volume, d'égaliseur, de filtre
 ou de stems. **Exporter** calcule le mix sans l'écouter.
