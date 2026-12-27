@@ -35,9 +35,9 @@ export async function blob(request: BlobRequest): Promise<ArrayBuffer | null> {
 /** S'abonne aux événements ; `online` signale les coupures du serveur de développement. */
 export function subscribe(on: (e: AppEvent) => void, online: (up: boolean) => void): () => void {
   if (native) {
-    const ch = new Channel<string>();
-    ch.onmessage = (m) => on(JSON.parse(m) as AppEvent);
-    void invoke('subscribe', { channel: ch }).then(() => online(true));
+    const ch = new Channel<AppEvent>();
+    ch.onmessage = on;
+    void invoke('subscribe', { channel: ch }).then(() => online(true), () => online(false));
     return () => {
       ch.onmessage = () => undefined;
     };

@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "visuals",
+  "description": "Fenêtre des visuels, pour un second écran.",
+  "windows": ["visuals"],
+  "permissions": ["allow-call", "allow-blob", "allow-subscribe", "allow-toggle-fullscreen"]
+}

@@ -1,0 +1,34 @@
+[package]
+name = "opendeck-desktop"
+description = "OpenDeck Pro : application DJ de bureau"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[[bin]]
+name = "opendeck-pro"
+path = "src/main.rs"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+opendeck-core = { workspace = true, features = ["hardware"] }
+serde.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+parking_lot.workspace = true
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
+tauri-plugin-single-instance = "2"
+# Empêche la mise en veille pendant la lecture ou l'enregistrement.
+keepawake = "0.6"
+
+[features]
+# Active le protocole interne des paquets ; posée par `tauri build`.
+custom-protocol = ["tauri/custom-protocol"]
+
+[lints]
+workspace = true

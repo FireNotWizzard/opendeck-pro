@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>NSMicrophoneUsageDescription</key>
+  <string>Pour le micro et les platines à timecode branchés sur votre carte son.</string>
+  <key>NSLocalNetworkUsageDescription</key>
+  <string>Pour recevoir des morceaux d'un téléphone et piloter des lumières, seulement si vous l'activez.</string>
+</dict>
+</plist>

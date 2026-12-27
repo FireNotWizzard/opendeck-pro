@@ -217,7 +217,14 @@ impl App {
         self.settings.read().clone()
     }
 
-    pub(crate) fn tr<'a>(&self, fr: &'a str, en: &'a str) -> &'a str {
+    /// Le public entend quelque chose, ou un enregistrement tourne : ni veille, ni fermeture par erreur.
+    pub fn on_air(&self) -> bool {
+        self.engine.state().decks.iter().any(|d| d.playing)
+            || self.recording.lock().is_some()
+            || self.broadcast.lock().is_some()
+    }
+
+    pub fn tr<'a>(&self, fr: &'a str, en: &'a str) -> &'a str {
         match self.settings.read().lang {
             Lang::Fr => fr,
             Lang::En => en,

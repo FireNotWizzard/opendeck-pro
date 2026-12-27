@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-visuals-window"
+description = "Enables the visuals_window command without any pre-configured scope."
+commands.allow = ["visuals_window"]
+
+[[permission]]
+identifier = "deny-visuals-window"
+description = "Denies the visuals_window command without any pre-configured scope."
+commands.deny = ["visuals_window"]

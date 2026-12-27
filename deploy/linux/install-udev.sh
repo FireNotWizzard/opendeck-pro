@@ -4,7 +4,9 @@
 set -euo pipefail
 
 src="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/99-hercules-mk2.rules"
-dst="${UDEV_RULES_DIR:-/etc/udev/rules.d}/99-hercules-mk2.rules"
+dir="${UDEV_RULES_DIR:-/etc/udev/rules.d}"
+# Installée sous le numéro 69 : `uaccess` n'a d'effet que si la règle passe avant 73-seat-late.rules.
+dst="$dir/69-hercules-mk2.rules"
 
 root() { if [ "$(id -u)" -eq 0 ] || [ -n "${UDEV_RULES_DIR:-}" ]; then "$@"; else sudo "$@"; fi; }
 reload() {
@@ -37,9 +39,10 @@ check() {
 
 case "${1:-}" in
   --check) check ;;
-  --uninstall) root rm -f "$dst"; reload; echo "Règles retirées." ;;
+  --uninstall) root rm -f "$dst" "$dir/99-hercules-mk2.rules"; reload; echo "Règles retirées." ;;
   "")
     root install -D -m 0644 "$src" "$dst"
+    root rm -f "$dir/99-hercules-mk2.rules"
     reload
     echo "Règles installées. Débranchez puis rebranchez le contrôleur."
     check || true ;;

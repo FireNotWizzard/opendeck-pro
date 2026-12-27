@@ -1,0 +1,70 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "OpenDeck Pro",
+  "mainBinaryName": "opendeck-pro",
+  "identifier": "io.github.firenotwizzard.opendeck-pro",
+  "build": {
+    "beforeDevCommand": "pnpm dev",
+    "devUrl": "http://127.0.0.1:1420",
+    "beforeBuildCommand": "pnpm build",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "withGlobalTauri": false,
+    "windows": [
+      {
+        "label": "main",
+        "create": false,
+        "title": "OpenDeck Pro",
+        "width": 1440,
+        "height": 900,
+        "minWidth": 1100,
+        "minHeight": 680,
+        "center": true,
+        "backgroundColor": "#0b0c0e",
+        "zoomHotkeysEnabled": false,
+        "dragDropEnabled": true
+      }
+    ],
+    "security": {
+      "freezePrototype": true,
+      "csp": "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; font-src 'self'; connect-src ipc: http://ipc.localhost; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'; frame-ancestors 'none'",
+      "devCsp": "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; connect-src ipc: http://ipc.localhost ws://127.0.0.1:1420 http://127.0.0.1:1420; object-src 'none'; base-uri 'none'",
+      "capabilities": ["main", "visuals"]
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "category": "Music",
+    "publisher": "OpenDeck Pro contributors",
+    "copyright": "Licence MIT",
+    "license": "MIT",
+    "licenseFile": "../../../LICENSE",
+    "homepage": "https://github.com/FireNotWizzard/opendeck-pro",
+    "shortDescription": "Application DJ libre et locale",
+    "longDescription": "Mixage à 2 ou 4 decks, séparation des voix et instruments, bibliothèque, effets, sampler, montage et prise en charge native du Hercules DJ Console Mk2. Sans compte, sans abonnement, sans télémétrie.",
+    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns", "icons/icon.ico"],
+    "linux": {
+      "deb": {
+        "section": "sound",
+        "depends": ["libasound2t64 | libasound2", "libudev1"],
+        "recommends": ["ffmpeg"],
+        "files": {
+          "/usr/lib/udev/rules.d/69-hercules-mk2.rules": "../../../deploy/linux/99-hercules-mk2.rules"
+        },
+        "postInstallScript": "../../../deploy/linux/postinst.sh"
+      },
+      "appimage": { "bundleMediaFramework": false }
+    },
+    "macOS": {
+      "minimumSystemVersion": "11.0",
+      "entitlements": "entitlements.plist"
+    },
+    "windows": {
+      "webviewInstallMode": { "type": "downloadBootstrapper" },
+      "nsis": { "languages": ["French", "English"], "displayLanguageSelector": false, "installMode": "currentUser" },
+      "wix": { "language": ["fr-FR", "en-US"] }
+    }
+  }
+}

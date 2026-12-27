@@ -9,6 +9,18 @@ members = [
   "crates/stems",
   "crates/app-core",
   "crates/cli",
+  "apps/desktop/src-tauri",
+]
+# La coque de bureau demande GTK et WebKit : on ne la compile que sur demande (`-p opendeck-desktop` ou `--workspace`).
+default-members = [
+  "crates/stretch",
+  "crates/audio-engine",
+  "crates/analyzer",
+  "crates/library",
+  "crates/hardware",
+  "crates/stems",
+  "crates/app-core",
+  "crates/cli",
 ]
 
 [workspace.package]
