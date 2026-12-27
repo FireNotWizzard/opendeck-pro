@@ -77,6 +77,23 @@ impl EngineHandle {
         self.post(Msg::Cmd(cmd.into()))
     }
 
+    /// Envoie une longue série sans saturer la file : attend que le moteur la consomme (une seconde au plus).
+    pub fn send_all(&self, cmds: impl IntoIterator<Item = EngineCmd>) -> bool {
+        let until = std::time::Instant::now() + Duration::from_secs(1);
+        for c in cmds {
+            while self.inner.tx.lock().is_full() {
+                if std::time::Instant::now() > until {
+                    return false;
+                }
+                std::thread::sleep(Duration::from_millis(2));
+            }
+            if !self.send(c) {
+                return false;
+            }
+        }
+        true
+    }
+
     pub fn deck(&self, deck: usize, cmd: DeckCmd) -> bool {
         self.send(EngineCmd::deck(deck, cmd))
     }

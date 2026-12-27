@@ -203,7 +203,7 @@ fn crate_tree_order_and_history() {
     l.start_session("Vide").unwrap();
     l.log_play(s, ids[0], 0).unwrap();
     l.log_play(s, ids[1], 1).unwrap();
-    l.prune_sessions(s).unwrap();
+    l.prune_sessions(10).unwrap();
     assert_eq!((l.sessions().unwrap().len(), l.plays(s).unwrap().len()), (1, 2));
     assert_eq!(l.track(ids[0]).unwrap().play_count, 1);
     // Supprimer un morceau garde la trace de sa lecture ; supprimer la racine emporte ses enfants.
@@ -615,4 +615,20 @@ fn import_can_be_cancelled() {
     assert!(matches!(l.import(&[d.path().to_path_buf()], "x", &c, &|_, _| {}), Err(LibError::Cancelled)));
     c.store(false, Ordering::Relaxed);
     assert_eq!(l.import(&[d.path().to_path_buf()], "x", &c, &|_, _| {}).unwrap().added.len(), 5);
+}
+
+/// Un MP4 commence par des octets nuls : il ne doit pas être pris pour un fichier abîmé.
+#[test]
+fn m4a_files_are_recognized() {
+    let Some(ff) = opendeck_engine::decode::ffmpeg_path() else { return };
+    let d = tempfile::tempdir().unwrap();
+    let w = wav(d.path(), "a.wav", 120.0, 3.0);
+    let out = d.path().join("b.m4a");
+    let ok =
+        std::process::Command::new(ff).args(["-v", "error", "-i"]).arg(&w).args(["-c:a", "aac"]).arg(&out).status();
+    assert!(ok.unwrap().success());
+    let l = Library::in_memory().unwrap();
+    let r = l.import(&[out], "test", &GO, &|_, _| {}).unwrap();
+    assert_eq!(r.added.len(), 1, "{:?}", r.rejected);
+    assert!((l.track(r.added[0]).unwrap().duration - 3.0).abs() < 0.1);
 }

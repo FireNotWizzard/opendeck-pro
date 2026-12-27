@@ -299,10 +299,31 @@ fn hotcues_quantize_and_store() {
     r.run(0.01);
     let h = r.h.state().decks[0].hotcues[7].clone().unwrap();
     assert!((h.sec * 2.0 - (h.sec * 2.0).round()).abs() < 1e-6);
-    assert_eq!(r.h.poll_event(), Some(RtEvent::HotcuesChanged { deck: 0 }));
+    let version = |r: &Rig| r.h.shared().decks[0].hotcue_version.load(std::sync::atomic::Ordering::Acquire);
+    assert_eq!(version(&r), 2, "chaque modification est signalée à l'application");
     r.d(0, DeckCmd::HotcueClear { index: 7 });
     r.run(0.01);
     assert!(r.h.state().decks[0].hotcues[7].is_none());
+    assert_eq!(version(&r), 3);
+}
+
+/// Un encodeur rapide envoie plusieurs crans dans le même bloc audio : aucun ne doit se perdre.
+#[test]
+fn relative_moves_accumulate_within_a_block() {
+    let mut r = Rig::new();
+    r.load(0, 120.0);
+    for _ in 0..10 {
+        r.d(0, DeckCmd::AdjustTempo { delta: 0.004, range: 0.08 });
+        r.d(0, DeckCmd::SeekBy { sec: 0.5 });
+    }
+    r.run(0.01);
+    let d = r.h.state().decks[0].clone();
+    assert!((d.tempo - 1.04).abs() < 1e-9 && (d.position - 5.0).abs() < 1e-6, "{} {}", d.tempo, d.position);
+    (0..50).for_each(|_| r.d(0, DeckCmd::AdjustTempo { delta: -0.01, range: 0.08 }));
+    r.d(0, DeckCmd::SeekBy { sec: -99.0 });
+    r.run(0.01);
+    let d = r.h.state().decks[0].clone();
+    assert!((d.tempo - 0.92).abs() < 1e-9 && d.position == 0.0);
 }
 
 #[test]

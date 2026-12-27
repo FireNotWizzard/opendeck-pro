@@ -91,7 +91,8 @@ pub fn check_audio(p: &Path, max: u64) -> Result<AudioKind> {
     let n = read_up_to(&mut f, &mut head)?;
     // Certains MP3 commencent par des zéros de bourrage.
     let skip = head[..n].iter().position(|b| *b != 0).unwrap_or(0);
-    match sniff(&head[skip..n]) {
+    // Essayé après coup : un MP4 commence légitimement par des zéros (taille de sa première boîte).
+    match sniff(&head[..n]).or_else(|| sniff(&head[skip..n])) {
         Some(k) if allowed.contains(&k) => Ok(k),
         Some(_) => reject("le contenu ne correspond pas à l'extension"),
         None => reject("ce fichier n'est pas un fichier audio reconnu"),

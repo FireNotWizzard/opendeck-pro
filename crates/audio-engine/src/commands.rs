@@ -77,6 +77,15 @@ pub enum DeckCmd {
     Seek {
         sec: f64,
     },
+    /// Déplacement relatif, exact même si plusieurs crans d'un contrôleur arrivent dans le même bloc.
+    SeekBy {
+        sec: f64,
+    },
+    /// Variation relative du tempo, bornée à ± `range`.
+    AdjustTempo {
+        delta: f64,
+        range: f64,
+    },
     /// Tempo relatif : 0 = original, -1..1.
     SetTempo {
         value: f64,

@@ -778,9 +778,14 @@ impl Library {
             .collect::<rusqlite::Result<_>>()?)
     }
 
-    /// Supprime les sessions vides, créées à chaque démarrage sans lecture.
+    /// Supprime les sessions vides et ne garde que les `keep` plus récentes. À appeler au démarrage,
+    /// avant d'en ouvrir une nouvelle.
     pub fn prune_sessions(&self, keep: i64) -> Result<()> {
-        self.db().execute("DELETE FROM sessions WHERE id<>?1 AND id NOT IN (SELECT session_id FROM plays)", [keep])?;
+        self.db().execute(
+            "DELETE FROM sessions WHERE id NOT IN (SELECT session_id FROM plays)
+             OR id NOT IN (SELECT id FROM sessions ORDER BY started_at DESC, id DESC LIMIT ?1)",
+            [keep.max(1)],
+        )?;
         Ok(())
     }
 
@@ -839,6 +844,17 @@ impl Library {
     }
 
     // --- Maintenance --------------------------------------------------------------------------
+
+    /// Copie légère pour la synchronisation : sans les formes d'onde détaillées, recalculées au besoin.
+    pub fn backup_slim(&self, to: &Path) -> Result<()> {
+        if to.exists() {
+            std::fs::remove_file(to)?;
+        }
+        self.db().execute("VACUUM INTO ?1", [to.to_string_lossy()])?;
+        let c = Connection::open(to)?;
+        c.execute_batch("UPDATE analysis SET waveform = x''; VACUUM;")?;
+        Ok(())
+    }
 
     /// Copie cohérente et horodatée de la base, en gardant les `keep` plus récentes.
     pub fn backup(&self, dir: &Path, keep: usize) -> Result<PathBuf> {

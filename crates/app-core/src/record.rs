@@ -1,0 +1,65 @@
+//! Enregistrement du set.
+
+use std::time::Instant;
+
+use opendeck_engine::encode::AudioFormat;
+use opendeck_engine::recorder::{RecordConfig, RecordResult, Recording, sanitize_file_name};
+use serde_json::{Value, json};
+
+use crate::{App, Level, Result, text};
+
+pub struct Active {
+    pub rec: Recording,
+    started: Instant,
+}
+
+impl Active {
+    pub fn view(&self) -> Value {
+        json!({ "name": self.rec.config.name, "format": self.rec.config.format, "split": self.rec.config.split,
+            "seconds": self.started.elapsed().as_secs_f64() })
+    }
+}
+
+/// Heure locale, utilisable dans un nom de fichier.
+pub fn stamp() -> String {
+    chrono::Local::now().format("%Y-%m-%d %Hh%Mm%S").to_string()
+}
+
+impl App {
+    pub fn record_start(&self, format: Option<AudioFormat>, split: Option<bool>) -> Result<()> {
+        let mut g = self.recording.lock();
+        if g.is_some() {
+            return Err(self.tr("Un enregistrement est déjà en cours.", "A recording is already running.").into());
+        }
+        let p = self.settings.read().record.clone();
+        let config = RecordConfig {
+            dir: p.dir.unwrap_or_else(|| self.paths.recordings()),
+            name: sanitize_file_name(&format!("OpenDeck {}", stamp())),
+            format: format.unwrap_or(p.format),
+            split: split.unwrap_or(p.split),
+        };
+        let rec = Recording::start(&self.engine, config).map_err(text)?;
+        // Les titres déjà à l'antenne ouvrent la tracklist.
+        let st = self.engine.state();
+        for (d, slot) in self.decks.lock().iter().enumerate() {
+            if let Some(t) = slot.track.as_ref().filter(|_| crate::decks::audible(&st.decks[d], st.crossfader)) {
+                rec.mark(&t.title, &t.artist);
+            }
+        }
+        *g = Some(Active { rec, started: Instant::now() });
+        drop(g);
+        self.touch();
+        Ok(())
+    }
+
+    pub fn record_stop(&self) -> Result<Option<RecordResult>> {
+        let Some(a) = self.recording.lock().take() else { return Ok(None) };
+        let r = a.rec.finish().map_err(text)?;
+        self.touch();
+        self.toast(
+            Level::Success,
+            format!("{} ({:.0} s)", self.tr("Enregistrement terminé", "Recording saved"), r.seconds),
+        );
+        Ok(Some(r))
+    }
+}

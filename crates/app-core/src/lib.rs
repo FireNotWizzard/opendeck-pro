@@ -1,0 +1,388 @@
+//! Cœur applicatif : un seul objet [`App`], piloté par des requêtes typées ([`api::Request`]) et qui
+//! publie son état par événements. La fenêtre Tauri et le serveur de développement ne sont que des
+//! transports vers lui.
+
+mod analysis;
+pub mod api;
+pub mod audio;
+pub mod automix;
+pub mod broadcast;
+mod bus;
+pub mod cloud;
+pub mod config;
+mod decks;
+pub mod diag;
+pub mod dmx;
+mod hw;
+pub mod logs;
+mod mirror;
+pub mod portal;
+mod record;
+mod sampler;
+pub mod secrets;
+mod state;
+mod stems;
+pub mod suggest;
+mod timeline;
+pub mod video;
+
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU64, Ordering};
+use std::thread::JoinHandle;
+use std::time::Duration;
+
+use opendeck_analyzer::queue::JobQueue;
+use opendeck_engine::commands::{DeckCmd, EngineCmd, MixerCmd};
+use opendeck_engine::{EngineHandle, NUM_DECKS};
+use opendeck_hardware::hub::{Hub, HubCmd};
+use opendeck_library::Library;
+use opendeck_library::watch::FolderWatcher;
+use parking_lot::{Mutex, RwLock};
+
+pub use bus::{Bus, Event, Job, JobCtx, Jobs, Level};
+pub use config::{Lang, Paths, Settings};
+
+/// Erreur destinée à l'utilisateur : un texte, jamais de détail interne sensible.
+pub type Result<T> = std::result::Result<T, String>;
+
+pub(crate) fn text(e: impl std::fmt::Display) -> String {
+    e.to_string()
+}
+
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Options {
+    /// Sortie audio virtuelle même si une carte est présente.
+    pub virtual_audio: bool,
+    /// Ne touche pas au trousseau du système.
+    pub volatile_secrets: bool,
+}
+
+pub struct App {
+    pub paths: Paths,
+    pub lib: Arc<Library>,
+    pub engine: EngineHandle,
+    pub bus: Arc<Bus>,
+    pub jobs: Arc<Jobs>,
+    pub secrets: secrets::Secrets,
+    pub(crate) settings: RwLock<Settings>,
+    pub(crate) audio: Mutex<Option<audio::AudioIo>>,
+    pub(crate) decks: Mutex<[decks::DeckSlot; NUM_DECKS]>,
+    pub(crate) mirror: Mutex<mirror::Mirror>,
+    pub(crate) analysis: Mutex<Option<JobQueue<i64, ()>>>,
+    pub(crate) stems: stems::StemService,
+    pub(crate) hub: Mutex<Option<Hub>>,
+    pub(crate) hw: Mutex<hw::HwState>,
+    pub(crate) automix: Mutex<automix::Automix>,
+    pub(crate) recording: Mutex<Option<record::Active>>,
+    pub(crate) broadcast: Mutex<Option<broadcast::Broadcast>>,
+    pub(crate) preview: Mutex<timeline::Preview>,
+    pub(crate) portal: Mutex<Option<portal::Portal>>,
+    pub(crate) dmx: Mutex<dmx::Dmx>,
+    pub(crate) video: video::Videos,
+    pub(crate) watcher: Mutex<Option<FolderWatcher>>,
+    pub(crate) session: AtomicI64,
+    pub(crate) meters: Mutex<diag::Meters>,
+    dirty: AtomicBool,
+    version: AtomicU64,
+    stop: AtomicBool,
+    options: Options,
+    thread: Mutex<Option<JoinHandle<()>>>,
+}
+
+impl App {
+    pub fn start(paths: Paths, options: Options) -> Result<Arc<Self>> {
+        paths.create().map_err(text)?;
+        cloud::apply_pending_restore(&paths)?;
+        let lib = Library::open(&paths.database()).map_err(|e| format!("bibliothèque illisible : {e}"))?;
+        // Un rangement interrompu (coupure de courant) est terminé ou annulé avant tout le reste.
+        match lib.recover_organize() {
+            Ok(n) if n > 0 => tracing::info!(files = n, "rangement interrompu réparé"),
+            Ok(_) => {}
+            Err(e) => tracing::error!(error = %e, "réparation du rangement impossible"),
+        }
+        let settings: Settings = match lib.setting::<serde_json::Value>("settings") {
+            Ok(Some(v)) => Settings::default().patched(v).unwrap_or_else(|e| {
+                tracing::warn!(error = %e, "réglages illisibles, valeurs par défaut");
+                Settings::default()
+            }),
+            _ => Settings::default().sanitized(),
+        };
+        if let Err(e) = lib.prune_sessions(settings.library.sessions) {
+            tracing::warn!(error = %e, "historique non purgé");
+        }
+        let rate = if options.virtual_audio {
+            settings.audio.sample_rate.unwrap_or(48_000)
+        } else {
+            audio::AudioIo::preferred_rate(&settings.audio)
+        };
+        let (engine, handle) = EngineHandle::new(rate);
+        let app = Arc::new(Self {
+            stems: stems::StemService::new(&paths),
+            paths,
+            lib: Arc::new(lib),
+            engine: handle.clone(),
+            bus: Arc::default(),
+            jobs: Arc::default(),
+            secrets: secrets::Secrets::new(options.volatile_secrets),
+            settings: RwLock::new(settings.clone()),
+            audio: Mutex::new(None),
+            decks: Mutex::new(Default::default()),
+            mirror: Mutex::new(mirror::Mirror::default()),
+            analysis: Mutex::new(None),
+            hub: Mutex::new(None),
+            hw: Mutex::new(hw::HwState::default()),
+            automix: Mutex::new(automix::Automix::default()),
+            recording: Mutex::new(None),
+            broadcast: Mutex::new(None),
+            preview: Mutex::new(timeline::Preview::default()),
+            portal: Mutex::new(None),
+            dmx: Mutex::new(dmx::Dmx::default()),
+            video: video::Videos::default(),
+            watcher: Mutex::new(None),
+            session: AtomicI64::new(0),
+            meters: Mutex::new(diag::Meters::default()),
+            dirty: AtomicBool::new(true),
+            version: AtomicU64::new(0),
+            stop: AtomicBool::new(false),
+            options,
+            thread: Mutex::new(None),
+        });
+        // L'audio d'abord : le moteur consomme ainsi les commandes de restauration au fil de l'eau.
+        let io = audio::AudioIo::start(engine, handle, settings.audio.clone(), options.virtual_audio);
+        *app.audio.lock() = Some(io);
+        app.apply_mixer(&settings);
+        app.restore_performance();
+        app.start_analysis(settings.library.workers);
+        app.start_hardware(&settings);
+        app.start_watch(&settings);
+        let w = Arc::downgrade(&app);
+        let t = std::thread::Builder::new()
+            .name("odp-app".into())
+            .spawn(move || {
+                let mut n = 0u64;
+                while let Some(a) = w.upgrade().filter(|a| !a.stop.load(Ordering::Acquire)) {
+                    a.tick(n);
+                    drop(a);
+                    n += 1;
+                    std::thread::sleep(Duration::from_millis(10));
+                }
+            })
+            .map_err(text)?;
+        *app.thread.lock() = Some(t);
+        tracing::info!(version = env!("CARGO_PKG_VERSION"), rate, "OpenDeck Pro démarré");
+        Ok(app)
+    }
+
+    /// Arrêt propre : ferme l'enregistrement en cours, sauvegarde la base, coupe l'audio.
+    pub fn shutdown(self: &Arc<Self>) {
+        if self.stop.swap(true, Ordering::AcqRel) {
+            return;
+        }
+        self.jobs.cancel_all();
+        if let Some(t) = self.thread.lock().take()
+            && t.thread().id() != std::thread::current().id()
+        {
+            let _ = t.join();
+        }
+        let _ = self.record_stop();
+        *self.broadcast.lock() = None;
+        *self.portal.lock() = None;
+        self.preview.lock().stop(&self.engine);
+        *self.watcher.lock() = None;
+        *self.hub.lock() = None;
+        *self.analysis.lock() = None;
+        self.stems.stop_all();
+        (0..NUM_DECKS).for_each(|d| self.persist_deck(d));
+        self.save_performance();
+        let keep = self.settings.read().library.backups;
+        if let Err(e) = self.lib.backup(&self.paths.backups(), keep) {
+            tracing::warn!(error = %e, "sauvegarde de fermeture impossible");
+        }
+        *self.audio.lock() = None;
+        tracing::info!("OpenDeck Pro arrêté");
+    }
+
+    /// Signale que l'état applicatif a changé.
+    pub(crate) fn touch(&self) {
+        self.dirty.store(true, Ordering::Release);
+    }
+
+    pub fn settings(&self) -> Settings {
+        self.settings.read().clone()
+    }
+
+    pub(crate) fn tr<'a>(&self, fr: &'a str, en: &'a str) -> &'a str {
+        match self.settings.read().lang {
+            Lang::Fr => fr,
+            Lang::En => en,
+        }
+    }
+
+    pub fn toast(&self, level: Level, text: impl Into<String>) {
+        self.bus.emit(&Event::Toast { level, text: text.into() });
+    }
+
+    fn tick(self: &Arc<Self>, n: u64) {
+        self.poll_engine();
+        self.poll_loads();
+        let st = self.engine.state();
+        self.automix_tick(&st);
+        if n.is_multiple_of(2) {
+            self.push_view(&st);
+        }
+        // Toutes les 20 ms : l'interface extrapole la position entre deux instantanés.
+        if n.is_multiple_of(2) {
+            self.push_engine(&st);
+        }
+        if n.is_multiple_of(4) {
+            self.dmx_tick(&st);
+        }
+        if self.dirty.swap(false, Ordering::AcqRel) {
+            self.version.fetch_add(1, Ordering::Relaxed);
+            self.bus.emit(&Event::App { state: self.app_state() });
+        }
+        if n.is_multiple_of(25) {
+            self.follow_audience(&st);
+        }
+        if n.is_multiple_of(50) {
+            let changed = self.audio.lock().as_mut().is_some_and(audio::AudioIo::supervise);
+            if changed {
+                self.touch();
+            }
+            self.housekeeping(&st);
+        }
+        if n.is_multiple_of(100) {
+            self.meters.lock().refresh();
+        }
+    }
+
+    /// Commande moteur venant de l'interface ou d'un contrôleur : mémorisée puis transmise.
+    pub fn engine_cmd(&self, c: EngineCmd) -> Result<()> {
+        if self.mirror.lock().observe(&c) {
+            self.touch();
+        }
+        self.remember(&c);
+        if self.engine.send(c) { Ok(()) } else { Err("le moteur audio est saturé".into()) }
+    }
+
+    pub(crate) fn deck_cmd(&self, deck: usize, c: DeckCmd) {
+        let _ = self.engine_cmd(EngineCmd::deck(deck, c));
+    }
+
+    /// Reporte dans les réglages ce qui doit survivre au redémarrage.
+    fn remember(&self, c: &EngineCmd) {
+        let EngineCmd::Mixer { cmd } = c else { return };
+        let mut s = self.settings.write();
+        let m = &mut s.mixer;
+        match *cmd {
+            MixerCmd::CrossfaderCurve { value } => m.curve = value,
+            MixerCmd::MasterGain { db } => m.master_db = db,
+            MixerCmd::BoothGain { db } => m.booth_db = db,
+            MixerCmd::PhonesGain { db } => m.phones_db = db,
+            MixerCmd::PhonesMix { value } => m.phones_mix = value,
+            MixerCmd::MicGain { db } => m.mic_gain_db = db,
+            MixerCmd::MicEq { band, db } if band < 3 => m.mic_eq[band as usize] = db,
+            MixerCmd::MicReverb { value } => m.mic_reverb = value,
+            _ => return,
+        }
+        drop(s);
+        self.touch();
+    }
+
+    /// Envoie au moteur tout ce qui dépend des réglages.
+    fn apply_mixer(&self, s: &Settings) {
+        let m = &s.mixer;
+        let mut cmds = vec![
+            MixerCmd::CrossfaderCurve { value: m.curve },
+            MixerCmd::MasterGain { db: m.master_db },
+            MixerCmd::BoothGain { db: m.booth_db },
+            MixerCmd::PhonesGain { db: m.phones_db },
+            MixerCmd::PhonesMix { value: m.phones_mix },
+            MixerCmd::LimiterCeiling { db: m.ceiling_db },
+            MixerCmd::Maximizer { db: m.maximizer_db },
+            MixerCmd::MicGain { db: m.mic_gain_db },
+            MixerCmd::MicReverb { value: m.mic_reverb },
+            MixerCmd::MicGate { threshold_db: m.mic_gate_db },
+        ];
+        cmds.extend(m.mic_eq.iter().enumerate().map(|(b, db)| MixerCmd::MicEq { band: b as u8, db: *db }));
+        cmds.extend(m.outputs.iter().enumerate().map(|(p, s)| MixerCmd::Route { pair: p as u8, source: *s }));
+        cmds.extend(m.inputs.iter().enumerate().map(|(p, s)| MixerCmd::RouteInput { pair: p as u8, source: *s }));
+        for c in cmds {
+            self.engine.send(c);
+        }
+        for d in 0..NUM_DECKS {
+            self.engine.deck(d, DeckCmd::Assign { side: s.decks.assign[d] });
+            self.engine.deck(d, DeckCmd::SetColorMode { mode: s.decks.color_mode });
+            self.engine.deck(d, DeckCmd::SetInertia { start: s.decks.start_time, stop: s.decks.brake_time });
+        }
+    }
+
+    /// Applique un correctif de réglages ; seules les parties modifiées sont relancées.
+    pub fn update_settings(self: &Arc<Self>, patch: serde_json::Value) -> Result<Settings> {
+        let old = self.settings();
+        let new = old.patched(patch).map_err(|e| format!("réglage refusé : {e}"))?;
+        for f in &new.library.watch {
+            if !old.library.watch.contains(f) && !f.is_dir() {
+                return Err(self.tr("Ce dossier n'existe pas.", "This folder does not exist.").into());
+            }
+        }
+        *self.settings.write() = new.clone();
+        self.lib.set_setting("settings", &new).map_err(text)?;
+        if new.mixer != old.mixer || new.decks != old.decks {
+            self.apply_mixer(&new);
+            for d in 0..NUM_DECKS {
+                if new.decks.keylock != old.decks.keylock {
+                    self.deck_cmd(d, DeckCmd::SetKeylock { on: new.decks.keylock });
+                }
+                if new.decks.quantize != old.decks.quantize {
+                    self.deck_cmd(d, DeckCmd::SetQuantize { on: new.decks.quantize });
+                }
+            }
+        }
+        if new.library.workers != old.library.workers {
+            self.start_analysis(new.library.workers);
+        }
+        if new.library.watch != old.library.watch {
+            self.start_watch(&new);
+        }
+        if let Some(h) = &*self.hub.lock() {
+            if new.mk2 != old.mk2 {
+                h.send(HubCmd::Mk2(new.mk2.clone()));
+            }
+            if new.profiles != old.profiles {
+                h.send(HubCmd::Profiles(new.profiles.clone()));
+            }
+        }
+        if new.stems.cache_mb < old.stems.cache_mb {
+            self.stems.purge(new.stems.cache_mb);
+        }
+        self.touch();
+        if new.audio != old.audio {
+            self.reconfigure_audio(&new)?;
+        }
+        Ok(new)
+    }
+
+    fn reconfigure_audio(&self, s: &Settings) -> Result<()> {
+        let mut g = self.audio.lock();
+        let r = g.as_mut().map_or(Ok(()), |a| a.reconfigure(s.audio.clone()));
+        drop(g);
+        self.touch();
+        r
+    }
+
+    /// Tâches lentes : une fois par demi-seconde.
+    fn housekeeping(self: &Arc<Self>, st: &opendeck_engine::shared::EngineState) {
+        self.idle_analysis(st);
+        if self.portal.lock().as_ref().is_some_and(portal::Portal::expired) {
+            *self.portal.lock() = None;
+            self.touch();
+        }
+    }
+}
+
+impl Drop for App {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::Release);
+    }
+}

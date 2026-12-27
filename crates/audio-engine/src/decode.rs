@@ -93,7 +93,8 @@ impl Decoder {
         let decoder = codecs()
             .make_audio_decoder(params, &AudioDecoderOptions::default())
             .map_err(|e| DecodeError::Unsupported(e.to_string()))?;
-        let (id, num_frames) = (track.id, track.num_frames);
+        // Zéro : durée illisible (flux enchaînés), à traiter comme inconnue.
+        let (id, num_frames) = (track.id, track.num_frames.filter(|n| *n > 0));
         Ok(Self { source: Source::Sym { format, decoder, track: id, scratch: Vec::new() }, sample_rate, num_frames })
     }
 
@@ -107,7 +108,19 @@ impl Decoder {
                     Ok(None) => return Ok(false),
                     // Fichier tronqué : on garde ce qui a été décodé.
                     Err(SymError::IoError(_)) => return Ok(false),
-                    Err(SymError::ResetRequired) => return Ok(false),
+                    // Ogg enchaîné (webradio enregistrée) : le flux suivant a son propre décodeur.
+                    Err(SymError::ResetRequired) => {
+                        let Some(t) = format.default_track(TrackType::Audio) else { return Ok(false) };
+                        let Some(p) = t.codec_params.as_ref().and_then(|p| p.audio()) else { return Ok(false) };
+                        if p.sample_rate != Some(self.sample_rate) {
+                            return Ok(false);
+                        }
+                        *track = t.id;
+                        *decoder = codecs()
+                            .make_audio_decoder(p, &AudioDecoderOptions::default())
+                            .map_err(|e| DecodeError::Unsupported(e.to_string()))?;
+                        continue;
+                    }
                     Err(e) => return Err(DecodeError::Unsupported(e.to_string())),
                 };
                 if packet.track_id != *track {
@@ -420,5 +433,25 @@ mod tests {
         let p = dir.path().join("a.wav");
         synth::write_wav(&p, 48_000, &vec![[0.1; 2]; 480_000]).unwrap();
         assert!(matches!(decode_all(&p, 48_000, &AtomicBool::new(true)), Err(DecodeError::Cancelled)));
+    }
+
+    /// Une webradio enregistrée contient un flux Ogg par titre, mis bout à bout.
+    #[test]
+    fn chained_ogg_streams_are_read_to_the_end() {
+        let d = tempfile::tempdir().unwrap();
+        let mut all = vec![];
+        for (k, secs) in [1.0f64, 2.0].into_iter().enumerate() {
+            let p = d.path().join(format!("{k}.ogg"));
+            let f = crate::synth::groove(120.0, secs, 44_100, 0.0, None);
+            crate::encode::encode_file(&p, crate::encode::AudioFormat::Ogg, 44_100, &f).unwrap();
+            all.extend(std::fs::read(p).unwrap());
+        }
+        let p = d.path().join("radio.ogg");
+        std::fs::write(&p, all).unwrap();
+        let n = decode_all(&p, 44_100, &AtomicBool::new(false)).unwrap().len();
+        assert!((n as f64 / 44_100.0 - 3.0).abs() < 0.05, "{n}");
+        let l = stream_load(&p, 44_100).unwrap();
+        l.result.recv().unwrap().unwrap();
+        assert!((l.buffer.len() as f64 / 44_100.0 - 3.0).abs() < 0.05, "{}", l.buffer.len());
     }
 }

@@ -1,0 +1,451 @@
+//! L'application complète, pilotée comme le fait l'interface, avec le vrai moteur.
+
+mod common;
+
+use common::*;
+use opendeck_core::api::BlobRequest;
+use opendeck_core::diag::self_test;
+use opendeck_engine::encode::{AudioFormat, encode_file};
+use opendeck_engine::synth::groove;
+use serde_json::{Value, json};
+
+#[test]
+fn library_decks_and_persistence() {
+    let r = Rig::new();
+    let m = r.path("m");
+    let ids = r.import(&[track(&m, "Alpha - Un.wav", 124.0, 24.0), track(&m, "Beta - Deux.wav", 128.0, 24.0)]);
+    let q = r.call(json!({ "op": "search", "query": { "text": "alpha", "limit": 10 } }));
+    assert_eq!(q["total"], 1, "{q}");
+    let bpm = q["tracks"][0]["bpm"].as_f64().unwrap();
+    assert!((bpm - 124.0).abs() < 0.2, "{bpm}");
+
+    // Crate intelligente
+    let rule = json!({ "type": "cond", "field": "bpm", "op": "gt", "value": 126 });
+    assert_eq!(r.call(json!({ "op": "ruleCount", "rule": rule })), 1);
+    let c = r.call(json!({ "op": "crateCreate", "name": "Rapides", "parent": null, "rules": rule }));
+    let q = r.call(json!({ "op": "search", "query": { "crateId": c, "limit": 10 } }));
+    assert_eq!(q["tracks"][0]["id"], ids[1]);
+    assert_eq!(r.call(json!({ "op": "facets" }))["stats"]["analyzed"], 2);
+
+    r.load(0, ids[0]);
+    let w = r.app.blob(serde_json::from_value::<BlobRequest>(json!({ "blob": "waveform", "id": ids[0] })).unwrap());
+    let w = w.unwrap().unwrap();
+    assert_eq!(&w.bytes[..4], b"ODW1");
+    assert!(w.bytes.len() > 24 * 300 * 4);
+
+    // Le morceau en cours de lecture est protégé.
+    r.deck_cmd(0, json!({ "t": "play" }));
+    until("lecture", 2.0, || r.deck(0).playing);
+    assert!(r.try_call(json!({ "op": "load", "deck": 0, "id": ids[1] })).is_err());
+    assert!(r.try_call(json!({ "op": "load", "deck": 9, "id": ids[1] })).is_err());
+    r.deck_cmd(0, json!({ "t": "pause" }));
+    until("pause", 2.0, || !r.deck(0).playing);
+
+    // Hot cue nommé, boucle enregistrée, grille corrigée
+    r.deck_cmd(0, json!({ "t": "hotcueAssign", "index": 2, "sec": 5.0 }));
+    until("hot cue", 2.0, || !r.state()["decks"][0]["cues"].as_array().unwrap().is_empty());
+    r.call(json!({ "op": "cueEdit", "deck": 0, "kind": "hot", "index": 2, "name": "Drop <b>", "color": "#12AB34" }));
+    r.deck_cmd(0, json!({ "t": "loopSet", "startSec": 3.0, "endSec": 5.0, "active": false }));
+    until("boucle", 2.0, || r.deck(0).loop_in.is_some());
+    r.call(json!({ "op": "loopSave", "deck": 0, "index": 4 }));
+    r.deck_cmd(0, json!({ "t": "loopSet", "startSec": 8.0, "endSec": 9.0, "active": true }));
+    r.call(json!({ "op": "loopRecall", "deck": 0, "index": 4 }));
+    until("boucle rappelée", 2.0, || r.deck(0).loop_in.is_some_and(|x| (x - 3.0).abs() < 1e-6));
+    r.call(json!({ "op": "grid", "deck": 0, "edit": { "edit": "shift", "ms": 12.0 } }));
+    r.call(json!({ "op": "grid", "deck": 0, "edit": { "edit": "scale", "factor": 0.5 } }));
+    until("demi-tempo", 2.0, || (r.deck(0).bpm - bpm / 2.0).abs() < 0.2);
+    assert!(r.try_call(json!({ "op": "grid", "deck": 0, "edit": { "edit": "bpm", "bpm": 1e9 } })).is_err());
+
+    // Séquence Flip
+    r.deck_cmd(0, json!({ "t": "loopExit" }));
+    r.deck_cmd(0, json!({ "t": "seek", "sec": 6.0 }));
+    r.deck_cmd(0, json!({ "t": "play" }));
+    r.deck_cmd(0, json!({ "t": "flipRecord", "on": true }));
+    std::thread::sleep(std::time::Duration::from_millis(300));
+    r.deck_cmd(0, json!({ "t": "hotcuePress", "index": 2 }));
+    std::thread::sleep(std::time::Duration::from_millis(300));
+    r.deck_cmd(0, json!({ "t": "flipRecord", "on": false }));
+    until("Flip prêt", 2.0, || r.state()["decks"][0]["flipReady"] == true);
+    r.call(json!({ "op": "flipSave", "deck": 0, "name": "Intro" }));
+    r.deck_cmd(0, json!({ "t": "pause" }));
+    r.deck_cmd(0, json!({ "t": "setCuePoint", "sec": 7.5 }));
+    until("point CUE", 2.0, || (r.deck(0).cue_point - 7.5).abs() < 1e-6 && !r.deck(0).playing);
+    r.call(json!({ "op": "trackUpdate", "id": ids[1], "patch": { "rating": 5, "tags": ["été"] } }));
+    r.call(
+        json!({ "op": "settings", "patch": { "lang": "en", "ui": { "theme": "day" }, "mixer": { "curve": 99.0 } } }),
+    );
+
+    // Tout revient après un redémarrage.
+    let r = r.restart("app");
+    assert_eq!(r.app.settings().mixer.curve, 1.0, "valeur bornée");
+    assert_eq!(r.state()["settings"]["ui"]["theme"], "day");
+    r.load(1, ids[0]);
+    let d = &r.state()["decks"][1];
+    let hot = d["cues"].as_array().unwrap().iter().find(|c| c["kind"] == "hot").unwrap().clone();
+    assert_eq!((hot["name"].as_str(), hot["color"].as_str()), (Some("Drop <b>"), Some("#12ab34")));
+    assert_eq!(d["flips"][0]["name"], "Intro");
+    assert!(d["flips"][0]["jumps"].as_u64().unwrap() >= 1);
+    assert!((r.deck(1).cue_point - 7.5).abs() < 1e-3);
+    assert!((r.deck(1).bpm - bpm / 2.0).abs() < 0.2);
+    let flip = d["flips"][0]["id"].clone();
+    r.call(json!({ "op": "flipLoad", "deck": 1, "id": flip }));
+    let t = r.call(json!({ "op": "track", "id": ids[1] }));
+    assert_eq!((t["rating"].as_u64(), t["tags"][0].as_str()), (Some(5), Some("été")));
+    assert!(std::fs::read_dir(r.path("app/data/sauvegardes")).unwrap().count() >= 1, "sauvegarde de fermeture");
+}
+
+#[test]
+fn automix_chains_tracks_without_silence() {
+    let r = Rig::new();
+    let m = r.path("m");
+    let bpms = [122.0, 125.0, 128.0];
+    let files: Vec<_> = bpms.iter().enumerate().map(|(i, b)| track(&m, &format!("{i}.wav"), *b, 22.0)).collect();
+    let ids = r.import(&files);
+    let s = r.call(json!({ "op": "suggest", "id": ids[0], "limit": 5 }));
+    assert_eq!(s.as_array().unwrap().len(), 2);
+    assert!(s[0]["score"].as_f64().unwrap() >= s[1]["score"].as_f64().unwrap());
+    assert_eq!(s[0]["track"]["id"], ids[1], "le tempo le plus proche d'abord");
+
+    r.call(json!({ "op": "settings", "patch": { "automix": { "beats": 8, "style": "bassSwap" } } }));
+    assert!(r.try_call(json!({ "op": "automixSet", "on": true })).is_err(), "file vide");
+    r.call(json!({ "op": "automixAdd", "ids": [ids[0], ids[2], ids[1]] }));
+    let uid = r.state()["automix"]["queue"][2]["uid"].clone();
+    r.call(json!({ "op": "automixMove", "uid": uid, "to": 1 }));
+    r.call(json!({ "op": "automixSet", "on": true }));
+    until("premier titre", 5.0, || r.deck(0).playing);
+    until("deuxième titre préparé", 5.0, || r.state()["automix"]["next"] == ids[1]);
+
+    let mut silent = 0;
+    let mut seen_mix = 0;
+    let mut worst_phase = 0.0f64;
+    let mut last = String::new();
+    let mut order = vec![];
+    wait("fin du mix", 75.0, || {
+        let st = r.st();
+        let a = r.state()["automix"].clone();
+        let phase = a["phase"].as_str().unwrap().to_string();
+        if phase == "mixing" && last != "mixing" {
+            seen_mix += 1;
+            let from = st.decks.iter().take(2).map(|d| d.position).fold(0.0, f64::max);
+            assert!((12.0..20.0).contains(&from), "transition lancée à {from} s");
+        }
+        let both = st.decks[0].playing && st.decks[1].playing;
+        if phase == "mixing" && both {
+            // Au milieu de la transition les deux morceaux battent ensemble.
+            let d = (st.decks[0].beat - st.decks[1].beat).rem_euclid(1.0);
+            let d = d.min(1.0 - d);
+            let k = st.crossfader.abs();
+            if k < 0.9 {
+                worst_phase = worst_phase.max(d);
+            }
+        }
+        last = phase;
+        let on = a["on"] == true;
+        if on && st.decks.iter().any(|d| d.playing) {
+            silent = if st.master_rms < 1e-3 { silent + 1 } else { 0 };
+            assert!(silent < 100, "plus d'une demi-seconde de silence");
+        }
+        let deck = a["deck"].as_u64().unwrap() as usize;
+        if let Some(id) = r.state()["decks"][deck]["track"]["id"].as_i64().filter(|i| order.last() != Some(i)) {
+            order.push(id);
+        }
+        (!on).then_some(())
+    });
+    assert_eq!(seen_mix, 2, "deux transitions");
+    assert_eq!(order, [ids[0], ids[1], ids[2]], "ordre de la file respecté");
+    assert!(worst_phase < 0.06, "battements décalés de {worst_phase} temps");
+    let s = r.st();
+    assert!(s.decks.iter().take(2).all(|d| (d.eq[0] - 1.0).abs() < 1e-3 && d.color == 0.0), "decks rendus propres");
+    // Au moins vingt secondes à l'antenne : journalisé.
+    until("historique", 3.0, || !r.call(json!({ "op": "sessions" })).as_array().unwrap().is_empty());
+}
+
+#[test]
+fn sampler_fx_patterns_survive_a_restart() {
+    let r = Rig::new();
+    let ids = r.import(&[track(&r.path("m"), "a.wav", 120.0, 20.0)]);
+    assert_eq!(r.state()["sampler"][0][0]["name"].as_str().map(str::is_empty), Some(false), "kit d'usine");
+    r.load(0, ids[0]);
+    r.deck_cmd(0, json!({ "t": "seek", "sec": 4.0 }));
+    r.deck_cmd(0, json!({ "t": "autoLoop", "beats": 4.0 }));
+    until("boucle", 2.0, || r.deck(0).loop_active);
+    r.call(json!({ "op": "samplerCapture", "deck": 0, "bank": 1, "slot": 3 }));
+    let s = r.state()["sampler"][1][3].clone();
+    assert!(
+        (s["seconds"].as_f64().unwrap() - 2.0).abs() < 0.01 && (s["bpm"].as_f64().unwrap() - 120.0).abs() < 0.1,
+        "{s}"
+    );
+    assert!(r.try_call(json!({ "op": "samplerCapture", "deck": 2, "bank": 1, "slot": 3 })).is_err());
+    r.call(json!({ "op": "samplerEdit", "bank": 1, "slot": 3, "name": "Ma boucle", "color": "#ff0000" }));
+    let engine = |cmds: Value| r.call(json!({ "op": "engine", "cmds": cmds }));
+    engine(json!([
+        { "target": "sampler", "cmd": { "t": "bank", "index": 1 } },
+        { "target": "sampler", "cmd": { "t": "quantize", "beats": 0.0 } },
+        { "target": "sampler", "cmd": { "t": "mode", "slot": 3, "mode": "loop" } },
+        { "target": "sampler", "cmd": { "t": "press", "slot": 3 } },
+        { "target": "pattern", "cmd": { "t": "step", "pattern": 0, "track": 5, "step": 7, "velocity": 99 } },
+        { "target": "fx", "cmd": { "t": "load", "bus": { "kind": "master" }, "slot": 1,
+            "setup": { "kind": "tapeEcho", "params": [0.5, 0.5, 0.5], "wet": 0.4, "beats": 0.75 } } }
+    ]));
+    until("sample joué", 2.0, || r.st().sampler_playing >> 3 & 1 == 1);
+    until("sample audible", 2.0, || r.st().master_rms > 1e-3);
+    r.call(json!({ "op": "docSave", "kind": "fxPreset", "name": "Mon écho",
+        "data": { "kind": "echo", "params": [0.1, 0.2, 0.3], "wet": 1.0, "beats": 0.5 } }));
+    assert!(r.try_call(json!({ "op": "docSave", "kind": "state", "name": "performance", "data": {} })).is_err());
+
+    let r = r.restart("app");
+    let st = r.state();
+    assert_eq!(st["sampler"][1][3]["name"], "Ma boucle");
+    assert_eq!(st["mirror"]["slots"][1][3]["mode"], "loop");
+    assert_eq!(st["mirror"]["patterns"][0][5][7], 99);
+    assert_eq!(st["mirror"]["fx"][4][1]["setup"]["kind"], "tapeEcho");
+    assert_eq!(st["mirror"]["fx"][4][1]["on"], false, "aucun effet actif au démarrage");
+    assert_eq!(r.call(json!({ "op": "docList", "kind": "fxPreset" }))[0]["name"], "Mon écho");
+    until("banque retrouvée", 2.0, || r.st().sampler_bank == 1);
+    until("sample rechargé et joué", 5.0, || {
+        r.call(json!({ "op": "engine", "cmds": [{ "target": "sampler", "cmd": { "t": "press", "slot": 3 } }] }));
+        std::thread::sleep(std::time::Duration::from_millis(60));
+        r.st().sampler_playing != 0
+    });
+}
+
+#[test]
+fn stems_are_computed_then_cached() {
+    let r = Rig::new();
+    let ids = r.import(&[track(&r.path("m"), "a.wav", 120.0, 12.0)]);
+    r.load(0, ids[0]);
+    assert_eq!(r.state()["decks"][0]["stems"]["state"], "none");
+    r.call(json!({ "op": "stemsStart", "deck": 0 }));
+    let done = |d: usize| {
+        until("stems prêts", 60.0, || {
+            let s = r.state()["decks"][d]["stems"].clone();
+            assert_ne!(s["state"], "failed", "{s}");
+            s["state"] == "ready"
+        })
+    };
+    done(0);
+    until("moteur servi", 2.0, || r.deck(0).stems_loaded);
+    r.deck_cmd(0, json!({ "t": "play" }));
+    for s in 0..5 {
+        r.deck_cmd(0, json!({ "t": "stemMute", "stem": s, "on": true }));
+    }
+    until("tout coupé : silence", 4.0, || r.deck(0).playing && r.st().master_rms < 1e-3);
+    r.deck_cmd(0, json!({ "t": "stemMute", "stem": 1, "on": false }));
+    until("batterie seule", 4.0, || r.st().master_rms > 1e-3);
+    let i = r.call(json!({ "op": "stemsInfo" }));
+    assert!(i["cacheBytes"].as_u64().unwrap() > 0);
+    // Deuxième chargement : lu dans le cache, sans demande.
+    r.load(1, ids[0]);
+    done(1);
+    assert_eq!(r.state()["decks"][1]["stems"]["backend"], "cache");
+}
+
+#[test]
+fn recording_and_timeline_produce_playable_files() {
+    let r = Rig::new();
+    let m = r.path("m");
+    let ids = r.import(&[track(&m, "Un - A.wav", 124.0, 26.0), track(&m, "Deux - B.wav", 126.0, 26.0)]);
+    // Enregistrement en pistes séparées
+    r.load(0, ids[0]);
+    r.deck_cmd(0, json!({ "t": "fader", "value": 1.0 }));
+    r.deck_cmd(0, json!({ "t": "assign", "side": "thru" }));
+    r.deck_cmd(0, json!({ "t": "play" }));
+    until("lecture", 2.0, || r.deck(0).playing);
+    r.call(json!({ "op": "recordStart", "format": "flac", "split": false }));
+    assert!(r.try_call(json!({ "op": "recordStart" })).is_err());
+    std::thread::sleep(std::time::Duration::from_secs(2));
+    let f = r.call(json!({ "op": "recordStop" }));
+    let secs = f["seconds"].as_f64().unwrap();
+    assert!((1.6..3.0).contains(&secs), "{f}");
+    let file = std::path::PathBuf::from(f["file"].as_str().unwrap());
+    let info = opendeck_engine::decode::decode_all(&file, 48_000, &Default::default()).unwrap();
+    assert!((info.len() as f64 / 48_000.0 - secs).abs() < 0.2);
+    let cue = std::fs::read_to_string(f["cue"].as_str().unwrap()).unwrap();
+    assert!(cue.contains("TITLE \"A\"") && cue.contains("INDEX 01 00:00:00"), "{cue}");
+    r.deck_cmd(0, json!({ "t": "pause" }));
+
+    // Timeline : montage automatique, écoute, export
+    let p = r.call(json!({ "op": "timelineBuild", "name": "Démo / ..", "ids": ids, "beats": 16, "style": "filter" }));
+    assert_eq!(p["clips"].as_array().unwrap().len(), 2);
+    let (a, b) = (&p["clips"][0], &p["clips"][1]);
+    let overlap = a["start"].as_f64().unwrap() + (a["sourceOut"].as_f64().unwrap() - a["sourceIn"].as_f64().unwrap())
+        - b["start"].as_f64().unwrap();
+    assert!((overlap - 16.0 * 60.0 / 124.0).abs() < 0.3, "{overlap}");
+    r.call(json!({ "op": "timelinePlay", "project": p, "from": 5.0 }));
+    until("timeline audible", 10.0, || r.st().master_rms > 1e-3 && r.state()["timeline"]["playing"] == true);
+    r.call(json!({ "op": "timelineStop" }));
+    until("timeline arrêtée", 3.0, || r.state()["timeline"]["playing"] == false);
+    let e = r.job(r.call(json!({ "op": "timelineExport", "project": p, "format": "wav" }))).unwrap();
+    let out = std::path::PathBuf::from(e["file"].as_str().unwrap());
+    assert!(out.starts_with(r.path("app/music/Mixes")), "{out:?}");
+    let y = opendeck_engine::decode::decode_all(&out, 44_100, &Default::default()).unwrap();
+    assert!((y.len() as f64 / 44_100.0 - e["seconds"].as_f64().unwrap()).abs() < 0.1);
+    let quiet = y.chunks(22_050).skip(1).rev().skip(2).filter(|c| c.iter().all(|f| f[0].abs() < 1e-3)).count();
+    assert_eq!(quiet, 0, "aucun trou dans le mix");
+    assert!(std::fs::read_to_string(out.with_extension("txt")).unwrap().contains("Deux - B"));
+    r.call(json!({ "op": "docSave", "kind": "timeline", "name": "Démo", "data": p }));
+    // Pré-écoute au casque, sans passer dans la salle
+    r.call(json!({ "op": "previewTrack", "id": ids[1], "from": 2.0 }));
+    until("pré-écoute", 3.0, || r.st().phones_peak > 1e-3);
+    until("salle silencieuse", 3.0, || r.st().master_rms < 1e-3 && r.st().phones_peak > 1e-3);
+    r.call(json!({ "op": "previewStop" }));
+}
+
+#[test]
+fn covers_karaoke_and_video() {
+    let r = Rig::new();
+    let m = r.path("m");
+    std::fs::create_dir_all(&m).unwrap();
+    let mut files = vec![track(&m, "k.wav", 120.0, 8.0)];
+    std::fs::write(m.join("k.cdg"), vec![9u8; 24 * 100]).unwrap();
+    let ffmpeg = opendeck_engine::decode::ffmpeg_path();
+    if let Some(f) = &ffmpeg {
+        let ok = std::process::Command::new(f)
+            .args(["-v", "error", "-y", "-f", "lavfi", "-i", "testsrc=s=320x180:r=25:d=8", "-i"])
+            .arg(m.join("k.wav"))
+            .args(["-c:v", "mpeg4", "-c:a", "aac", "-shortest"])
+            .arg(m.join("clip.mp4"))
+            .status()
+            .unwrap();
+        assert!(ok.success());
+        files.push(m.join("clip.mp4"));
+    }
+    let ids = r.import(&files);
+    let blob = |v: Value| r.app.blob(serde_json::from_value(v).unwrap());
+    r.load(0, ids[0]);
+    assert_eq!(r.state()["decks"][0]["hasLyrics"], true);
+    assert_eq!(blob(json!({ "blob": "cdg", "deck": 0 })).unwrap().unwrap().bytes.len(), 2_400);
+    assert!(blob(json!({ "blob": "cover", "id": ids[0] })).unwrap().is_none());
+    assert!(blob(json!({ "blob": "video", "deck": 0 })).unwrap().is_none());
+    if ffmpeg.is_none() {
+        return;
+    }
+    r.load(1, ids[1]);
+    assert_eq!(r.state()["decks"][1]["hasVideo"], true);
+    let img = |what: &str| wait(what, 10.0, || blob(json!({ "blob": "video", "deck": 1 })).unwrap()).bytes;
+    let a = img("première image");
+    assert!(a.starts_with(&[0xFF, 0xD8]) && a.ends_with(&[0xFF, 0xD9]));
+    r.deck_cmd(1, json!({ "t": "seek", "sec": 6.0 }));
+    until("image suivante après un saut", 10.0, || {
+        blob(json!({ "blob": "video", "deck": 1 })).unwrap().is_some_and(|b| b.bytes != a)
+    });
+}
+
+#[test]
+fn duplicates_organize_exports_and_diagnostic() {
+    let r = Rig::new();
+    let m = r.path("musique-secrète");
+    let g = groove(121.0, 14.0, SR, 0.0, Some(&[196.0, 246.9]));
+    let a = track(&m, "Zed - Original.wav", 121.0, 14.0);
+    std::fs::copy(&a, m.join("copie.wav")).unwrap();
+    let flac = m.join("Autre - Titre.flac");
+    encode_file(&flac, AudioFormat::Flac, SR, &g).unwrap();
+    let ids = r.import(&[a.clone(), m.join("copie.wav"), flac]);
+    let d = r.job(r.call(json!({ "op": "duplicates" }))).unwrap();
+    assert_eq!(d.as_array().unwrap().len(), 1, "{d}");
+    assert_eq!(d[0]["kind"], "identical");
+
+    let root = r.path("rangé");
+    std::fs::create_dir_all(&root).unwrap();
+    let q = json!({ "ids": [ids[2]], "root": root, "template": "{artiste}/{titre}" });
+    let with = |op: &str| {
+        let mut v = q.clone();
+        v["op"] = json!(op);
+        v
+    };
+    let p = r.call(with("organizePreview"));
+    assert!(p[0]["to"].as_str().unwrap().ends_with("Autre/Titre.flac"), "{p}");
+    r.load(0, ids[2]);
+    let done = r.job(r.call(with("organizeApply"))).unwrap();
+    assert_eq!(done["done"], 1);
+    assert!(root.join("Autre/Titre.flac").is_file());
+    assert!(r.state()["decks"][0]["track"]["path"].as_str().unwrap().contains("rangé"), "le deck suit le fichier");
+    r.call(json!({ "op": "organizeUndo", "batch": done["batch"] }));
+    assert!(m.join("Autre - Titre.flac").is_file());
+
+    let out = r.path("liste");
+    for (f, ext, needle) in [
+        ("m3u8", "m3u8", "#EXTM3U"),
+        ("rekordbox", "xml", "DJ_PLAYLISTS"),
+        ("csv", "csv", "Autre"),
+        ("markdown", "md", "Titre"),
+        ("json", "json", "Original"),
+        ("txt", "txt", "Zed"),
+    ] {
+        let e = r.call(json!({ "op": "exportCrate", "id": null, "path": out, "format": f }));
+        let p = e["path"].as_str().unwrap();
+        assert!(p.ends_with(ext) && std::fs::read_to_string(p).unwrap().contains(needle), "{f}");
+    }
+    let x = r.job(r.call(json!({ "op": "importCollection", "path": r.path("liste.xml") }))).unwrap();
+    assert_eq!(x["crates"], 1, "{x}");
+
+    r.app.secrets.set("broadcast", "motdepasse-ultra-secret").unwrap();
+    assert!(r.try_call(json!({ "op": "secretSet", "name": "autre", "value": "x" })).is_err());
+    let p = r.call(json!({ "op": "diagnosticSave", "path": r.path("diag") }));
+    let t = std::fs::read_to_string(p.as_str().unwrap()).unwrap();
+    for leak in ["musique-secrète", "Original", "Autre", "motdepasse", &*r.dir.path().to_string_lossy()] {
+        assert!(!t.contains(leak), "le diagnostic contient « {leak} »");
+    }
+    let v: Value = serde_json::from_str(&t).unwrap();
+    assert_eq!(v["library"]["tracks"], 3);
+    assert!(!r.state().to_string().contains("motdepasse"));
+    assert_eq!(r.call(json!({ "op": "secrets" }))["broadcast"], true);
+}
+
+#[test]
+fn the_audio_loop_test_measures_a_clean_engine() {
+    let t = self_test(48_000);
+    assert!(t.finite && t.gain_error_db.abs() < 0.1 && t.thdn_db < -80.0, "{t:?}");
+    assert!(t.latency_samples < 2_048, "{t:?}");
+}
+
+/// Deux heures de set accélérées sont dans les tests d'endurance ; ici, l'application entière tient une
+/// minute sans fuite avec quatre decks, effets, enregistrement et analyse simultanés.
+#[test]
+fn four_decks_effects_recording_and_analysis_together() {
+    let r = Rig::new();
+    let m = r.path("m");
+    let files: Vec<_> = (0..8).map(|i| track(&m, &format!("{i}.wav"), 118.0 + i as f64, 30.0)).collect();
+    let ids = r.import(&files[..4]);
+    for d in 0..4 {
+        r.load(d, ids[d]);
+        r.deck_cmd(d as u8, json!({ "t": "loopSet", "startSec": 2.0, "endSec": 18.0, "active": true }));
+        r.deck_cmd(d as u8, json!({ "t": "setTempo", "value": 0.03 }));
+        let kinds = ["echo", "reverb", "phaser"];
+        for s in 0..3 {
+            let bus = json!({ "kind": "deck", "index": d });
+            r.call(json!({ "op": "engine", "cmds": [
+                { "target": "fx", "cmd": { "t": "load", "bus": bus, "slot": s,
+                    "setup": { "kind": kinds[s], "params": [0.5, 0.5, 0.5], "wet": 0.5, "beats": 0.5 } } },
+                { "target": "fx", "cmd": { "t": "enable", "bus": bus, "slot": s, "on": true } }
+            ] }));
+        }
+        r.deck_cmd(d as u8, json!({ "t": "play" }));
+    }
+    r.call(json!({ "op": "recordStart", "format": "wav", "split": true }));
+    r.call(json!({ "op": "import", "paths": &files[4..] }));
+    let events = r.app.bus.subscribe();
+    let ram = || {
+        let s = std::fs::read_to_string("/proc/self/statm").unwrap_or_default();
+        s.split_whitespace().nth(1).and_then(|x| x.parse::<f64>().ok()).unwrap_or(0.0) * 4.0 / 1_024.0
+    };
+    std::thread::sleep(std::time::Duration::from_secs(4));
+    r.app.wait_analysis();
+    let before = ram();
+    let end = std::time::Instant::now() + std::time::Duration::from_secs(20);
+    let mut n = 0u32;
+    while std::time::Instant::now() < end {
+        n += 1;
+        r.deck_cmd((n % 4) as u8, json!({ "t": "eq", "band": n % 3, "gain": (n % 10) as f32 / 10.0 }));
+        r.call(json!({ "op": "search", "query": { "text": "", "limit": 100 } }));
+        assert!(events.try_iter().count() < 1_024);
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    let grown = ram() - before;
+    assert!(grown < 60.0, "mémoire en hausse de {grown} Mo");
+    let s = r.st();
+    assert!(s.decks.iter().all(|d| d.playing), "les quatre decks jouent toujours");
+    assert_eq!(s.dropped_cmds, 0);
+    let f = r.call(json!({ "op": "recordStop" }));
+    assert!(f["tracks"].as_array().unwrap().len() >= 4, "{f}");
+}

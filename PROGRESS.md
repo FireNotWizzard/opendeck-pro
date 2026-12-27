@@ -15,3 +15,31 @@
 - Un repositionnement du time-stretch coûte ≈ 0,9 ms : quatre decks sautant ensemble pouvaient dépasser le tampon.
   Ils sont désormais étalés, un par rappel.
 - Nombres dénormalisés dans les queues de réverbération : mode FTZ/DAZ activé pendant le rappel.
+
+## Phase 2 : analyse et bibliothèque (terminée)
+- Analyse : tempo fixe et variable, tonalité, phrases, énergie, LUFS, empreinte, formes d'onde 3 bandes.
+- SQLite avec recherche plein texte, crates intelligentes imbriquées, doublons (exacts et réencodés), rangement par
+  modèle avec aperçu, annulation et reprise après coupure, imports rekordbox/Traktor/Serato/M3U, export USB vérifié.
+
+## Phase 3 : Hercules Mk2 (terminée côté logiciel)
+- Protocoles HID et MIDI décrits dans `crates/hardware/profiles/hercules-mk2.json`, pilote, voyants, simulateur au
+  niveau des octets, MIDI Learn, profils JSON et scripts Rhai en bac à sable, règles udev.
+- Reste à faire sur un vrai boîtier : voir `docs/VALIDATION_REPORT.md`.
+
+## Séparation de stems (terminée)
+- Mode Lite sans modèle, MDX-Net et HTDemucs par ONNX Runtime téléchargé à la demande avec SHA-256, cache LRU, calcul
+  prioritaire autour de la tête de lecture.
+
+## Cœur applicatif (terminé)
+- `crates/app-core` relie tout : requêtes typées, événements, automix, suggestions, sampler, enregistrement,
+  Icecast/Shoutcast, timeline, vidéo, karaoké, Art-Net, synchronisation chiffrée, portail Wi-Fi, diagnostic.
+- Preuves : 18 tests qui pilotent l'application complète en temps réel sur une sortie virtuelle, dont chaque geste
+  du Mk2 simulé en HID et en MIDI avec vérification de l'état du moteur.
+
+### Problèmes trouvés par ces tests et corrigés
+- Les hot cues posés depuis un contrôleur n'étaient pas enregistrés en base (version jamais publiée par le moteur).
+- Plusieurs crans d'encodeur reçus dans le même bloc audio n'en faisaient qu'un : commandes relatives ajoutées.
+- Les fichiers M4A/MP4 étaient refusés, leur premier octet nul étant pris pour du bourrage.
+- L'automix et la timeline lisaient « début du silence final » comme une durée et enchaînaient trop tôt.
+- La purge des sessions vides supprimait celle qui venait d'être ouverte.
+- Les flux Ogg enchaînés s'arrêtaient au premier titre.

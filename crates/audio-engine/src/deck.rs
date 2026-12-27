@@ -1,7 +1,7 @@
 //! Un deck : transport, boucles, slip, sync, time-stretch, stems, EQ et couleur.
 
 use std::sync::Arc;
-use std::sync::atomic::Ordering::Relaxed;
+use std::sync::atomic::Ordering::{Relaxed, Release};
 
 use opendeck_stretch::Stretch;
 
@@ -43,25 +43,9 @@ pub const MAX_FLIP_EVENTS: usize = 128;
 /// Événements remontés vers l'application.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum RtEvent {
-    TrackEnded {
-        deck: u8,
-    },
-    FlipEvent {
-        deck: u8,
-        index: u16,
-        from: f64,
-        to: f64,
-    },
-    FlipDone {
-        deck: u8,
-        start: f64,
-        end: f64,
-        len: u16,
-    },
-    /// Le deck demande le chargement (piloté par le séquenceur interne) : non émis en RT normal.
-    HotcuesChanged {
-        deck: u8,
-    },
+    TrackEnded { deck: u8 },
+    FlipEvent { deck: u8, index: u16, from: f64, to: f64 },
+    FlipDone { deck: u8, start: f64, end: f64, len: u16 },
 }
 
 /// Référence de synchronisation fournie par le moteur à chaque sous-bloc.
@@ -457,6 +441,8 @@ pub struct Deck {
 
     cue: f64,
     hotcues: [Option<(f64, f64)>; NUM_HOTCUES],
+    /// Augmente à chaque modification des hot cues, pour que l'application les enregistre.
+    hotcue_version: u32,
     slicer_domain: f64,
     slicer_slice: f64,
     slice_active: Option<u8>,
@@ -541,6 +527,7 @@ impl Deck {
             leader: false,
             cue: 0.0,
             hotcues: [None; NUM_HOTCUES],
+            hotcue_version: 0,
             slicer_domain: 8.0,
             slicer_slice: 1.0,
             slice_active: None,
@@ -887,6 +874,17 @@ impl Deck {
                     self.perform_jump(to);
                 }
             }
+            SeekBy { sec } => {
+                if sec.is_finite() {
+                    self.perform_jump((self.pos + sec * sr).max(0.0));
+                }
+            }
+            AdjustTempo { delta, range } => {
+                if delta.is_finite() && range.is_finite() {
+                    let r = range.clamp(0.0, 1.0);
+                    self.tempo = 1.0 + (self.tempo - 1.0 + delta).clamp(-r, r);
+                }
+            }
             SetTempo { value } => {
                 if value.is_finite() {
                     self.tempo = (1.0 + value.clamp(-1.0, 1.0)).max(0.0);
@@ -961,19 +959,19 @@ impl Deck {
                     } else {
                         (self.snap(self.pos, self.quant_step.min(1.0)).max(0.0) / sr, 0.0)
                     });
-                    events(RtEvent::HotcuesChanged { deck: self.index });
+                    self.hotcue_version = self.hotcue_version.wrapping_add(1);
                 }
             }
             HotcueAssign { index, sec, loop_sec } => {
                 if (index as usize) < NUM_HOTCUES && sec.is_finite() && loop_sec.is_finite() {
                     self.hotcues[index as usize] = Some((sec.max(0.0), loop_sec.clamp(0.0, 600.0)));
-                    events(RtEvent::HotcuesChanged { deck: self.index });
+                    self.hotcue_version = self.hotcue_version.wrapping_add(1);
                 }
             }
             HotcueClear { index } => {
                 if (index as usize) < NUM_HOTCUES {
                     self.hotcues[index as usize] = None;
-                    events(RtEvent::HotcuesChanged { deck: self.index });
+                    self.hotcue_version = self.hotcue_version.wrapping_add(1);
                 }
             }
             HotcuePress { index } => self.press_hotcue(index, None, events),
@@ -1750,6 +1748,8 @@ impl Deck {
             s.hotcues[i].set(p);
             s.hotcue_loops[i].set(l);
         }
+        // Publié en dernier : qui voit la nouvelle version voit aussi les nouveaux points.
+        s.hotcue_version.store(self.hotcue_version, Release);
         s.peak[0].set(self.peak[0]);
         s.peak[1].set(self.peak[1]);
         s.rms.set(self.rms.max(0.0).sqrt());

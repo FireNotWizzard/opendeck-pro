@@ -56,7 +56,7 @@ pub fn create(path: &Path, format: AudioFormat, sr: u32) -> Result<Box<dyn Encod
     Ok(match format {
         AudioFormat::Wav => Box::new(Wav::new(path, sr)?),
         AudioFormat::Flac => Box::new(FlacEncoder::new(BufWriter::new(File::create(path)?), sr)?),
-        AudioFormat::Ogg => Box::new(Vorbis::new(BufWriter::new(File::create(path)?), sr)?),
+        AudioFormat::Ogg => Box::new(Vorbis::new(BufWriter::new(File::create(path)?), sr, &[])?),
         AudioFormat::Mp3 => Box::new(Mp3::new(path, sr)?),
     })
 }
@@ -101,10 +101,11 @@ struct Vorbis<W: Write + Send>(vorbis_rs::VorbisEncoder<W>);
 unsafe impl<W: Write + Send> Send for Vorbis<W> {}
 
 impl<W: Write + Send> Vorbis<W> {
-    fn new(sink: W, sr: u32) -> Result<Self, EncodeError> {
+    fn new(sink: W, sr: u32, tags: &[(&str, &str)]) -> Result<Self, EncodeError> {
         let sr = NonZeroU32::new(sr).ok_or_else(|| io::Error::other("fréquence nulle"))?;
         let ch = NonZeroU8::new(2).ok_or_else(|| io::Error::other("canaux"))?;
         let enc = vorbis_rs::VorbisEncoderBuilder::new(sr, ch, sink)?
+            .comment_tags(tags.iter().copied())?
             .bitrate_management_strategy(vorbis_rs::VorbisBitrateManagementStrategy::QualityVbr { target_quality: 0.7 })
             .build()?;
         Ok(Self(enc))
@@ -127,7 +128,6 @@ impl<W: Write + Send> Encoder for Vorbis<W> {
     }
 }
 
-/// Encodeur Ogg Vorbis vers un flux quelconque (Icecast).
 /// Encode un signal complet en une fois.
 pub fn encode_file(path: &Path, format: AudioFormat, sr: u32, frames: &[Frame]) -> Result<(), EncodeError> {
     let mut e = create(path, format, sr)?;
@@ -137,8 +137,13 @@ pub fn encode_file(path: &Path, format: AudioFormat, sr: u32, frames: &[Frame]) 
     e.finish()
 }
 
-pub fn vorbis_stream<W: Write + Send + 'static>(sink: W, sr: u32) -> Result<Box<dyn Encoder>, EncodeError> {
-    Ok(Box::new(Vorbis::new(sink, sr)?))
+/// Encodeur Ogg Vorbis vers un flux quelconque, avec ses commentaires (`TITLE`, `ARTIST`).
+pub fn vorbis_stream<W: Write + Send + 'static>(
+    sink: W,
+    sr: u32,
+    tags: &[(&str, &str)],
+) -> Result<Box<dyn Encoder>, EncodeError> {
+    Ok(Box::new(Vorbis::new(sink, sr, tags)?))
 }
 
 struct Mp3 {
