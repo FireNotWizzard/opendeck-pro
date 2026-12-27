@@ -32,7 +32,7 @@ status() {
   else echo "[--] ffmpeg      absent (facultatif : export MP3, vidéo, formats rares)"; fi
   if have node && [ "$(node -p 'process.versions.node.split(".")[0]')" -lt 22 ]; then echo "[!!] Node 22 ou plus récent est nécessaire"; bad=1; fi
   if [ "$(uname -s)" = Linux ] && have pkg-config; then
-    for t in alsa libudev gtk+-3.0 webkit2gtk-4.1; do
+    for t in alsa jack libudev gtk+-3.0 webkit2gtk-4.1; do
       if pkg-config --exists "$t"; then printf '[OK] %-11s %s\n' "$t" "$(pkg-config --modversion "$t")"
       else printf '[!!] %-11s en-têtes absents\n' "$t"; bad=1; fi
     done
@@ -46,13 +46,15 @@ system_packages() {
       if have apt-get; then
         root apt-get update
         root apt-get install -y build-essential cmake pkg-config curl file git patchelf ffmpeg \
-          libasound2-dev libudev-dev libgtk-3-dev libwebkit2gtk-4.1-dev librsvg2-dev
+          libasound2-dev libjack-jackd2-dev libudev-dev libgtk-3-dev libwebkit2gtk-4.1-dev librsvg2-dev
       elif have dnf; then
         root dnf install -y gcc gcc-c++ cmake pkgconf-pkg-config curl file git patchelf \
-          alsa-lib-devel systemd-devel gtk3-devel webkit2gtk4.1-devel librsvg2-devel
+          alsa-lib-devel pipewire-jack-audio-connection-kit-devel systemd-devel gtk3-devel webkit2gtk4.1-devel librsvg2-devel
       elif have pacman; then
         root pacman -S --needed --noconfirm base-devel cmake pkgconf curl file git patchelf ffmpeg \
           alsa-lib systemd-libs gtk3 webkit2gtk-4.1 librsvg
+        # jack2 et pipewire-jack s'excluent : on garde celui qui est là.
+        pkg-config --exists jack || root pacman -S --needed --noconfirm pipewire-jack
       else
         echo "Distribution non reconnue : installez un compilateur C++, CMake et les en-têtes ALSA, udev, GTK 3 et WebKitGTK 4.1." >&2
         return 1
