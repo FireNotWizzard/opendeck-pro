@@ -91,3 +91,5 @@
 - Écrans de portables (1366 × 768) : la fenêtre dépassait de l'écran et le bouton « Ajouter un dossier » était caché. Elle
   s'ajuste maintenant à l'écran, avec des formes d'onde moins hautes.
 - Le `.dmg` demandait d'accepter la licence avant de s'ouvrir : la licence est maintenant un simple fichier du paquet.
+- Windows : relancée dans les secondes qui suivent un arrêt brutal, l'application ne s'ouvrait pas, car WebView2 occupait
+  encore son dossier. Elle réessaie maintenant pendant 15 secondes, et explique la panne si rien n'y fait.

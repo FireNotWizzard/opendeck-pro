@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use opendeck_core::api::{BlobRequest, Request};
 use opendeck_core::{App, Options, Paths, logs};
@@ -194,6 +194,28 @@ fn ask_before_closing(w: &tauri::Window, app: &Arc<App>) {
         });
 }
 
+/// Dit pourquoi l'application ne peut pas démarrer, puis la ferme.
+fn give_up(h: &AppHandle, why: &str) {
+    tracing::error!(error = %why, "démarrage impossible");
+    let app = h.clone();
+    h.dialog()
+        .message(format!("OpenDeck Pro ne peut pas démarrer.\n\n{why}"))
+        .title("OpenDeck Pro")
+        .kind(MessageDialogKind::Error)
+        .show(move |_| app.exit(1));
+}
+
+/// Répète `f` jusqu'à ce qu'elle réussisse ou que `limit` soit écoulée.
+fn insist<T, E>(limit: Duration, mut f: impl FnMut() -> Result<T, E>) -> Result<T, E> {
+    let start = Instant::now();
+    loop {
+        match f() {
+            Err(_) if start.elapsed() < limit => std::thread::sleep(Duration::from_millis(300)),
+            done => return done,
+        }
+    }
+}
+
 fn main() {
     let cwd = std::env::current_dir().unwrap_or_default();
     let args = parse(std::env::args(), &cwd);
@@ -221,19 +243,19 @@ fn main() {
             let core = match started {
                 Ok(c) => c,
                 Err(e) => {
-                    tracing::error!(error = %e, "démarrage impossible");
-                    let h = t.handle().clone();
-                    t.dialog()
-                        .message(format!("OpenDeck Pro ne peut pas démarrer.\n\n{e}"))
-                        .title("OpenDeck Pro")
-                        .kind(MessageDialogKind::Error)
-                        .show(move |_| h.exit(1));
+                    give_up(t.handle(), &e);
                     return Ok(());
                 }
             };
             t.manage(core.clone());
             let conf = t.config().app.windows.first().ok_or("fenêtre principale absente de la configuration")?.clone();
-            WebviewWindowBuilder::from_config(t.handle(), &conf)?.build()?;
+            // Après un arrêt brutal, WebView2 reste occupé quelques secondes : relancée aussitôt, l'application
+            // ne pourrait pas ouvrir sa fenêtre.
+            let patience = Duration::from_secs(if cfg!(windows) { 15 } else { 0 });
+            if let Err(e) = insist(patience, || WebviewWindowBuilder::from_config(t.handle(), &conf)?.build()) {
+                give_up(t.handle(), &e.to_string());
+                return Ok(());
+            }
             import(&core, args.files);
             stay_awake(core);
             Ok(())
@@ -277,6 +299,17 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn insists_until_the_limit() {
+        let mut n = 0;
+        let mut third = || {
+            n += 1;
+            if n == 3 { Ok(n) } else { Err(n) }
+        };
+        assert_eq!(insist(Duration::from_secs(5), &mut third), Ok(3));
+        assert_eq!(insist(Duration::ZERO, || Err::<(), _>("non")), Err("non"));
+    }
 
     #[test]
     fn arguments() {
