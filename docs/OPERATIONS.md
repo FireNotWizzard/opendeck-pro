@@ -112,7 +112,7 @@ Cette voie n'a pas été testée par le projet.
 
 GitHub Actions rejoue tous les contrôles, construit Linux, Windows et macOS (Apple Silicon et Intel), puis crée la
 publication. Chaque paquet est installé puis lancé sur sa propre plateforme (`scripts/try-packages.sh`). Si un contrôle
-échoue, rien n'est publié. Lancer *Publication* à la main construit les paquets sans rien
+échoue, rien n'est publié. Lancer *Publication* à la main construit les paquets, pour un seul système si vous voulez, sans rien
 publier.
 
 Sur un dépôt **privé**, les minutes GitHub Actions sont comptées, et celles de Windows et de macOS valent plus. Les

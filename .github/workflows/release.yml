@@ -5,12 +5,18 @@ on:
     tags: ['v*']
   # À la main : fabrique les paquets sans rien publier.
   workflow_dispatch:
+    inputs:
+      systeme:
+        description: Un seul système, pour économiser les minutes
+        type: choice
+        default: Tous
+        options: [Tous, Linux, Windows, macOS Apple Silicon, macOS Intel]
 
 permissions:
   contents: read
 
 concurrency:
-  group: publication-${{ github.ref }}
+  group: publication-${{ github.ref }}-${{ inputs.systeme }}
 
 jobs:
   # Une fabrication manuelle ne publie rien : inutile de rejouer tous les contrôles.
@@ -23,13 +29,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          # La plus ancienne image disponible : les paquets marchent aussi sur les distributions plus récentes.
-          - { nom: Linux, os: ubuntu-22.04 }
-          - { nom: Windows, os: windows-2025 }
-          - { nom: macOS Apple Silicon, os: macos-15 }
-          - { nom: macOS Intel, os: macos-15-intel }
-    runs-on: ${{ matrix.os }}
+        nom: ${{ fromJSON(inputs.systeme && inputs.systeme != 'Tous' && format('["{0}"]', inputs.systeme) || '["Linux", "Windows", "macOS Apple Silicon", "macOS Intel"]') }}
+    # Ubuntu 22.04, la plus ancienne image disponible : les paquets marchent aussi sur les distributions plus récentes.
+    runs-on: >-
+      ${{ fromJSON('{"Linux": "ubuntu-22.04", "Windows": "windows-2025", "macOS Apple Silicon": "macos-15", "macOS Intel": "macos-15-intel"}')[matrix.nom] }}
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -67,12 +70,12 @@ jobs:
       - if: always() && runner.os != 'Linux'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: captures-${{ matrix.os }}
+          name: captures-${{ matrix.nom }}
           path: captures/
           retention-days: 7
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: paquets-${{ matrix.os }}
+          name: paquets-${{ matrix.nom }}
           path: release/
           if-no-files-found: error
           retention-days: 7
