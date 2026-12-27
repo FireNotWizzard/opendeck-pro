@@ -20,6 +20,17 @@ pub struct Rig {
 
 impl Drop for Rig {
     fn drop(&mut self) {
+        // Sur une machine d'intégration, cet état est tout ce qui reste pour comprendre un délai dépassé.
+        if std::thread::panicking() {
+            let st = self.st();
+            for (i, d) in st.decks.iter().enumerate().filter(|(_, d)| d.load_id != 0) {
+                eprintln!("deck {i} : {}", serde_json::to_string(d).unwrap_or_default());
+            }
+            eprintln!(
+                "horloge {} BPM, {} trames, charge {:.2}, XRUN {}",
+                st.clock_bpm, st.frames, st.dsp_load, st.xruns
+            );
+        }
         self.app.shutdown();
     }
 }

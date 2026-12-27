@@ -152,7 +152,11 @@ fn drive(transport: &str) {
 
     c.tap("b.sync");
     until("synchro", 2.0, || r.deck(1).sync == 2);
-    until("même tempo", 3.0, || (r.deck(0).bpm * r.deck(0).rate - r.deck(1).bpm * r.deck(1).rate).abs() < 0.3);
+    // `bpm` est le tempo entendu : il tient déjà compte de la vitesse.
+    until("même tempo", 3.0, || {
+        let (a, b) = (r.deck(0), r.deck(1));
+        (a.bpm - b.bpm).abs() < 0.05 && (b.rate - 124.0 / 126.0).abs() < 0.002
+    });
     c.abs("crossfader", 128);
     c.abs("crossfader", 0);
     until("crossfader à gauche", 2.0, || r.st().crossfader < -0.99);

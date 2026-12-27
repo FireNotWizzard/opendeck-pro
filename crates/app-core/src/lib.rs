@@ -29,7 +29,7 @@ pub mod video;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU64, Ordering};
 use std::thread::JoinHandle;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use opendeck_analyzer::queue::JobQueue;
 use opendeck_engine::commands::{DeckCmd, EngineCmd, MixerCmd};
@@ -163,11 +163,10 @@ impl App {
         let t = std::thread::Builder::new()
             .name("odp-app".into())
             .spawn(move || {
-                let mut n = 0u64;
+                let mut due = Cadence::default();
                 while let Some(a) = w.upgrade().filter(|a| !a.stop.load(Ordering::Acquire)) {
-                    a.tick(n);
+                    a.tick(&mut due);
                     drop(a);
-                    n += 1;
                     std::thread::sleep(Duration::from_millis(10));
                 }
             })
@@ -235,36 +234,34 @@ impl App {
         self.bus.emit(&Event::Toast { level, text: text.into() });
     }
 
-    fn tick(self: &Arc<Self>, n: u64) {
+    fn tick(self: &Arc<Self>, due: &mut Cadence) {
         self.poll_engine();
         self.poll_loads();
         let st = self.engine.state();
         self.automix_tick(&st);
-        if n.is_multiple_of(2) {
-            self.push_view(&st);
-        }
         // Toutes les 20 ms : l'interface extrapole la position entre deux instantanés.
-        if n.is_multiple_of(2) {
+        if due.every(0, 20).is_some() {
+            self.push_view(&st);
             self.push_engine(&st);
         }
-        if n.is_multiple_of(4) {
+        if due.every(1, 40).is_some() {
             self.dmx_tick(&st);
         }
         if self.dirty.swap(false, Ordering::AcqRel) {
             self.version.fetch_add(1, Ordering::Relaxed);
             self.bus.emit(&Event::App { state: self.app_state() });
         }
-        if n.is_multiple_of(25) {
-            self.follow_audience(&st);
+        if let Some(secs) = due.every(2, 250) {
+            self.follow_audience(&st, secs);
         }
-        if n.is_multiple_of(50) {
+        if due.every(3, 500).is_some() {
             let changed = self.audio.lock().as_mut().is_some_and(audio::AudioIo::supervise);
             if changed {
                 self.touch();
             }
             self.housekeeping(&st);
         }
-        if n.is_multiple_of(100) {
+        if due.every(4, 1_000).is_some() {
             self.meters.lock().refresh();
         }
     }
@@ -394,8 +391,45 @@ impl App {
     }
 }
 
+/// Tâches périodiques cadencées sur l'horloge et non sur le nombre de tours de boucle : macOS et Windows
+/// peuvent réveiller un fil bien après les 10 ms demandées.
+#[derive(Default)]
+struct Cadence([Option<Instant>; 5]);
+
+impl Cadence {
+    /// Secondes réellement écoulées depuis le dernier passage, si la période est échue.
+    fn every(&mut self, slot: usize, ms: u64) -> Option<f32> {
+        let now = Instant::now();
+        let secs = match self.0[slot] {
+            // Un réveil légèrement en avance sur l'échéance ne doit pas coûter un tour complet.
+            Some(t) if now - t + Duration::from_millis(2) < Duration::from_millis(ms) => return None,
+            Some(t) => (now - t).as_secs_f32(),
+            None => 0.0,
+        };
+        self.0[slot] = Some(now);
+        Some(secs)
+    }
+}
+
 impl Drop for App {
     fn drop(&mut self) {
         self.stop.store(true, Ordering::Release);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cadence_measures_real_time() {
+        let mut c = Cadence::default();
+        assert_eq!(c.every(0, 60), Some(0.0), "premier passage immédiat");
+        assert_eq!(c.every(0, 60), None);
+        // Un réveil très en retard : la durée rendue est la vraie, pas la période demandée.
+        std::thread::sleep(Duration::from_millis(150));
+        let secs = c.every(0, 60).unwrap();
+        assert!(secs >= 0.15, "{secs}");
+        assert_eq!(c.every(1, 60), Some(0.0), "tâches indépendantes");
     }
 }

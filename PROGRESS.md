@@ -73,3 +73,15 @@
 ## Phase 8 : livraison
 - Scripts Linux, macOS et Windows, `justfile`, crochet Git, analyse de nuit par systemd.
 - Intégration continue et publication GitHub, guides en français, rapport de validation.
+
+### Problèmes trouvés en passant sur de vraies machines macOS et Windows, et corrigés
+- Arrêt brutal quand la recherche de contrôleurs redémarrait : le gestionnaire HID de macOS reste attaché au premier fil
+  qui l'utilise. Un seul fil, permanent, sert maintenant toutes les recherches et referme les appareils avant de rendre
+  la main.
+- L'historique et le titre diffusé comptaient des tours de boucle au lieu du temps écoulé : trois fois trop lents quand le
+  système réveille les fils en retard.
+- Le test « même tempo » appliquait la vitesse deux fois et ne passait que par chance.
+- Passage sous AddressSanitizer : une lecture d'un élément après une table constante dans l'encodeur Vorbis tiers
+  (`psy.c`), dont la valeur est multipliée par zéro. Sans effet, laissée telle quelle.
+- Windows : les chemins rangés recevaient le préfixe `\\?\`, que rekordbox et Traktor ne lisent pas, et les crates Serato du
+  disque système perdaient leur lettre de lecteur.

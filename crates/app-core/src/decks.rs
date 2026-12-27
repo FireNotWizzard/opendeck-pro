@@ -316,7 +316,7 @@ impl App {
     }
 
     /// Journal de session, marqueurs d'enregistrement et titre diffusé : ce que la salle entend.
-    pub(crate) fn follow_audience(self: &Arc<Self>, st: &EngineState) {
+    pub(crate) fn follow_audience(self: &Arc<Self>, st: &EngineState, secs: f32) {
         let mut marks = vec![];
         let mut plays = vec![];
         {
@@ -327,7 +327,8 @@ impl App {
                     continue;
                 }
                 let before = slot.on_air;
-                slot.on_air += 0.25;
+                // Au plus une seconde à la fois : une mise en veille n'est pas du temps d'antenne.
+                slot.on_air += secs.min(1.0);
                 if before < 3.0 && slot.on_air >= 3.0 {
                     marks.push((t.title.clone(), t.artist.clone()));
                 }
