@@ -1,9 +1,9 @@
 //! Accès aux périphériques réels : énumération à chaud, lecture HID et ports MIDI.
 
 use std::collections::HashMap;
-use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc::{Receiver, Sender, channel};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
@@ -13,30 +13,79 @@ use midir::{Ignore, MidiInput, MidiInputConnection, MidiOutput, MidiOutputConnec
 use crate::hub::{DeviceStatus, In};
 use crate::mk2::layout;
 
+/// Recherche de contrôleurs. Tous les accès passent par un seul fil, qui vit autant que le processus :
+/// sur macOS, le gestionnaire HID et le client CoreMIDI restent attachés à la boucle d'événements du
+/// premier fil qui les utilise. Si ce fil se termine, l'énumération suivante lit un objet libéré.
 pub struct Scanner {
-    stop: Arc<AtomicBool>,
+    id: u64,
     now: Arc<AtomicBool>,
-    thread: Option<JoinHandle<()>>,
+    ctl: Sender<Ctl>,
+}
+
+enum Ctl {
+    Add { id: u64, tx: Sender<In>, now: Arc<AtomicBool> },
+    Remove { id: u64, done: Sender<()> },
+}
+
+struct Watch {
+    id: u64,
+    now: Arc<AtomicBool>,
+    last: Instant,
+    hid: HidScan,
+    midi: MidiScan,
+}
+
+/// Fil partagé, lancé au premier besoin et jamais arrêté.
+fn service() -> std::io::Result<Sender<Ctl>> {
+    static CTL: Mutex<Option<Sender<Ctl>>> = Mutex::new(None);
+    let mut g = CTL.lock().unwrap_or_else(PoisonError::into_inner);
+    if let Some(c) = &*g {
+        return Ok(c.clone());
+    }
+    let (tx, rx) = channel();
+    std::thread::Builder::new().name("odp-hw-scan".into()).spawn(move || serve(&rx))?;
+    *g = Some(tx.clone());
+    Ok(tx)
+}
+
+fn serve(rx: &Receiver<Ctl>) {
+    let mut watches: Vec<Watch> = vec![];
+    loop {
+        // Personne à servir : le fil dort sans consommer.
+        let msg = if watches.is_empty() {
+            rx.recv().map_err(|_| RecvTimeoutError::Disconnected)
+        } else {
+            rx.recv_timeout(Duration::from_millis(50))
+        };
+        match msg {
+            Ok(Ctl::Add { id, tx, now }) => {
+                let (hid, midi) = (HidScan::new(tx.clone()), MidiScan::new(tx));
+                watches.push(Watch { id, now, last: Instant::now(), hid, midi });
+            }
+            Ok(Ctl::Remove { id, done }) => {
+                watches.retain(|w| w.id != id);
+                let _ = done.send(());
+            }
+            Err(RecvTimeoutError::Timeout) => {}
+            Err(RecvTimeoutError::Disconnected) => return,
+        }
+        for w in &mut watches {
+            if w.now.swap(false, Ordering::AcqRel) || w.last.elapsed() > Duration::from_millis(1_500) {
+                w.last = Instant::now();
+                w.hid.scan();
+                w.midi.scan();
+            }
+        }
+    }
 }
 
 impl Scanner {
     pub fn start(tx: Sender<In>) -> std::io::Result<Self> {
-        let (stop, now) = (Arc::new(AtomicBool::new(false)), Arc::new(AtomicBool::new(true)));
-        let (s, n) = (stop.clone(), now.clone());
-        let thread = std::thread::Builder::new().name("odp-hw-scan".into()).spawn(move || {
-            let mut hid = HidScan::new(tx.clone());
-            let mut midi = MidiScan::new(tx);
-            let mut last = Instant::now();
-            while !s.load(Ordering::Acquire) {
-                if n.swap(false, Ordering::AcqRel) || last.elapsed() > Duration::from_millis(1_500) {
-                    last = Instant::now();
-                    hid.scan();
-                    midi.scan();
-                }
-                std::thread::sleep(Duration::from_millis(50));
-            }
-        })?;
-        Ok(Self { stop, now, thread: Some(thread) })
+        static NEXT: AtomicU64 = AtomicU64::new(1);
+        let (id, now) = (NEXT.fetch_add(1, Ordering::Relaxed), Arc::new(AtomicBool::new(true)));
+        let ctl = service()?;
+        ctl.send(Ctl::Add { id, tx, now: now.clone() }).map_err(std::io::Error::other)?;
+        Ok(Self { id, now, ctl })
     }
 
     pub fn rescan(&self) {
@@ -46,9 +95,10 @@ impl Scanner {
 
 impl Drop for Scanner {
     fn drop(&mut self) {
-        self.stop.store(true, Ordering::Release);
-        if let Some(t) = self.thread.take() {
-            let _ = t.join();
+        let (done, wait) = channel();
+        if self.ctl.send(Ctl::Remove { id: self.id, done }).is_ok() {
+            // Les ports sont refermés au retour : l'appelant peut les rouvrir aussitôt.
+            let _ = wait.recv_timeout(Duration::from_secs(5));
         }
     }
 }
@@ -56,7 +106,18 @@ impl Drop for Scanner {
 struct HidScan {
     tx: Sender<In>,
     api: Option<HidApi>,
-    open: HashMap<String, Arc<AtomicBool>>,
+    /// Appareils ouverts : le drapeau passe à faux quand la lecture s'arrête, ou pour l'arrêter.
+    open: HashMap<String, (Arc<AtomicBool>, JoinHandle<()>)>,
+}
+
+impl Drop for HidScan {
+    fn drop(&mut self) {
+        // macOS ouvre l'appareil en exclusivité : il doit être rendu avant qu'une autre recherche commence.
+        for (alive, thread) in std::mem::take(&mut self.open).into_values() {
+            alive.store(false, Ordering::Release);
+            let _ = thread.join();
+        }
+    }
 }
 
 impl HidScan {
@@ -74,7 +135,7 @@ impl HidScan {
         if api.reset_devices().is_err() || api.add_devices(l.usb.vendor, 0).is_err() {
             return;
         }
-        self.open.retain(|_, alive| alive.load(Ordering::Acquire));
+        self.open.retain(|_, (alive, _)| alive.load(Ordering::Acquire));
         let found: Vec<_> = api.device_list().filter(|d| l.usb.products.contains(&d.product_id())).cloned().collect();
         for d in found {
             let key = format!("hid:{}", d.path().to_string_lossy());
@@ -96,8 +157,8 @@ impl HidScan {
                     let spawned = std::thread::Builder::new()
                         .name("odp-mk2-hid".into())
                         .spawn(move || hid_loop(&dev, &k, &tx, &orx, &a));
-                    if spawned.is_ok() {
-                        self.open.insert(key.clone(), alive);
+                    if let Ok(thread) = spawned {
+                        self.open.insert(key.clone(), (alive, thread));
                         let _ = self.tx.send(In::Opened { key, status, out: otx, mk2_hid: true });
                     }
                 }
@@ -117,7 +178,7 @@ impl HidScan {
 
 fn hid_loop(dev: &hidapi::HidDevice, key: &str, tx: &Sender<In>, out: &Receiver<Vec<u8>>, alive: &AtomicBool) {
     let mut buf = [0u8; 64];
-    loop {
+    while alive.load(Ordering::Acquire) {
         while let Ok(f) = out.try_recv() {
             if let Err(e) = dev.write(&f) {
                 tracing::debug!(error = %e, "voyants Mk2 non transmis");
@@ -237,4 +298,28 @@ fn midi_out(mut c: MidiOutputConnection, rx: &Receiver<Vec<u8>>) {
         }
     }
     c.close();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Plusieurs recherches qui démarrent et s'arrêtent depuis des fils différents : sur macOS, c'est ce qui
+    /// arrêtait brutalement le processus quand chacune avait son propre fil.
+    #[test]
+    fn scans_restart_from_any_thread() {
+        let t: Vec<_> = (0..4)
+            .map(|_| {
+                std::thread::spawn(|| {
+                    for _ in 0..5 {
+                        let (tx, _rx) = channel();
+                        let s = Scanner::start(tx).unwrap();
+                        s.rescan();
+                        std::thread::sleep(Duration::from_millis(30));
+                    }
+                })
+            })
+            .collect();
+        t.into_iter().for_each(|t| t.join().unwrap());
+    }
 }
