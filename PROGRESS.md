@@ -70,9 +70,10 @@
 - La fenêtre des visuels pouvait envoyer n'importe quelle commande : elle ne peut plus que lire.
 - La règle udev passait trop tard pour `uaccess` : installée sous le numéro 69.
 
-## Phase 8 : livraison
+## Phase 8 : livraison (terminée)
 - Scripts Linux, macOS et Windows, `justfile`, crochet Git, analyse de nuit par systemd.
 - Intégration continue et publication GitHub, guides en français, rapport de validation.
+- Rien n'est publié sans que chaque paquet ait été installé, lancé, arrêté brutalement puis relancé.
 
 ### Problèmes trouvés en passant sur de vraies machines macOS et Windows, et corrigés
 - Arrêt brutal quand la recherche de contrôleurs redémarrait : le gestionnaire HID de macOS reste attaché au premier fil
