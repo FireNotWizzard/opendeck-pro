@@ -99,4 +99,10 @@ jobs:
           v="${GITHUB_REF_NAME#v}"
           awk -v v="$v" '$0 ~ "^## \\[" { p = index($0, "[" v "]") > 0; next } p' CHANGELOG.md > notes.md
           (cd release && cat SHA256SUMS-* > SHA256SUMS && rm SHA256SUMS-* && sha256sum -c SHA256SUMS)
-          gh release create "$GITHUB_REF_NAME" --title "OpenDeck Pro $v" --notes-file notes.md --verify-tag release/*
+          # Une étiquette posée depuis la page « Releases » de GitHub arrive avec une publication encore vide.
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release edit "$GITHUB_REF_NAME" --title "OpenDeck Pro $v" --notes-file notes.md
+            gh release upload "$GITHUB_REF_NAME" --clobber release/*
+          else
+            gh release create "$GITHUB_REF_NAME" --title "OpenDeck Pro $v" --notes-file notes.md --verify-tag release/*
+          fi
