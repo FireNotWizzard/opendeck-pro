@@ -27,12 +27,13 @@ pnpm tauri build --ci --config src-tauri/tauri.release.conf.json --bundles $Bund
 
 if (Test-Path release) { Remove-Item -Recurse -Force release }
 New-Item -ItemType Directory release | Out-Null
-$files = Get-ChildItem 'target\release\bundle\*\*' -Include '*.msi', '*.exe'
+$files = Get-ChildItem 'target\release\bundle' -Recurse -File | Where-Object Extension -In '.msi', '.exe'
 if (-not $files) { throw 'Aucun paquet produit.' }
 $sums = foreach ($f in $files) {
     $name = $f.Name -replace ' ', '-'
     Copy-Item $f.FullName "release\$name"
     '{0}  {1}' -f (Get-FileHash $f.FullName -Algorithm SHA256).Hash.ToLower(), $name
 }
-[IO.File]::WriteAllLines((Join-Path $root "release\SHA256SUMS-$triple"), [string[]]$sums)
+# Fins de ligne Unix : `sha256sum -c` prendrait un retour chariot pour la fin du nom de fichier.
+[IO.File]::WriteAllText((Join-Path $root "release\SHA256SUMS-$triple"), (@($sums) -join "`n") + "`n")
 Get-ChildItem release | Format-Table Name, Length

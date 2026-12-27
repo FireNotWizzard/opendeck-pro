@@ -1,0 +1,103 @@
+# Rapport de validation
+
+Version 0.1.0, 27 décembre 2026. Ce rapport sépare ce qui est prouvé par des tests automatiques de ce qui demande encore
+du vrai matériel. Rien n'y est supposé.
+
+## En bref
+
+| | État |
+|---|---|
+| Moteur audio, analyse, bibliothèque, réseau | **Prouvé** par des tests automatiques sous Linux |
+| Interface et application de bureau | **Prouvé** dans Chromium et dans la vraie fenêtre Tauri sous Linux |
+| Sortie audio réelle | **Prouvé** à travers JACK, avec une carte factice ; jamais entendu sur une enceinte |
+| Windows et macOS | **@@SYSTEMES@@** |
+| Hercules DJ Console Mk2 | **Simulé** au niveau des octets USB et MIDI ; aucun vrai boîtier |
+| Platines à timecode, ASIO, carte graphique, vraies cartes multivoies | **Non essayé** |
+
+## Ce qui est prouvé automatiquement
+
+Machine de mesure : conteneur Linux, 4 cœurs, sans carte son ni carte graphique.
+
+### Moteur temps réel
+| Exigence | Résultat |
+|---|---|
+| Aucune allocation dans le rappel audio, C++ compris | 0 `malloc` ou `free` sur l'ensemble des fonctions (`realtime.rs`, qui vérifie aussi que la sonde les voit) |
+| Quatre decks étirés, douze effets | 10 % d'un cœur en moyenne |
+| Endurance de 25 minutes : 4 decks, effets, enregistrement et analyse ensemble | 0 coupure, mémoire +0,4 Mo, charge 18 %, crête 65 %, alors que des compilations occupaient la machine |
+| Boucles à l'échantillon près, sans clic | `loops_are_sample_accurate_and_click_free` |
+| Synchro qui tient tempo et phase | `smart_sync_locks_tempo_and_phase_and_holds` |
+| Le limiteur ne laisse rien dépasser | `never_exceeds_ceiling_even_on_brutal_input` |
+| LUFS conforme aux signaux de référence EBU Tech 3341 | `ebu_tech_3341_reference_tones` |
+| Tonalité verrouillée : hauteur juste et distorsion faible | `keylock_keeps_pitch_at_every_tempo`, `total_harmonic_distortion_is_low` |
+| Commandes au hasard | 285 000 commandes de 110 sortes, aucun plantage, aucun son hors limites |
+
+### Sortie audio
+`device.rs` ouvre un vrai flux à quatre voies sur un serveur JACK. Un programme indépendant enregistre la sortie : la
+musique est sur 1-2, le casque reste muet puis sonne quand on active la pré-écoute, et le micro entend ce qu'on lui
+renvoie. Le serveur est ensuite tué puis relancé : la lecture continue, et le son revient seul.
+
+### Analyse, stems et bibliothèque
+- Tempo, grille, tonalité (les 24) et structure retrouvés sur des morceaux de synthèse dont la réponse est connue. **La
+  précision sur de la vraie musique n'est pas chiffrée** : aucun corpus libre annoté n'a été utilisé.
+- Stems : séparateur léger mesuré ; chaîne ONNX vérifiée avec de petits modèles fabriqués pour le test. **Les modèles
+  MDX-Net et HTDemucs n'ont jamais été téléchargés ni exécutés ici**, le réseau du conteneur l'interdisant. Leurs
+  empreintes SHA-256 viennent des pages de leurs auteurs : si l'une est fausse, l'installation est refusée.
+- Imports et exports rekordbox, Traktor, Serato et M3U relus après écriture, à partir de fichiers construits d'après les
+  formats documentés, pas de collections réelles.
+
+### Sécurité
+- 86 450 fichiers audio et 489 676 listes déformés. Deux défauts trouvés et corrigés : une panique du lecteur WAV de
+  Symphonia, et des échantillons non finis transmis au moteur.
+- Tous les tests repassés sous AddressSanitizer, code C et C++ des dépendances compris : aucune erreur dans OpenDeck Pro.
+  Une lecture d'un élément après une table constante dans l'encodeur Vorbis tiers, sans effet sur le résultat.
+- Injection SQL, traversée de chemins, tags contenant du HTML, SVG, noms réservés Windows : refusés ou neutralisés.
+- Portail, WebDAV, S3, Icecast et Shoutcast testés contre de vrais serveurs locaux écrits pour l'occasion, pas contre des
+  services du commerce.
+- `cargo audit`, `cargo deny`, `pnpm audit` et `gitleaks` sans alerte. Restent des avis « non maintenu » sur des
+  dépendances indirectes de Tauri et de `keyring`.
+
+### Interface
+- 35 tests unitaires et 19 parcours complets dans Chromium, contre le vrai moteur.
+- Dans la vraie fenêtre Tauri, sous WebKitGTK : ouverture, lecture, visuels, second lancement, confirmation avant de
+  fermer pendant un set, politique de sécurité effective.
+- La fluidité à 60 images par seconde n'a pas pu être mesurée : le conteneur dessine sans carte graphique.
+
+### Paquets
+- **Linux** : le `.deb` a été installé, puis l'application et `opendeck-cli` lancés depuis le paquet. L'AppImage a été
+  extraite et lancée. Dans les deux cas : fenêtre ouverte, moteur actif, politique de sécurité en place. Essai dans un
+  écran virtuel, pas sur un vrai bureau.
+- **Windows et macOS** : @@INSTALLEURS@@
+- Reproductibilité : deux fabrications dans deux dossiers différents donnent `opendeck-pro` et `opendeck-cli` identiques à
+  l'octet près. Le `.deb` qui les contient diffère par ses dates.
+
+## Ce qui demande du vrai matériel
+
+### Hercules DJ Console Mk2
+Les 47 commandes et les voyants passent par un simulateur, en HID et en MIDI, jusqu'au moteur. Le format des messages
+vient de sources publiques. Peuvent donc différer sur votre boîtier : l'ordre exact des octets, l'effet des voyants, le
+nombre de crans par tour, le nom du port MIDI, le comportement du pilote Windows.
+
+**À faire, deux minutes** : vue Diagnostic, **Tester et calibrer le Mk2**, puis **Copier le rapport**. Si une commande ne
+répond pas, `opendeck-cli mk2 monitor` montre les octets reçus : il suffit de corriger
+`crates/hardware/profiles/hercules-mk2.json`, sans toucher au code.
+
+### Le reste
+| À vérifier | Comment | Attendu |
+|---|---|---|
+| Salle et casque sur la carte du Mk2 | Réglages, Audio : sorties 1-2 et 3-4 | Pré-écoute au casque seul |
+| Latence sur votre carte | Vue Diagnostic, tampon de 256 puis 128 | « Coupures » stable pendant dix minutes |
+| Deux cartes à la fois | Casque sur une autre carte | Pas de décalage au bout de 30 minutes |
+| Débranchement USB | Retirer la carte pendant la lecture | La lecture continue, le son revient en rebranchant |
+| Platines à timecode | Réglages, Vinyle timecode, Vérifier le signal | 1,00× à 33 tours |
+| MDX-Net et HTDemucs | Les installer, séparer un morceau | Voix et instruments nets |
+| CUDA, DirectML, CoreML | Choisir le moteur de calcul | Plus rapide que le processeur, sinon repli |
+| Lumières Art-Net | Un boîtier sur le réseau local | Couleurs calées sur le tempo |
+| Windows, macOS | Installer le paquet, jouer dix minutes | |
+
+## Refaire ces mesures
+```bash
+just check && just test && just e2e && just audit
+just jack              # vraie sortie audio, demande jackd2
+just fuzz 600
+just endurance 1500
+```
