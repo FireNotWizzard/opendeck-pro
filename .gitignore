@@ -1,0 +1,37 @@
+/target
+node_modules/
+dist/
+apps/desktop/src-tauri/gen/schemas/
+playwright-report/
+test-results/
+coverage/
+# Audio, modèles et données locales : jamais dans le dépôt
+*.wav
+*.mp3
+*.flac
+*.aif
+*.aiff
+*.m4a
+*.ogg
+*.opus
+*.mp4
+*.onnx
+*.ort
+*.pt
+*.th
+*.db
+*.db-wal
+*.db-shm
+/data/
+/recordings/
+# Secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+id_rsa*
+*.log
+.DS_Store
+Thumbs.db
