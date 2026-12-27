@@ -55,7 +55,8 @@ pub fn silence(f: &[Frame], sr: u32) -> Silence {
 
 pub fn bars(f: &[Frame], sr: u32, grid: &BeatGrid) -> Bars {
     let dur = f.len() as f64 / sr as f64;
-    let first = (grid.beat_at(0.0) / 4.0).ceil() as i64;
+    // Marge : un premier temps à -0,01 ms ne doit pas faire perdre la première mesure.
+    let first = (grid.beat_at(0.0) / 4.0 - 0.02).ceil() as i64;
     let times: Vec<f64> =
         (first..).map(|b| grid.pos_at(b as f64 * 4.0)).take_while(|t| *t < dur).take(20_000).collect();
     let mut iso = Isolator3::with_crossovers(sr as f32, 180.0, 3_000.0);

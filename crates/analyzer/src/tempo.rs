@@ -296,20 +296,113 @@ fn downbeat(x: &[f32], sr: u32, beats: &[f64]) -> usize {
         m
     };
     let dist = |a: &[f32; 24], b: &[f32; 24]| a.iter().zip(b).map(|(p, q)| (p - q).powi(2)).sum::<f32>().sqrt();
-    let low_mean = feats.iter().map(|f| f.0).sum::<f32>() / n as f32 + 1e-9;
-    let mut score = [0.0f32; 4];
+    // Accent grave et changement d'harmonie d'une mesure à l'autre, moyennés par position dans la mesure.
+    let mut low = [0.0f32; 4];
+    let mut harmony = [0.0f32; 4];
+    let mut change = [0.0f32; 4];
     let mut count = [0.0f32; 4];
-    for i in 1..n {
-        let mut s = 0.6 * dist(&feats[i].1, &feats[i - 1].1) + 0.25 * feats[i].0 / low_mean;
-        // Les changements de section tombent presque toujours sur un premier temps.
-        if i >= 8 && i + 8 <= n {
-            let d = dist(&mean(i - 8, i), &mean(i, i + 8));
-            s += 3.0 * d * d;
-        }
-        score[i % 4] += s;
+    for i in 4..n.saturating_sub(3) {
+        let (p, q) = (mean(i - 4, i), mean(i, i + 4));
+        harmony[i % 4] += p[..12].iter().zip(&q[..12]).map(|(a, b)| (a - b).powi(2)).sum::<f32>();
+        low[i % 4] += feats[i].0;
+        change[i % 4] += dist(&feats[i].1, &feats[i - 1].1);
         count[i % 4] += 1.0;
     }
-    (0..4).max_by(|a, b| (score[*a] / count[*a].max(1.0)).total_cmp(&(score[*b] / count[*b].max(1.0)))).unwrap_or(0)
+    // Un changement de section tombe presque toujours sur un premier temps : chaque rupture vote.
+    let mut vote = [0.0f32; 4];
+    let w = 16.min(n / 3);
+    let nov: Vec<f32> = (0..n)
+        .map(|i| if i >= w && i + w <= n { dist(&mean(i - w, i), &mean(i, i + w)).powi(2) } else { 0.0 })
+        .collect();
+    let top = nov.iter().copied().fold(0.0, f32::max);
+    for i in 0..n {
+        let around = &nov[i.saturating_sub(w / 2)..(i + w / 2 + 1).min(n)];
+        if nov[i] > top * 0.3 && around.iter().all(|v| *v <= nov[i]) {
+            vote[i % 4] += nov[i];
+        }
+    }
+    let share = |v: [f32; 4]| {
+        let s = v.iter().sum::<f32>().max(1e-9);
+        v.map(|x| x / s)
+    };
+    let per = |v: [f32; 4]| share(std::array::from_fn(|k| v[k] / count[k].max(1.0)));
+    let moves = (harmony.iter().sum::<f32>() / count.iter().sum::<f32>().max(1.0) / 0.03).min(1.0);
+    let (low, harmony, change, vote) = (per(low), per(harmony), per(change), share(vote));
+    // Une boucle qui ne change jamais n'a ni section ni harmonie : ses micro-écarts ne votent pas, on se fie
+    // alors à l'accord rejoué en début de mesure.
+    let sure = (top / 0.25).min(1.0);
+    let back = backbeat(x, sr, beats);
+    let total = |k: usize| {
+        let parity = if k.is_multiple_of(2) { back } else { -back };
+        1.5 * low[k] + 2.0 * moves * harmony[k] + sure * vote[k] + (1.0 - sure) * 2.0 * change[k] + 1.2 * parity
+    };
+    (0..4).max_by(|a, b| total(*a).total_cmp(&total(*b))).unwrap_or(0)
+}
+
+/// Caisse claire et claps tombent sur les temps 2 et 4 : positif si les temps impairs de la liste sont
+/// les plus brillants, donc si le premier temps est pair.
+fn backbeat(x: &[f32], sr: u32, beats: &[f64]) -> f32 {
+    let k = 1.0 - (-std::f32::consts::TAU * 1_500.0 / sr as f32).exp();
+    let mut sum = [0.0f32; 2];
+    for (i, t) in beats.iter().enumerate() {
+        let a = (*t * sr as f64).max(0.0) as usize;
+        let b = (a + sr as usize * 80 / 1_000).min(x.len());
+        if a >= b {
+            continue;
+        }
+        let mut lp = x[a];
+        let e: f32 = x[a..b]
+            .iter()
+            .map(|v| {
+                lp += k * (v - lp);
+                (v - lp).powi(2)
+            })
+            .sum();
+        // Racine : quelques coups très forts ne décident pas pour tout le morceau.
+        sum[i % 2] += (e / (b - a) as f32).sqrt();
+    }
+    (sum[1] - sum[0]) / (sum[0] + sum[1]).max(1e-6)
+}
+
+/// Vrai si la grosse caisse et les attaques lourdes tombent entre les temps de la grille proposée.
+/// On compare des énergies réelles : les enveloppes d'attaque, normalisées, donnent autant de poids à
+/// un charleston qu'à une grosse caisse.
+fn off_beat(x: &[f32], sr: u32, atk: &Attack, phase: f64, period: f64) -> bool {
+    let k = 1.0 - (-std::f32::consts::TAU * 110.0 / sr as f32).exp();
+    let hop = (sr / 1_000).max(1) as usize;
+    let (mut a, mut b) = (0.0f32, 0.0f32);
+    let low: Vec<f32> = x
+        .chunks(hop)
+        .map(|c| {
+            let e: f32 = c
+                .iter()
+                .map(|v| {
+                    a += k * (v - a);
+                    b += k * (a - b);
+                    b * b
+                })
+                .sum();
+            e / c.len() as f32
+        })
+        .collect();
+    let rise = |e: &[f32], t: f64, after: usize, before: usize| -> f64 {
+        let c = (t * 1_000.0).max(0.0) as usize;
+        if c < before || c + after >= e.len() {
+            return 0.0;
+        }
+        let m = |r: &[f32]| r.iter().sum::<f32>() / r.len() as f32;
+        (m(&e[c..c + after]) - m(&e[c - before..c])).max(0.0) as f64
+    };
+    let n = ((low.len() as f64 / 1_000.0 - phase) / period) as usize;
+    let score = |shift: f64| {
+        (0..n).fold((0.0, 0.0), |s, i| {
+            let t = phase + (i as f64 + shift) * period;
+            (s.0 + rise(&low, t, 60, 30), s.1 + rise(&atk.e, t - 0.003, 20, 12))
+        })
+    };
+    let (on, off) = (score(0.0), score(0.5));
+    let part = |a: f64, b: f64| if a + b > 1e-9 { b / (a + b) } else { 0.5 };
+    0.65 * part(on.0, off.0) + 0.35 * part(on.1, off.1) > 0.56
 }
 
 pub fn analyze(x: &[f32], sr: u32, on: &Onsets, o: &TempoOptions) -> Option<Tempo> {
@@ -343,6 +436,17 @@ pub fn analyze(x: &[f32], sr: u32, on: &Onsets, o: &TempoOptions) -> Option<Temp
             (phase, period) = (a, b);
         }
     }
+    // Charleston ouvert ou basse à contretemps : l'attaque la plus nette n'est pas toujours le temps.
+    if off_beat(x, sr, &atk, phase, period) {
+        phase = (phase + period * 0.5).rem_euclid(period);
+        let count = ((dur - phase) / period) as usize;
+        let pts: Vec<(f64, f64)> =
+            (0..count).filter_map(|i| atk.near(phase + i as f64 * period, 10).map(|(t, _)| (i as f64, t))).collect();
+        let mut err: Vec<f64> = pts.iter().map(|(i, t)| t - phase - i * period).collect();
+        if err.len() > 8 {
+            phase += median(&mut err);
+        }
+    }
     bpm = 60.0 / period;
     // Les productions électroniques sont presque toujours à un tempo rond.
     for (unit, tol) in [(1.0, 0.045), (0.5, 0.02)] {
@@ -362,15 +466,17 @@ pub fn analyze(x: &[f32], sr: u32, on: &Onsets, o: &TempoOptions) -> Option<Temp
     }
 
     // La grille constante est-elle fidèle à la pulsation suivie ?
-    let resid: Vec<f64> = tracked
-        .iter()
-        .map(|t| {
-            let b = (t - phase) / period;
-            (b - b.round()) * period
-        })
-        .collect();
-    let off = resid.iter().filter(|r| r.abs() > 0.035).count() as f64 / resid.len().max(1) as f64;
-    let flexible = o.flexible && tracked.len() > 32 && off > 0.25;
+    let off = |step: f64| {
+        let far = tracked.iter().filter(|t| {
+            let b = (**t - phase) / step;
+            ((b - b.round()) * step).abs() > 0.035
+        });
+        far.count() as f64 / tracked.len().max(1) as f64
+    };
+    // Pendant une pause sans grosse caisse, le suivi s'accroche souvent aux contretemps : décalé d'un
+    // demi-temps, il reste au même tempo. Seul un écart qui n'est ni sur le temps ni sur le contretemps
+    // trahit un tempo réellement variable.
+    let flexible = o.flexible && tracked.len() > 32 && off(period) > 0.25 && off(period * 0.5) > 0.25;
     let beats: Vec<f64> = if flexible {
         refine_tracked(&atk, &tracked)
     } else {

@@ -31,6 +31,67 @@ fn tempo_and_grid_match_ground_truth() {
     }
 }
 
+/// Morceau de club complet : intro, montées et pause sans grosse caisse, charleston à contretemps.
+/// La pulsation suivie s'y décale parfois d'un demi-temps ; la grille, elle, doit rester droite.
+#[test]
+fn breakdowns_do_not_bend_the_grid() {
+    let sr = 44_100;
+    let hats: Vec<Frame> = drum(3, sr as f32);
+    for (bpm, root) in [(118.0, 246.9), (124.0, 164.8), (132.0, 220.0)] {
+        let beat = 60.0 / bpm;
+        let mut x = vec![[0.0f32; 2]; ((288.0 * beat) * sr as f64) as usize];
+        let mut add = |t: f64, s: &[Frame], g: f32| {
+            let p = (t * sr as f64) as usize;
+            x.iter_mut().skip(p).zip(s).for_each(|(o, f)| {
+                o[0] += f[0] * g;
+                o[1] += f[1] * g;
+            });
+        };
+        let (kick, clap) = (drum(0, sr as f32), drum(2, sr as f32));
+        // (nombre de mesures, grosse caisse, claps, nappe)
+        let plan = [
+            (8, true, false, 0.0),
+            (8, true, true, 0.0),
+            (8, true, true, 0.1),
+            (16, true, true, 0.06),
+            (8, false, true, 0.2),
+            (16, true, true, 0.06),
+            (8, true, false, 0.0),
+        ];
+        let mut b = 0usize;
+        for (bars, k, c, pad) in plan {
+            for i in 0..bars * 4 {
+                let t = (b + i) as f64 * beat;
+                if k {
+                    add(t, &kick, 0.6);
+                }
+                if c && i % 2 == 1 {
+                    add(t, &clap, 0.35);
+                }
+                add(t + beat / 2.0, &hats, 0.35);
+                if pad > 0.0 && i % 8 == 0 {
+                    // Accord changé toutes les deux mesures.
+                    let f = root * [1.0, 0.7937, 1.1892, 0.8909][i / 8 % 4];
+                    let mut v = vec![];
+                    chord(&[f, f * 1.189, f * 1.498], beat * 8.0, sr, &mut v);
+                    add(t, &v, pad);
+                }
+            }
+            b += bars * 4;
+        }
+        let g = run(&x, sr).analysis.grid.unwrap();
+        assert!(!g.is_flexible(), "{bpm} BPM : grille variable à tort");
+        assert!((g.base_bpm() - bpm).abs() < 0.02, "{bpm} BPM mesuré {}", g.base_bpm());
+        let at = g.beat_at(64.0 * beat);
+        assert!(
+            (at - at.round()).abs() * beat < 0.008,
+            "{bpm} BPM : décalage de {:.1} ms",
+            (at - at.round()) * beat * 1e3
+        );
+        assert_eq!((at.round() as i64).rem_euclid(4), 0, "{bpm} BPM : premier temps faux");
+    }
+}
+
 /// Batteur humain : le tempo passe progressivement de 118 à 126.
 #[test]
 fn drifting_tempo_gets_a_flexible_grid() {
