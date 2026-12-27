@@ -1,0 +1,28 @@
+[package]
+name = "opendeck-stems"
+description = "Séparation de sources : ONNX Runtime (CPU, CUDA, DirectML, CoreML), repli DSP, téléchargement vérifié et cache"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+opendeck-engine.workspace = true
+serde.workspace = true
+sha2.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+realfft.workspace = true
+parking_lot.workspace = true
+ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "load-dynamic", "api-18", "cuda", "directml", "coreml"] }
+ureq = { version = "3.6", default-features = false, features = ["rustls", "platform-verifier"] }
+flate2 = "1"
+tar = { version = "0.4", default-features = false }
+zip = { version = "7", default-features = false, features = ["deflate"] }
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

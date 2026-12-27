@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/stretch", "crates/audio-engine", "crates/analyzer", "crates/library", "crates/hardware"]
+members = ["crates/stretch", "crates/audio-engine", "crates/analyzer", "crates/library", "crates/hardware", "crates/stems"]
 
 [workspace.package]
 version = "0.1.0"
