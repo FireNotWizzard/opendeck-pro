@@ -1,0 +1,36 @@
+﻿# Construit les installateurs Windows dans release\, avec leurs sommes SHA-256.
+# Usage : scripts\build-release.ps1 [-Bundles nsis,msi]
+param([string]$Bundles = 'nsis,msi')
+$ErrorActionPreference = 'Stop'
+Set-Location (Join-Path $PSScriptRoot '..')
+$root = (Get-Location).Path
+function Check($what) { if ($LASTEXITCODE -ne 0) { throw "Échec : $what" } }
+
+$triple = (rustc -vV | Select-String '^host: (.+)$').Matches[0].Groups[1].Value
+$cargoHome = if ($env:CARGO_HOME) { $env:CARGO_HOME } else { Join-Path $HOME '.cargo' }
+# Même source, même binaire : date du commit et chemins neutres plutôt que ceux de cette machine.
+if (-not $env:SOURCE_DATE_EPOCH) { $env:SOURCE_DATE_EPOCH = (git log -1 --format=%ct) }
+# Séparateur 0x1F : les chemins Windows peuvent contenir des espaces.
+$env:CARGO_ENCODED_RUSTFLAGS = @("--remap-path-prefix=$root=/opendeck-pro", "--remap-path-prefix=$cargoHome=/cargo", '-Ctarget-feature=+crt-static') -join [char]0x1f
+
+pnpm install --frozen-lockfile; Check 'pnpm install'
+cargo build --release --locked -p opendeck-cli; Check 'compilation de opendeck-cli'
+$bin = 'apps\desktop\src-tauri\binaries'
+New-Item -ItemType Directory -Force $bin | Out-Null
+Copy-Item 'target\release\opendeck-cli.exe' "$bin\opendeck-cli-$triple.exe"
+node scripts/licences.mjs $triple "$bin\LICENCES-TIERCES.txt"; Check 'licences'
+
+if (Test-Path 'target\release\bundle') { Remove-Item -Recurse -Force 'target\release\bundle' }
+pnpm tauri build --ci --config src-tauri/tauri.release.conf.json --bundles $Bundles -- --locked; Check 'tauri build'
+
+if (Test-Path release) { Remove-Item -Recurse -Force release }
+New-Item -ItemType Directory release | Out-Null
+$files = Get-ChildItem 'target\release\bundle\*\*' -Include '*.msi', '*.exe'
+if (-not $files) { throw 'Aucun paquet produit.' }
+$sums = foreach ($f in $files) {
+    $name = $f.Name -replace ' ', '-'
+    Copy-Item $f.FullName "release\$name"
+    '{0}  {1}' -f (Get-FileHash $f.FullName -Algorithm SHA256).Hash.ToLower(), $name
+}
+[IO.File]::WriteAllLines((Join-Path $root "release\SHA256SUMS-$triple"), [string[]]$sums)
+Get-ChildItem release | Format-Table Name, Length

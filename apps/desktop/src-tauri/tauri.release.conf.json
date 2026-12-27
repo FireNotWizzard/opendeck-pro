@@ -1,0 +1,7 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "bundle": {
+    "externalBin": ["binaries/opendeck-cli"],
+    "resources": { "binaries/LICENCES-TIERCES.txt": "LICENCES-TIERCES.txt" }
+  }
+}

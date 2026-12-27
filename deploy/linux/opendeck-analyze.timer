@@ -1,0 +1,10 @@
+[Unit]
+Description=Analyse OpenDeck Pro chaque nuit
+
+[Timer]
+OnCalendar=*-*-* 04:00:00
+RandomizedDelaySec=20min
+Persistent=true
+
+[Install]
+WantedBy=timers.target
