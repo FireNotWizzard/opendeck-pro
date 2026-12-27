@@ -88,3 +88,6 @@
 - L'assistant de calibration du Mk2 laissait des traces : tempo décalé, repères posés. La console ne fait plus rien
   d'autre pendant le test, et reprend la main seule après une minute sans étape franchie.
 - Sans signature locale, macOS aurait annoncé une application « endommagée » sur Apple Silicon.
+- Écrans de portables (1366 × 768) : la fenêtre dépassait de l'écran et le bouton « Ajouter un dossier » était caché. Elle
+  s'ajuste maintenant à l'écran, avec des formes d'onde moins hautes.
+- Le `.dmg` demandait d'accepter la licence avant de s'ouvrir : la licence est maintenant un simple fichier du paquet.

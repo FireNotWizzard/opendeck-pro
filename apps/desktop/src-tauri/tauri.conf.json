@@ -21,6 +21,8 @@
         "minWidth": 1100,
         "minHeight": 680,
         "center": true,
+        "preventOverflow": true,
+        "theme": "Dark",
         "backgroundColor": "#0b0c0e",
         "zoomHotkeysEnabled": false,
         "dragDropEnabled": true

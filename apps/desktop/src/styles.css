@@ -196,6 +196,12 @@ kbd { font: 600 10px var(--cond); color: var(--dim); border: 1px solid var(--lin
 .waves-v.view-four main { grid-template-columns: 380px 1fr; grid-template-rows: auto minmax(140px, 1fr); }
 .laptop .wave { height: 70px; }
 .laptop.waves-v .wave { height: 100%; }
+/* Portables en 1366 × 768 : la place va à la bibliothèque. */
+@media (max-height: 780px) {
+  .app:not(.waves-v) .wave { height: 54px; }
+  .app.view-four:not(.waves-v) .wave { height: 36px; }
+  .tbody > .empty { align-content: start; gap: 2px; padding: 8px; }
+}
 
 /* --- Decks ---------------------------------------------------------------- */
 .decks { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 5px; }

@@ -10,7 +10,7 @@ du vrai matériel. Rien n'y est supposé.
 | Moteur audio, analyse, bibliothèque, réseau | **Prouvé** par des tests automatiques sous Linux |
 | Interface et application de bureau | **Prouvé** dans Chromium et dans la vraie fenêtre Tauri sous Linux |
 | Sortie audio réelle | **Prouvé** à travers JACK, avec une carte factice ; jamais entendu sur une enceinte |
-| Windows et macOS | **@@SYSTEMES@@** |
+| Windows et macOS | **Prouvé** par les mêmes tests automatiques sur Windows Server 2025 et macOS 15 (Apple Silicon), avec une sortie audio virtuelle ; jamais essayé avec une vraie carte son |
 | Hercules DJ Console Mk2 | **Simulé** au niveau des octets USB et MIDI ; aucun vrai boîtier |
 | Platines à timecode, ASIO, carte graphique, vraies cartes multivoies | **Non essayé** |
 
