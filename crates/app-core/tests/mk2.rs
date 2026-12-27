@@ -46,6 +46,9 @@ fn drive(transport: &str) {
     let c = Mk2(&r, transport == "hid");
     let near = |a: f32, b: f32| (a - b).abs() < 0.03;
 
+    // Une fenêtre ouverte après coup retrouve les positions et les voyants.
+    until("état du simulateur", 2.0, || r.call(json!({ "op": "hwSimState" }))["values"].is_object());
+
     for (side, d) in [("a", 0usize), ("b", 1)] {
         let id = |n: &str| format!("{side}.{n}");
         // Transport

@@ -91,8 +91,22 @@ impl App {
         let thread = std::thread::Builder::new()
             .name("odp-timeline".into())
             .spawn(move || {
-                let (a, c) = (app.clone(), s.clone());
-                let r = Renderer::new(project, sr, from, move |clip| a.clip_audio(clip, sr, &c));
+                // Le clip suivant se décode pendant que le précédent joue : son entrée ne crée pas de blanc.
+                let (a, c, clips) = (app.clone(), s.clone(), project.clips.clone());
+                let mut ahead: Option<(String, JoinHandle<Result<ClipAudio>>)> = None;
+                let r = Renderer::new(project, sr, from, move |clip| {
+                    let ready = ahead.take().filter(|(id, _)| *id == clip.id).and_then(|(_, t)| t.join().ok());
+                    let next = clips.iter().position(|x| x.id == clip.id).and_then(|i| clips.get(i + 1)).cloned();
+                    if let Some(n) = next {
+                        let (a, c, id) = (a.clone(), c.clone(), n.id.clone());
+                        ahead = std::thread::Builder::new()
+                            .name("odp-clip".into())
+                            .spawn(move || a.clip_audio(&n, sr, &c))
+                            .ok()
+                            .map(|t| (id, t));
+                    }
+                    ready.unwrap_or_else(|| a.clip_audio(clip, sr, &c))
+                });
                 let mut r = match r {
                     Ok(r) => r,
                     Err(e) => return app.toast(Level::Error, e),

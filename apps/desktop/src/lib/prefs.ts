@@ -1,0 +1,103 @@
+// Préférences d'affichage, enregistrées dans les réglages du cœur (`settings.ui`).
+import { create } from 'zustand';
+import { call } from './transport';
+import type { SortKey } from './types';
+
+export type Layout = 'two' | 'four' | 'prep' | 'timeline' | 'pads' | 'stems' | 'diag';
+export type Dock = 'library' | 'fx' | 'sampler' | 'pattern' | 'assistant' | 'mic';
+export type PadMode = 'cue' | 'loops' | 'auto' | 'roll' | 'slicer' | 'jump' | 'pitch' | 'sampler';
+
+export const PALETTES = {
+  acid: { fr: 'Acide', en: 'Acid', colors: ['#c4f82a', '#ff5b3a', '#8c7bff', '#ffb224'] },
+  club: { fr: 'Club', en: 'Club', colors: ['#20d5ff', '#ff3d9a', '#b8f23d', '#ff9d2e'] },
+  heat: { fr: 'Braise', en: 'Ember', colors: ['#ffa424', '#ff4b4b', '#f7e04a', '#ff7ab8'] },
+  frost: { fr: 'Givre', en: 'Frost', colors: ['#6ee7ff', '#8aa8ff', '#5cf2b8', '#d9b8ff'] },
+} as const;
+
+export interface Prefs {
+  layout: Layout;
+  dock: Dock;
+  dockHeight: number;
+  day: boolean;
+  colors: [string, string, string, string];
+  vertical: boolean;
+  bands: boolean;
+  zoom: number;
+  eqWave: boolean;
+  laptop: boolean;
+  remain: boolean;
+  keyNotation: 'camelot' | 'musical';
+  padMode: [PadMode, PadMode, PadMode, PadMode];
+  columns: string[];
+  sort: SortKey;
+  desc: boolean;
+  /** `[action, touche]` : un tableau, car la fusion des réglages n'efface jamais une clé d'objet. */
+  keys: [string, string][];
+  jumpBeats: number;
+  loopBeats: number;
+  crateWidth: number;
+  welcomed: boolean;
+  visual: 'tunnel' | 'spectrum' | 'liquid' | 'grid';
+}
+
+export const DEFAULTS: Prefs = {
+  layout: 'two',
+  dock: 'library',
+  dockHeight: 320,
+  day: false,
+  colors: [...PALETTES.acid.colors],
+  vertical: false,
+  bands: true,
+  zoom: 110,
+  eqWave: true,
+  laptop: false,
+  remain: true,
+  keyNotation: 'camelot',
+  padMode: ['cue', 'cue', 'cue', 'cue'],
+  columns: ['title', 'artist', 'bpm', 'key', 'energy', 'duration', 'genre', 'rating', 'tags'],
+  sort: 'artist',
+  desc: false,
+  keys: [],
+  jumpBeats: 4,
+  loopBeats: 4,
+  crateWidth: 210,
+  welcomed: false,
+  visual: 'tunnel',
+};
+
+/** Ne garde que les clés connues et du bon type : un réglage abîmé ne doit pas empêcher l'ouverture. */
+export function restore(raw: Record<string, unknown> | null | undefined): Prefs {
+  const out = structuredClone(DEFAULTS) as unknown as Record<string, unknown>;
+  for (const [k, d] of Object.entries(DEFAULTS) as [string, unknown][]) {
+    const v = raw?.[k];
+    const ok = Array.isArray(d) ? Array.isArray(v) && (k === 'keys' || k === 'columns' || v.length === d.length) : typeof v === typeof d;
+    if (ok) out[k] = v;
+  }
+  return out as unknown as Prefs;
+}
+
+interface Store extends Prefs {
+  set: (p: Partial<Prefs>) => void;
+}
+
+let timer = 0;
+let pending: Partial<Prefs> = {};
+export function flushPrefs(): Promise<unknown> {
+  clearTimeout(timer);
+  const ui = pending;
+  pending = {};
+  return Object.keys(ui).length ? call({ op: 'settings', patch: { ui } }).catch(() => undefined) : Promise.resolve();
+}
+
+export const usePrefs = create<Store>((set) => ({
+  ...DEFAULTS,
+  set: (p) => {
+    set(p);
+    pending = { ...pending, ...p };
+    clearTimeout(timer);
+    timer = window.setTimeout(() => void flushPrefs(), 400);
+  },
+}));
+export const prefs = () => usePrefs.getState();
+export const setPrefs = (p: Partial<Prefs>) => usePrefs.getState().set(p);
+export const loadPrefs = (raw: Record<string, unknown> | null) => usePrefs.setState(restore(raw));

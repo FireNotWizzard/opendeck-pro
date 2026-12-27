@@ -1,0 +1,16 @@
+{
+  "name": "opendeck-pro",
+  "private": true,
+  "version": "0.1.0",
+  "license": "MIT",
+  "packageManager": "pnpm@10.28.0",
+  "scripts": {
+    "dev": "pnpm --filter @opendeck/desktop dev",
+    "build": "pnpm --filter @opendeck/desktop build",
+    "check": "pnpm --filter @opendeck/desktop check",
+    "lint": "pnpm --filter @opendeck/desktop lint",
+    "test": "pnpm --filter @opendeck/desktop test",
+    "e2e": "pnpm --filter @opendeck/desktop e2e",
+    "tauri": "pnpm --filter @opendeck/desktop tauri"
+  }
+}

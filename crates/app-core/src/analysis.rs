@@ -165,7 +165,14 @@ impl App {
             }
             app.bus.emit(&Event::Library);
             app.touch();
-            Ok(json!({ "added": r.added.len(), "updated": r.updated.len(), "unchanged": r.unchanged,
+            // Fichiers désignés un par un, dans l'ordre : l'interface les charge là où on les a déposés.
+            let files: Vec<i64> = paths
+                .iter()
+                .take(200)
+                .filter_map(|p| app.lib.track_by_path(&p.to_string_lossy()).ok().flatten())
+                .map(|t| t.id)
+                .collect();
+            Ok(json!({ "files": files, "added": r.added.len(), "updated": r.updated.len(), "unchanged": r.unchanged,
                 "rejected": r.rejected, "rejectedCount": r.rejected_count, "ids": r.added }))
         })
     }

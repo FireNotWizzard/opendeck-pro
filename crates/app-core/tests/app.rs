@@ -2,9 +2,14 @@
 
 mod common;
 
+use std::path::Path;
+use std::sync::atomic::AtomicBool;
+
 use common::*;
 use opendeck_core::api::BlobRequest;
 use opendeck_core::diag::self_test;
+use opendeck_engine::decode::decode_all;
+use opendeck_engine::dvs::TimecodeDecoder;
 use opendeck_engine::encode::{AudioFormat, encode_file};
 use opendeck_engine::synth::groove;
 use serde_json::{Value, json};
@@ -390,6 +395,34 @@ fn duplicates_organize_exports_and_diagnostic() {
     assert_eq!(v["library"]["tracks"], 3);
     assert!(!r.state().to_string().contains("motdepasse"));
     assert_eq!(r.call(json!({ "op": "secrets" }))["broadcast"], true);
+}
+
+#[test]
+fn dropped_files_are_named_and_the_timecode_file_can_be_read_back() {
+    let r = Rig::new();
+    let m = r.path("m");
+    let (a, b) = (track(&m, "a.wav", 124.0, 8.0), track(&m, "b.wav", 126.0, 8.0));
+    let ids = r.import(&[a.clone(), b.clone()]);
+    // Déjà en bibliothèque, dans un autre ordre, avec un fichier illisible : l'interface sait quoi charger.
+    let bad = m.join("faux.wav");
+    std::fs::write(&bad, b"<script>").unwrap();
+    let j = r.job(r.call(json!({ "op": "import", "paths": [b, bad, a] }))).unwrap();
+    assert_eq!(j["files"], json!([ids[1], ids[0]]), "{j}");
+    assert_eq!((&j["ids"], &j["rejectedCount"]), (&json!([]), &json!(1)), "{j}");
+
+    let j = r.job(r.call(json!({ "op": "dvsTimecode", "path": r.path("timecode"), "minutes": 1 }))).unwrap();
+    let f = j["file"].as_str().unwrap();
+    assert!(f.ends_with("timecode.wav"));
+    let sr = SR as usize;
+    let t = decode_all(Path::new(f), SR, &AtomicBool::new(false)).unwrap();
+    assert_eq!(t.len(), 60 * sr);
+    let mut d = TimecodeDecoder::new(f64::from(SR), 1_000.0);
+    for c in t[30 * sr..33 * sr].chunks(256) {
+        d.push(c);
+    }
+    let x = d.reading();
+    assert!((x.speed - 1.0).abs() < 0.01, "{x:?}");
+    assert!((x.position.unwrap() - 33.0).abs() < 0.1, "{x:?}");
 }
 
 #[test]

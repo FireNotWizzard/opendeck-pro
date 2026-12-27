@@ -43,3 +43,13 @@
 - L'automix et la timeline lisaient « début du silence final » comme une durée et enchaînaient trop tôt.
 - La purge des sessions vides supprimait celle qui venait d'être ouverte.
 - Les flux Ogg enchaînés s'arrêtaient au premier titre.
+
+## Phase 4 : interface (terminée)
+- `apps/desktop/src` : React 19, une feuille de style, aucune dépendance graphique. Sept dispositions (2 decks, 4 decks,
+  Pads, Stems, Préparation, Timeline, Diagnostic), français et anglais, mode jour, palette `Ctrl+K`, raccourcis modifiables.
+- Formes d'onde WebGL2 (repli Canvas), prolongées entre deux instantanés du moteur pour rester fluides.
+- Phase 5 intégrée au passage : effets, sampler, motifs, roue Camelot, radar, Automix, enregistrement, micro, Timeline
+  avec courbes, fenêtre de visuels, karaoké, vidéo, Mk2 virtuel et assistant de calibration.
+- La même interface tourne dans un navigateur, branchée sur le vrai moteur par `opendeck-cli serve`.
+- Preuves : 35 tests Vitest, ESLint et TypeScript stricts, contrat MIDI Learn vérifié des deux côtés
+  (`crates/hardware/tests/ui-actions.json`), revue à l'image de chaque écran.

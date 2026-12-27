@@ -367,6 +367,11 @@ pub enum Request {
 
     // Matériel et diagnostic
     AudioDevices,
+    /// Écrit le timecode libre OpenDeck dans un fichier WAV, à graver ou à lire sur une platine numérique.
+    DvsTimecode {
+        path: PathBuf,
+        minutes: u32,
+    },
     HwLearn {
         on: bool,
     },
@@ -376,6 +381,8 @@ pub enum Request {
     HwSimulator {
         transport: Option<SimTransport>,
     },
+    /// Dernier état connu du Mk2 virtuel : positions et voyants.
+    HwSimState,
     HwSim {
         input: SimInput,
     },
@@ -441,7 +448,7 @@ impl App {
         use Request as R;
         let unit = Ok(Value::Null);
         match r {
-            R::State => Ok(json!({ "app": self.app_state(), "engine": self.engine.state() })),
+            R::State => Ok(json!({ "app": self.app_state(), "engine": self.engine_json(&self.engine.state()) })),
             R::Catalog => Ok(self.catalog()),
             R::Engine { cmds } => {
                 if cmds.len() > 256 {
@@ -705,9 +712,11 @@ impl App {
             }
 
             R::AudioDevices => ok(crate::audio::list_devices()),
+            R::DvsTimecode { path, minutes } => ok(self.write_timecode(with_ext(&path, &["wav"])?, minutes)?),
             R::HwLearn { on } => self.hub_ok(HubCmd::Learn(on)),
             R::HwMonitor { on } => self.hub_ok(HubCmd::Monitor(on)),
             R::HwSimulator { transport } => self.hub_ok(HubCmd::Simulator(transport)),
+            R::HwSimState => Ok(self.hw.lock().sim.clone()),
             R::HwSim { input } => self.hub_ok(HubCmd::Sim(input)),
             R::HwRescan => self.hub_ok(HubCmd::Rescan),
             R::ProfileCheck { json } => ok(Profile::parse(&json)?),

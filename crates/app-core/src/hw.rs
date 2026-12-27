@@ -24,6 +24,9 @@ pub struct HwState {
     pub simulator: Option<SimTransport>,
     pub learning: bool,
     pub monitor: bool,
+    /// Dernier état du Mk2 virtuel, pour une fenêtre qui s'ouvre après coup.
+    #[serde(skip)]
+    pub sim: serde_json::Value,
     #[serde(skip)]
     last_view: AppView,
 }
@@ -80,7 +83,11 @@ impl App {
                     app.touch();
                 }
                 HwEvent::Raw(device, bytes) => app.bus.emit(&Event::Raw { device, bytes }),
-                HwEvent::Sim(st) => app.bus.emit(&Event::Sim { state: serde_json::to_value(st).unwrap_or_default() }),
+                HwEvent::Sim(st) => {
+                    let state = serde_json::to_value(st).unwrap_or_default();
+                    app.hw.lock().sim = state.clone();
+                    app.bus.emit(&Event::Sim { state });
+                }
                 HwEvent::Mk2Mode(m) => {
                     app.hw.lock().mk2 = Some(m);
                     app.touch();

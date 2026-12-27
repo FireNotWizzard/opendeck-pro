@@ -1,0 +1,1801 @@
+[
+ {
+  "action": "play",
+  "deck": 0
+ },
+ {
+  "action": "cue",
+  "deck": 0
+ },
+ {
+  "action": "sync",
+  "deck": 0
+ },
+ {
+  "action": "leader",
+  "deck": 0
+ },
+ {
+  "action": "load",
+  "deck": 0
+ },
+ {
+  "action": "eject",
+  "deck": 0
+ },
+ {
+  "action": "fader",
+  "deck": 0
+ },
+ {
+  "action": "trim",
+  "deck": 0
+ },
+ {
+  "action": "eq",
+  "deck": 0,
+  "band": 0
+ },
+ {
+  "action": "eq",
+  "deck": 0,
+  "band": 1
+ },
+ {
+  "action": "eq",
+  "deck": 0,
+  "band": 2
+ },
+ {
+  "action": "eqKill",
+  "deck": 0,
+  "band": 0
+ },
+ {
+  "action": "eqKill",
+  "deck": 0,
+  "band": 1
+ },
+ {
+  "action": "eqKill",
+  "deck": 0,
+  "band": 2
+ },
+ {
+  "action": "filter",
+  "deck": 0
+ },
+ {
+  "action": "pfl",
+  "deck": 0
+ },
+ {
+  "action": "tempo",
+  "deck": 0
+ },
+ {
+  "action": "tempoReset",
+  "deck": 0
+ },
+ {
+  "action": "bendUp",
+  "deck": 0
+ },
+ {
+  "action": "bendDown",
+  "deck": 0
+ },
+ {
+  "action": "jog",
+  "deck": 0
+ },
+ {
+  "action": "scratch",
+  "deck": 0
+ },
+ {
+  "action": "scratchTouch",
+  "deck": 0
+ },
+ {
+  "action": "scratchMode",
+  "deck": 0
+ },
+ {
+  "action": "hotcue",
+  "deck": 0,
+  "index": 0
+ },
+ {
+  "action": "hotcue",
+  "deck": 0,
+  "index": 1
+ },
+ {
+  "action": "hotcue",
+  "deck": 0,
+  "index": 2
+ },
+ {
+  "action": "hotcue",
+  "deck": 0,
+  "index": 3
+ },
+ {
+  "action": "hotcue",
+  "deck": 0,
+  "index": 4
+ },
+ {
+  "action": "hotcue",
+  "deck": 0,
+  "index": 5
+ },
+ {
+  "action": "hotcue",
+  "deck": 0,
+  "index": 6
+ },
+ {
+  "action": "hotcue",
+  "deck": 0,
+  "index": 7
+ },
+ {
+  "action": "hotcueClear",
+  "deck": 0,
+  "index": 0
+ },
+ {
+  "action": "hotcueClear",
+  "deck": 0,
+  "index": 1
+ },
+ {
+  "action": "hotcueClear",
+  "deck": 0,
+  "index": 2
+ },
+ {
+  "action": "hotcueClear",
+  "deck": 0,
+  "index": 3
+ },
+ {
+  "action": "hotcueClear",
+  "deck": 0,
+  "index": 4
+ },
+ {
+  "action": "hotcueClear",
+  "deck": 0,
+  "index": 5
+ },
+ {
+  "action": "hotcueClear",
+  "deck": 0,
+  "index": 6
+ },
+ {
+  "action": "hotcueClear",
+  "deck": 0,
+  "index": 7
+ },
+ {
+  "action": "loopAuto",
+  "deck": 0,
+  "beats": 1
+ },
+ {
+  "action": "loopAuto",
+  "deck": 0,
+  "beats": 2
+ },
+ {
+  "action": "loopAuto",
+  "deck": 0,
+  "beats": 4
+ },
+ {
+  "action": "loopAuto",
+  "deck": 0,
+  "beats": 8
+ },
+ {
+  "action": "loopAuto",
+  "deck": 0,
+  "beats": 16
+ },
+ {
+  "action": "loopIn",
+  "deck": 0
+ },
+ {
+  "action": "loopOut",
+  "deck": 0
+ },
+ {
+  "action": "loopToggle",
+  "deck": 0
+ },
+ {
+  "action": "loopHalve",
+  "deck": 0
+ },
+ {
+  "action": "loopDouble",
+  "deck": 0
+ },
+ {
+  "action": "roll",
+  "deck": 0,
+  "beats": 0.125
+ },
+ {
+  "action": "roll",
+  "deck": 0,
+  "beats": 0.25
+ },
+ {
+  "action": "roll",
+  "deck": 0,
+  "beats": 0.5
+ },
+ {
+  "action": "roll",
+  "deck": 0,
+  "beats": 1
+ },
+ {
+  "action": "slicer",
+  "deck": 0,
+  "index": 0
+ },
+ {
+  "action": "slicer",
+  "deck": 0,
+  "index": 1
+ },
+ {
+  "action": "slicer",
+  "deck": 0,
+  "index": 2
+ },
+ {
+  "action": "slicer",
+  "deck": 0,
+  "index": 3
+ },
+ {
+  "action": "slicer",
+  "deck": 0,
+  "index": 4
+ },
+ {
+  "action": "slicer",
+  "deck": 0,
+  "index": 5
+ },
+ {
+  "action": "slicer",
+  "deck": 0,
+  "index": 6
+ },
+ {
+  "action": "slicer",
+  "deck": 0,
+  "index": 7
+ },
+ {
+  "action": "beatJump",
+  "deck": 0,
+  "beats": -16
+ },
+ {
+  "action": "beatJump",
+  "deck": 0,
+  "beats": -4
+ },
+ {
+  "action": "beatJump",
+  "deck": 0,
+  "beats": -1
+ },
+ {
+  "action": "beatJump",
+  "deck": 0,
+  "beats": 1
+ },
+ {
+  "action": "beatJump",
+  "deck": 0,
+  "beats": 4
+ },
+ {
+  "action": "beatJump",
+  "deck": 0,
+  "beats": 16
+ },
+ {
+  "action": "keylock",
+  "deck": 0
+ },
+ {
+  "action": "quantize",
+  "deck": 0
+ },
+ {
+  "action": "slip",
+  "deck": 0
+ },
+ {
+  "action": "reverse",
+  "deck": 0
+ },
+ {
+  "action": "censor",
+  "deck": 0
+ },
+ {
+  "action": "toStart",
+  "deck": 0
+ },
+ {
+  "action": "fxToggle",
+  "deck": 0,
+  "slot": 0
+ },
+ {
+  "action": "fxWet",
+  "deck": 0,
+  "slot": 0
+ },
+ {
+  "action": "fxToggle",
+  "deck": 0,
+  "slot": 1
+ },
+ {
+  "action": "fxWet",
+  "deck": 0,
+  "slot": 1
+ },
+ {
+  "action": "fxToggle",
+  "deck": 0,
+  "slot": 2
+ },
+ {
+  "action": "fxWet",
+  "deck": 0,
+  "slot": 2
+ },
+ {
+  "action": "stemMute",
+  "deck": 0,
+  "stem": 0
+ },
+ {
+  "action": "stemGain",
+  "deck": 0,
+  "stem": 0
+ },
+ {
+  "action": "stemMute",
+  "deck": 0,
+  "stem": 1
+ },
+ {
+  "action": "stemGain",
+  "deck": 0,
+  "stem": 1
+ },
+ {
+  "action": "stemMute",
+  "deck": 0,
+  "stem": 2
+ },
+ {
+  "action": "stemGain",
+  "deck": 0,
+  "stem": 2
+ },
+ {
+  "action": "stemMute",
+  "deck": 0,
+  "stem": 3
+ },
+ {
+  "action": "stemGain",
+  "deck": 0,
+  "stem": 3
+ },
+ {
+  "action": "stemMute",
+  "deck": 0,
+  "stem": 4
+ },
+ {
+  "action": "stemGain",
+  "deck": 0,
+  "stem": 4
+ },
+ {
+  "action": "play",
+  "deck": 1
+ },
+ {
+  "action": "cue",
+  "deck": 1
+ },
+ {
+  "action": "sync",
+  "deck": 1
+ },
+ {
+  "action": "leader",
+  "deck": 1
+ },
+ {
+  "action": "load",
+  "deck": 1
+ },
+ {
+  "action": "eject",
+  "deck": 1
+ },
+ {
+  "action": "fader",
+  "deck": 1
+ },
+ {
+  "action": "trim",
+  "deck": 1
+ },
+ {
+  "action": "eq",
+  "deck": 1,
+  "band": 0
+ },
+ {
+  "action": "eq",
+  "deck": 1,
+  "band": 1
+ },
+ {
+  "action": "eq",
+  "deck": 1,
+  "band": 2
+ },
+ {
+  "action": "eqKill",
+  "deck": 1,
+  "band": 0
+ },
+ {
+  "action": "eqKill",
+  "deck": 1,
+  "band": 1
+ },
+ {
+  "action": "eqKill",
+  "deck": 1,
+  "band": 2
+ },
+ {
+  "action": "filter",
+  "deck": 1
+ },
+ {
+  "action": "pfl",
+  "deck": 1
+ },
+ {
+  "action": "tempo",
+  "deck": 1
+ },
+ {
+  "action": "tempoReset",
+  "deck": 1
+ },
+ {
+  "action": "bendUp",
+  "deck": 1
+ },
+ {
+  "action": "bendDown",
+  "deck": 1
+ },
+ {
+  "action": "jog",
+  "deck": 1
+ },
+ {
+  "action": "scratch",
+  "deck": 1
+ },
+ {
+  "action": "scratchTouch",
+  "deck": 1
+ },
+ {
+  "action": "scratchMode",
+  "deck": 1
+ },
+ {
+  "action": "hotcue",
+  "deck": 1,
+  "index": 0
+ },
+ {
+  "action": "hotcue",
+  "deck": 1,
+  "index": 1
+ },
+ {
+  "action": "hotcue",
+  "deck": 1,
+  "index": 2
+ },
+ {
+  "action": "hotcue",
+  "deck": 1,
+  "index": 3
+ },
+ {
+  "action": "hotcue",
+  "deck": 1,
+  "index": 4
+ },
+ {
+  "action": "hotcue",
+  "deck": 1,
+  "index": 5
+ },
+ {
+  "action": "hotcue",
+  "deck": 1,
+  "index": 6
+ },
+ {
+  "action": "hotcue",
+  "deck": 1,
+  "index": 7
+ },
+ {
+  "action": "hotcueClear",
+  "deck": 1,
+  "index": 0
+ },
+ {
+  "action": "hotcueClear",
+  "deck": 1,
+  "index": 1
+ },
+ {
+  "action": "hotcueClear",
+  "deck": 1,
+  "index": 2
+ },
+ {
+  "action": "hotcueClear",
+  "deck": 1,
+  "index": 3
+ },
+ {
+  "action": "hotcueClear",
+  "deck": 1,
+  "index": 4
+ },
+ {
+  "action": "hotcueClear",
+  "deck": 1,
+  "index": 5
+ },
+ {
+  "action": "hotcueClear",
+  "deck": 1,
+  "index": 6
+ },
+ {
+  "action": "hotcueClear",
+  "deck": 1,
+  "index": 7
+ },
+ {
+  "action": "loopAuto",
+  "deck": 1,
+  "beats": 1
+ },
+ {
+  "action": "loopAuto",
+  "deck": 1,
+  "beats": 2
+ },
+ {
+  "action": "loopAuto",
+  "deck": 1,
+  "beats": 4
+ },
+ {
+  "action": "loopAuto",
+  "deck": 1,
+  "beats": 8
+ },
+ {
+  "action": "loopAuto",
+  "deck": 1,
+  "beats": 16
+ },
+ {
+  "action": "loopIn",
+  "deck": 1
+ },
+ {
+  "action": "loopOut",
+  "deck": 1
+ },
+ {
+  "action": "loopToggle",
+  "deck": 1
+ },
+ {
+  "action": "loopHalve",
+  "deck": 1
+ },
+ {
+  "action": "loopDouble",
+  "deck": 1
+ },
+ {
+  "action": "roll",
+  "deck": 1,
+  "beats": 0.125
+ },
+ {
+  "action": "roll",
+  "deck": 1,
+  "beats": 0.25
+ },
+ {
+  "action": "roll",
+  "deck": 1,
+  "beats": 0.5
+ },
+ {
+  "action": "roll",
+  "deck": 1,
+  "beats": 1
+ },
+ {
+  "action": "slicer",
+  "deck": 1,
+  "index": 0
+ },
+ {
+  "action": "slicer",
+  "deck": 1,
+  "index": 1
+ },
+ {
+  "action": "slicer",
+  "deck": 1,
+  "index": 2
+ },
+ {
+  "action": "slicer",
+  "deck": 1,
+  "index": 3
+ },
+ {
+  "action": "slicer",
+  "deck": 1,
+  "index": 4
+ },
+ {
+  "action": "slicer",
+  "deck": 1,
+  "index": 5
+ },
+ {
+  "action": "slicer",
+  "deck": 1,
+  "index": 6
+ },
+ {
+  "action": "slicer",
+  "deck": 1,
+  "index": 7
+ },
+ {
+  "action": "beatJump",
+  "deck": 1,
+  "beats": -16
+ },
+ {
+  "action": "beatJump",
+  "deck": 1,
+  "beats": -4
+ },
+ {
+  "action": "beatJump",
+  "deck": 1,
+  "beats": -1
+ },
+ {
+  "action": "beatJump",
+  "deck": 1,
+  "beats": 1
+ },
+ {
+  "action": "beatJump",
+  "deck": 1,
+  "beats": 4
+ },
+ {
+  "action": "beatJump",
+  "deck": 1,
+  "beats": 16
+ },
+ {
+  "action": "keylock",
+  "deck": 1
+ },
+ {
+  "action": "quantize",
+  "deck": 1
+ },
+ {
+  "action": "slip",
+  "deck": 1
+ },
+ {
+  "action": "reverse",
+  "deck": 1
+ },
+ {
+  "action": "censor",
+  "deck": 1
+ },
+ {
+  "action": "toStart",
+  "deck": 1
+ },
+ {
+  "action": "fxToggle",
+  "deck": 1,
+  "slot": 0
+ },
+ {
+  "action": "fxWet",
+  "deck": 1,
+  "slot": 0
+ },
+ {
+  "action": "fxToggle",
+  "deck": 1,
+  "slot": 1
+ },
+ {
+  "action": "fxWet",
+  "deck": 1,
+  "slot": 1
+ },
+ {
+  "action": "fxToggle",
+  "deck": 1,
+  "slot": 2
+ },
+ {
+  "action": "fxWet",
+  "deck": 1,
+  "slot": 2
+ },
+ {
+  "action": "stemMute",
+  "deck": 1,
+  "stem": 0
+ },
+ {
+  "action": "stemGain",
+  "deck": 1,
+  "stem": 0
+ },
+ {
+  "action": "stemMute",
+  "deck": 1,
+  "stem": 1
+ },
+ {
+  "action": "stemGain",
+  "deck": 1,
+  "stem": 1
+ },
+ {
+  "action": "stemMute",
+  "deck": 1,
+  "stem": 2
+ },
+ {
+  "action": "stemGain",
+  "deck": 1,
+  "stem": 2
+ },
+ {
+  "action": "stemMute",
+  "deck": 1,
+  "stem": 3
+ },
+ {
+  "action": "stemGain",
+  "deck": 1,
+  "stem": 3
+ },
+ {
+  "action": "stemMute",
+  "deck": 1,
+  "stem": 4
+ },
+ {
+  "action": "stemGain",
+  "deck": 1,
+  "stem": 4
+ },
+ {
+  "action": "play",
+  "deck": 2
+ },
+ {
+  "action": "cue",
+  "deck": 2
+ },
+ {
+  "action": "sync",
+  "deck": 2
+ },
+ {
+  "action": "leader",
+  "deck": 2
+ },
+ {
+  "action": "load",
+  "deck": 2
+ },
+ {
+  "action": "eject",
+  "deck": 2
+ },
+ {
+  "action": "fader",
+  "deck": 2
+ },
+ {
+  "action": "trim",
+  "deck": 2
+ },
+ {
+  "action": "eq",
+  "deck": 2,
+  "band": 0
+ },
+ {
+  "action": "eq",
+  "deck": 2,
+  "band": 1
+ },
+ {
+  "action": "eq",
+  "deck": 2,
+  "band": 2
+ },
+ {
+  "action": "eqKill",
+  "deck": 2,
+  "band": 0
+ },
+ {
+  "action": "eqKill",
+  "deck": 2,
+  "band": 1
+ },
+ {
+  "action": "eqKill",
+  "deck": 2,
+  "band": 2
+ },
+ {
+  "action": "filter",
+  "deck": 2
+ },
+ {
+  "action": "pfl",
+  "deck": 2
+ },
+ {
+  "action": "tempo",
+  "deck": 2
+ },
+ {
+  "action": "tempoReset",
+  "deck": 2
+ },
+ {
+  "action": "bendUp",
+  "deck": 2
+ },
+ {
+  "action": "bendDown",
+  "deck": 2
+ },
+ {
+  "action": "jog",
+  "deck": 2
+ },
+ {
+  "action": "scratch",
+  "deck": 2
+ },
+ {
+  "action": "scratchTouch",
+  "deck": 2
+ },
+ {
+  "action": "scratchMode",
+  "deck": 2
+ },
+ {
+  "action": "hotcue",
+  "deck": 2,
+  "index": 0
+ },
+ {
+  "action": "hotcue",
+  "deck": 2,
+  "index": 1
+ },
+ {
+  "action": "hotcue",
+  "deck": 2,
+  "index": 2
+ },
+ {
+  "action": "hotcue",
+  "deck": 2,
+  "index": 3
+ },
+ {
+  "action": "hotcue",
+  "deck": 2,
+  "index": 4
+ },
+ {
+  "action": "hotcue",
+  "deck": 2,
+  "index": 5
+ },
+ {
+  "action": "hotcue",
+  "deck": 2,
+  "index": 6
+ },
+ {
+  "action": "hotcue",
+  "deck": 2,
+  "index": 7
+ },
+ {
+  "action": "hotcueClear",
+  "deck": 2,
+  "index": 0
+ },
+ {
+  "action": "hotcueClear",
+  "deck": 2,
+  "index": 1
+ },
+ {
+  "action": "hotcueClear",
+  "deck": 2,
+  "index": 2
+ },
+ {
+  "action": "hotcueClear",
+  "deck": 2,
+  "index": 3
+ },
+ {
+  "action": "hotcueClear",
+  "deck": 2,
+  "index": 4
+ },
+ {
+  "action": "hotcueClear",
+  "deck": 2,
+  "index": 5
+ },
+ {
+  "action": "hotcueClear",
+  "deck": 2,
+  "index": 6
+ },
+ {
+  "action": "hotcueClear",
+  "deck": 2,
+  "index": 7
+ },
+ {
+  "action": "loopAuto",
+  "deck": 2,
+  "beats": 1
+ },
+ {
+  "action": "loopAuto",
+  "deck": 2,
+  "beats": 2
+ },
+ {
+  "action": "loopAuto",
+  "deck": 2,
+  "beats": 4
+ },
+ {
+  "action": "loopAuto",
+  "deck": 2,
+  "beats": 8
+ },
+ {
+  "action": "loopAuto",
+  "deck": 2,
+  "beats": 16
+ },
+ {
+  "action": "loopIn",
+  "deck": 2
+ },
+ {
+  "action": "loopOut",
+  "deck": 2
+ },
+ {
+  "action": "loopToggle",
+  "deck": 2
+ },
+ {
+  "action": "loopHalve",
+  "deck": 2
+ },
+ {
+  "action": "loopDouble",
+  "deck": 2
+ },
+ {
+  "action": "roll",
+  "deck": 2,
+  "beats": 0.125
+ },
+ {
+  "action": "roll",
+  "deck": 2,
+  "beats": 0.25
+ },
+ {
+  "action": "roll",
+  "deck": 2,
+  "beats": 0.5
+ },
+ {
+  "action": "roll",
+  "deck": 2,
+  "beats": 1
+ },
+ {
+  "action": "slicer",
+  "deck": 2,
+  "index": 0
+ },
+ {
+  "action": "slicer",
+  "deck": 2,
+  "index": 1
+ },
+ {
+  "action": "slicer",
+  "deck": 2,
+  "index": 2
+ },
+ {
+  "action": "slicer",
+  "deck": 2,
+  "index": 3
+ },
+ {
+  "action": "slicer",
+  "deck": 2,
+  "index": 4
+ },
+ {
+  "action": "slicer",
+  "deck": 2,
+  "index": 5
+ },
+ {
+  "action": "slicer",
+  "deck": 2,
+  "index": 6
+ },
+ {
+  "action": "slicer",
+  "deck": 2,
+  "index": 7
+ },
+ {
+  "action": "beatJump",
+  "deck": 2,
+  "beats": -16
+ },
+ {
+  "action": "beatJump",
+  "deck": 2,
+  "beats": -4
+ },
+ {
+  "action": "beatJump",
+  "deck": 2,
+  "beats": -1
+ },
+ {
+  "action": "beatJump",
+  "deck": 2,
+  "beats": 1
+ },
+ {
+  "action": "beatJump",
+  "deck": 2,
+  "beats": 4
+ },
+ {
+  "action": "beatJump",
+  "deck": 2,
+  "beats": 16
+ },
+ {
+  "action": "keylock",
+  "deck": 2
+ },
+ {
+  "action": "quantize",
+  "deck": 2
+ },
+ {
+  "action": "slip",
+  "deck": 2
+ },
+ {
+  "action": "reverse",
+  "deck": 2
+ },
+ {
+  "action": "censor",
+  "deck": 2
+ },
+ {
+  "action": "toStart",
+  "deck": 2
+ },
+ {
+  "action": "fxToggle",
+  "deck": 2,
+  "slot": 0
+ },
+ {
+  "action": "fxWet",
+  "deck": 2,
+  "slot": 0
+ },
+ {
+  "action": "fxToggle",
+  "deck": 2,
+  "slot": 1
+ },
+ {
+  "action": "fxWet",
+  "deck": 2,
+  "slot": 1
+ },
+ {
+  "action": "fxToggle",
+  "deck": 2,
+  "slot": 2
+ },
+ {
+  "action": "fxWet",
+  "deck": 2,
+  "slot": 2
+ },
+ {
+  "action": "stemMute",
+  "deck": 2,
+  "stem": 0
+ },
+ {
+  "action": "stemGain",
+  "deck": 2,
+  "stem": 0
+ },
+ {
+  "action": "stemMute",
+  "deck": 2,
+  "stem": 1
+ },
+ {
+  "action": "stemGain",
+  "deck": 2,
+  "stem": 1
+ },
+ {
+  "action": "stemMute",
+  "deck": 2,
+  "stem": 2
+ },
+ {
+  "action": "stemGain",
+  "deck": 2,
+  "stem": 2
+ },
+ {
+  "action": "stemMute",
+  "deck": 2,
+  "stem": 3
+ },
+ {
+  "action": "stemGain",
+  "deck": 2,
+  "stem": 3
+ },
+ {
+  "action": "stemMute",
+  "deck": 2,
+  "stem": 4
+ },
+ {
+  "action": "stemGain",
+  "deck": 2,
+  "stem": 4
+ },
+ {
+  "action": "play",
+  "deck": 3
+ },
+ {
+  "action": "cue",
+  "deck": 3
+ },
+ {
+  "action": "sync",
+  "deck": 3
+ },
+ {
+  "action": "leader",
+  "deck": 3
+ },
+ {
+  "action": "load",
+  "deck": 3
+ },
+ {
+  "action": "eject",
+  "deck": 3
+ },
+ {
+  "action": "fader",
+  "deck": 3
+ },
+ {
+  "action": "trim",
+  "deck": 3
+ },
+ {
+  "action": "eq",
+  "deck": 3,
+  "band": 0
+ },
+ {
+  "action": "eq",
+  "deck": 3,
+  "band": 1
+ },
+ {
+  "action": "eq",
+  "deck": 3,
+  "band": 2
+ },
+ {
+  "action": "eqKill",
+  "deck": 3,
+  "band": 0
+ },
+ {
+  "action": "eqKill",
+  "deck": 3,
+  "band": 1
+ },
+ {
+  "action": "eqKill",
+  "deck": 3,
+  "band": 2
+ },
+ {
+  "action": "filter",
+  "deck": 3
+ },
+ {
+  "action": "pfl",
+  "deck": 3
+ },
+ {
+  "action": "tempo",
+  "deck": 3
+ },
+ {
+  "action": "tempoReset",
+  "deck": 3
+ },
+ {
+  "action": "bendUp",
+  "deck": 3
+ },
+ {
+  "action": "bendDown",
+  "deck": 3
+ },
+ {
+  "action": "jog",
+  "deck": 3
+ },
+ {
+  "action": "scratch",
+  "deck": 3
+ },
+ {
+  "action": "scratchTouch",
+  "deck": 3
+ },
+ {
+  "action": "scratchMode",
+  "deck": 3
+ },
+ {
+  "action": "hotcue",
+  "deck": 3,
+  "index": 0
+ },
+ {
+  "action": "hotcue",
+  "deck": 3,
+  "index": 1
+ },
+ {
+  "action": "hotcue",
+  "deck": 3,
+  "index": 2
+ },
+ {
+  "action": "hotcue",
+  "deck": 3,
+  "index": 3
+ },
+ {
+  "action": "hotcue",
+  "deck": 3,
+  "index": 4
+ },
+ {
+  "action": "hotcue",
+  "deck": 3,
+  "index": 5
+ },
+ {
+  "action": "hotcue",
+  "deck": 3,
+  "index": 6
+ },
+ {
+  "action": "hotcue",
+  "deck": 3,
+  "index": 7
+ },
+ {
+  "action": "hotcueClear",
+  "deck": 3,
+  "index": 0
+ },
+ {
+  "action": "hotcueClear",
+  "deck": 3,
+  "index": 1
+ },
+ {
+  "action": "hotcueClear",
+  "deck": 3,
+  "index": 2
+ },
+ {
+  "action": "hotcueClear",
+  "deck": 3,
+  "index": 3
+ },
+ {
+  "action": "hotcueClear",
+  "deck": 3,
+  "index": 4
+ },
+ {
+  "action": "hotcueClear",
+  "deck": 3,
+  "index": 5
+ },
+ {
+  "action": "hotcueClear",
+  "deck": 3,
+  "index": 6
+ },
+ {
+  "action": "hotcueClear",
+  "deck": 3,
+  "index": 7
+ },
+ {
+  "action": "loopAuto",
+  "deck": 3,
+  "beats": 1
+ },
+ {
+  "action": "loopAuto",
+  "deck": 3,
+  "beats": 2
+ },
+ {
+  "action": "loopAuto",
+  "deck": 3,
+  "beats": 4
+ },
+ {
+  "action": "loopAuto",
+  "deck": 3,
+  "beats": 8
+ },
+ {
+  "action": "loopAuto",
+  "deck": 3,
+  "beats": 16
+ },
+ {
+  "action": "loopIn",
+  "deck": 3
+ },
+ {
+  "action": "loopOut",
+  "deck": 3
+ },
+ {
+  "action": "loopToggle",
+  "deck": 3
+ },
+ {
+  "action": "loopHalve",
+  "deck": 3
+ },
+ {
+  "action": "loopDouble",
+  "deck": 3
+ },
+ {
+  "action": "roll",
+  "deck": 3,
+  "beats": 0.125
+ },
+ {
+  "action": "roll",
+  "deck": 3,
+  "beats": 0.25
+ },
+ {
+  "action": "roll",
+  "deck": 3,
+  "beats": 0.5
+ },
+ {
+  "action": "roll",
+  "deck": 3,
+  "beats": 1
+ },
+ {
+  "action": "slicer",
+  "deck": 3,
+  "index": 0
+ },
+ {
+  "action": "slicer",
+  "deck": 3,
+  "index": 1
+ },
+ {
+  "action": "slicer",
+  "deck": 3,
+  "index": 2
+ },
+ {
+  "action": "slicer",
+  "deck": 3,
+  "index": 3
+ },
+ {
+  "action": "slicer",
+  "deck": 3,
+  "index": 4
+ },
+ {
+  "action": "slicer",
+  "deck": 3,
+  "index": 5
+ },
+ {
+  "action": "slicer",
+  "deck": 3,
+  "index": 6
+ },
+ {
+  "action": "slicer",
+  "deck": 3,
+  "index": 7
+ },
+ {
+  "action": "beatJump",
+  "deck": 3,
+  "beats": -16
+ },
+ {
+  "action": "beatJump",
+  "deck": 3,
+  "beats": -4
+ },
+ {
+  "action": "beatJump",
+  "deck": 3,
+  "beats": -1
+ },
+ {
+  "action": "beatJump",
+  "deck": 3,
+  "beats": 1
+ },
+ {
+  "action": "beatJump",
+  "deck": 3,
+  "beats": 4
+ },
+ {
+  "action": "beatJump",
+  "deck": 3,
+  "beats": 16
+ },
+ {
+  "action": "keylock",
+  "deck": 3
+ },
+ {
+  "action": "quantize",
+  "deck": 3
+ },
+ {
+  "action": "slip",
+  "deck": 3
+ },
+ {
+  "action": "reverse",
+  "deck": 3
+ },
+ {
+  "action": "censor",
+  "deck": 3
+ },
+ {
+  "action": "toStart",
+  "deck": 3
+ },
+ {
+  "action": "fxToggle",
+  "deck": 3,
+  "slot": 0
+ },
+ {
+  "action": "fxWet",
+  "deck": 3,
+  "slot": 0
+ },
+ {
+  "action": "fxToggle",
+  "deck": 3,
+  "slot": 1
+ },
+ {
+  "action": "fxWet",
+  "deck": 3,
+  "slot": 1
+ },
+ {
+  "action": "fxToggle",
+  "deck": 3,
+  "slot": 2
+ },
+ {
+  "action": "fxWet",
+  "deck": 3,
+  "slot": 2
+ },
+ {
+  "action": "stemMute",
+  "deck": 3,
+  "stem": 0
+ },
+ {
+  "action": "stemGain",
+  "deck": 3,
+  "stem": 0
+ },
+ {
+  "action": "stemMute",
+  "deck": 3,
+  "stem": 1
+ },
+ {
+  "action": "stemGain",
+  "deck": 3,
+  "stem": 1
+ },
+ {
+  "action": "stemMute",
+  "deck": 3,
+  "stem": 2
+ },
+ {
+  "action": "stemGain",
+  "deck": 3,
+  "stem": 2
+ },
+ {
+  "action": "stemMute",
+  "deck": 3,
+  "stem": 3
+ },
+ {
+  "action": "stemGain",
+  "deck": 3,
+  "stem": 3
+ },
+ {
+  "action": "stemMute",
+  "deck": 3,
+  "stem": 4
+ },
+ {
+  "action": "stemGain",
+  "deck": 3,
+  "stem": 4
+ },
+ {
+  "action": "crossfader"
+ },
+ {
+  "action": "crossfaderReverse"
+ },
+ {
+  "action": "masterGain"
+ },
+ {
+  "action": "boothGain"
+ },
+ {
+  "action": "phonesGain"
+ },
+ {
+  "action": "phonesMix"
+ },
+ {
+  "action": "splitCue"
+ },
+ {
+  "action": "mic"
+ },
+ {
+  "action": "talkover"
+ },
+ {
+  "action": "record"
+ },
+ {
+  "action": "automix"
+ },
+ {
+  "action": "pattern"
+ },
+ {
+  "action": "sampler",
+  "slot": 0
+ },
+ {
+  "action": "sampler",
+  "slot": 1
+ },
+ {
+  "action": "sampler",
+  "slot": 2
+ },
+ {
+  "action": "sampler",
+  "slot": 3
+ },
+ {
+  "action": "sampler",
+  "slot": 4
+ },
+ {
+  "action": "sampler",
+  "slot": 5
+ },
+ {
+  "action": "sampler",
+  "slot": 6
+ },
+ {
+  "action": "sampler",
+  "slot": 7
+ },
+ {
+  "action": "sampler",
+  "slot": 8
+ },
+ {
+  "action": "sampler",
+  "slot": 9
+ },
+ {
+  "action": "sampler",
+  "slot": 10
+ },
+ {
+  "action": "sampler",
+  "slot": 11
+ },
+ {
+  "action": "sampler",
+  "slot": 12
+ },
+ {
+  "action": "sampler",
+  "slot": 13
+ },
+ {
+  "action": "sampler",
+  "slot": 14
+ },
+ {
+  "action": "sampler",
+  "slot": 15
+ },
+ {
+  "action": "browseY"
+ },
+ {
+  "action": "browseUp"
+ },
+ {
+  "action": "browseDown"
+ },
+ {
+  "action": "browseX"
+ },
+ {
+  "action": "browseEnter"
+ }
+]

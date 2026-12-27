@@ -1,0 +1,108 @@
+import { useEffect, type CSSProperties } from 'react';
+import { DOCKS } from './lib/actions';
+import { listenFiles } from './lib/files';
+import { clamp } from './lib/format';
+import { setLang, tr } from './lib/i18n';
+import { installKeys } from './lib/keys';
+import { prefs, setPrefs, usePrefs } from './lib/prefs';
+import { setDecks, useApp, useStore } from './lib/store';
+import { cx } from './ui/controls';
+import { Overlays } from './ui/overlays';
+import { AssistantDock } from './views/Assistant';
+import { DeckPanel } from './views/Deck';
+import { DiagnosticsView } from './views/Diagnostics';
+import { FxDock } from './views/Fx';
+import { Library } from './views/Library';
+import { MicDock } from './views/Mic';
+import { Mixer } from './views/Mixer';
+import { Palette } from './views/Palette';
+import { PatternDock, SamplerDock } from './views/Sampler';
+import { PadsView, StemsView } from './views/Stage';
+import { TimelineView } from './views/Timeline';
+import { TopBar } from './views/TopBar';
+import { WaveStrip } from './views/Waves';
+import { openWelcome } from './views/Welcome';
+import './views/Settings';
+
+function resize(e: React.PointerEvent): void {
+  if (e.target !== e.currentTarget) return;
+  const [y, h] = [e.clientY, prefs().dockHeight];
+  const el = e.currentTarget;
+  el.setPointerCapture(e.pointerId);
+  const move = (m: Event) => setPrefs({ dockHeight: clamp(h + y - (m as PointerEvent).clientY, 160, window.innerHeight * 0.7) });
+  el.addEventListener('pointermove', move);
+  el.addEventListener('pointerup', () => el.removeEventListener('pointermove', move), { once: true });
+}
+
+function Dock() {
+  const dock = usePrefs((s) => s.dock);
+  const lib = dock === 'library';
+  return (
+    <div className="dock">
+      <nav className="dock-tabs" role="tablist" aria-label={tr('Panneaux', 'Panels')} onPointerDown={resize}>
+        {DOCKS.map((d) => <button type="button" role="tab" aria-selected={dock === d.id} className={cx(dock === d.id && 'on')} key={d.id} onClick={() => setPrefs({ dock: d.id })}>{tr(d.fr, d.en)}</button>)}
+      </nav>
+      <div className="dock-body">
+        {/* Toujours montée : le contrôleur parcourt la liste même quand un autre panneau est ouvert. */}
+        <div className="dock-lib" hidden={!lib}><Library /></div>
+        {dock === 'fx' && <FxDock />}
+        {dock === 'sampler' && <SamplerDock />}
+        {dock === 'pattern' && <PatternDock />}
+        {dock === 'assistant' && <AssistantDock />}
+        {dock === 'mic' && <MicDock />}
+      </div>
+    </div>
+  );
+}
+
+function Decks({ four }: { four: boolean }) {
+  return (
+    <main>
+      <div className="waves">{(four ? [2, 0, 1, 3] : [0, 1]).map((d) => <WaveStrip key={d} d={d} />)}</div>
+      <div className={cx('decks', four && 'four')}>
+        <div className="side"><DeckPanel d={0} compact={four} />{four && <DeckPanel d={2} compact />}</div>
+        <Mixer four={four} />
+        <div className="side"><DeckPanel d={1} compact={four} />{four && <DeckPanel d={3} compact />}</div>
+      </div>
+      <Dock />
+    </main>
+  );
+}
+
+function View() {
+  const layout = usePrefs((s) => s.layout);
+  const background = <div hidden><Library /></div>;
+  switch (layout) {
+    case 'pads': return <><PadsView />{background}</>;
+    case 'stems': return <><StemsView />{background}</>;
+    case 'diag': return <><DiagnosticsView />{background}</>;
+    case 'timeline': return <TimelineView><Library /></TimelineView>;
+    case 'prep': return <main className="prep"><div className="waves"><WaveStrip d={0} /></div><DeckPanel d={0} compact /><Library prep /></main>;
+    default: return <Decks four={layout === 'four'} />;
+  }
+}
+
+export function App() {
+  const lang = useApp((a) => a.settings.lang);
+  const online = useStore((s) => s.online);
+  const { layout, day, colors, vertical, laptop, dockHeight } = usePrefs();
+  setLang(lang);
+  useEffect(installKeys, []);
+  useEffect(listenFiles, []);
+  useEffect(() => {
+    if (!prefs().welcomed) openWelcome();
+  }, []);
+  useEffect(() => setDecks({ four: 4, prep: 1 }[layout as string] ?? 2), [layout]);
+  useEffect(() => {
+    document.documentElement.dataset.theme = day ? 'day' : 'night';
+  }, [day]);
+  return (
+    <div key={lang} className={cx('app', `view-${layout}`, vertical && 'waves-v', laptop && 'laptop')} style={{ '--deck-1': colors[0], '--deck-2': colors[1], '--deck-3': colors[2], '--deck-4': colors[3], '--dock': `${dockHeight}px` } as CSSProperties}>
+      <TopBar />
+      {!online && <div className="offline" role="alert">{tr('Moteur injoignable, nouvelle tentative en cours', 'Engine unreachable, retrying')}</div>}
+      <View />
+      <Overlays />
+      <Palette />
+    </div>
+  );
+}

@@ -75,11 +75,22 @@ impl App {
         })
     }
 
-    pub(crate) fn push_engine(&self, st: &EngineState) {
-        let Ok(mut v) = serde_json::to_value(st) else { return };
+    /// Instantané du moteur, complété par la pré-écoute et la charge du processus.
+    pub(crate) fn engine_json(&self, st: &EngineState) -> Value {
+        let mut v = serde_json::to_value(st).unwrap_or_default();
         if let Some(o) = v.as_object_mut() {
+            let (cpu, ram) = {
+                let m = self.meters.lock();
+                (m.cpu, m.ram_mb)
+            };
             o.insert("previewSec".into(), json!(self.preview.lock().position()));
+            o.insert("cpu".into(), json!(cpu.round()));
+            o.insert("ramMb".into(), json!(ram));
         }
-        self.bus.emit(&Event::Engine { state: v });
+        v
+    }
+
+    pub(crate) fn push_engine(&self, st: &EngineState) {
+        self.bus.emit(&Event::Engine { state: self.engine_json(st) });
     }
 }

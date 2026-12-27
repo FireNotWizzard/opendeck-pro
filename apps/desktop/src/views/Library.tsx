@@ -1,0 +1,531 @@
+import { AudioLines, ChevronDown, ChevronRight, Folder, FolderPlus, History, ListMusic, Pause, Play, Search, SlidersHorizontal, Sparkles, Star, Wand2, Wrench, X } from 'lucide-react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { importFiles } from '../lib/actions';
+import { name as camName, parse } from '../lib/camelot';
+import { startDrag, useDrop } from '../lib/drag';
+import { engineState } from '../lib/engine';
+import { bpm, clamp, date, duration, time } from '../lib/format';
+import { useAsync, useDebounced } from '../lib/hooks';
+import { num, tr } from '../lib/i18n';
+import { askColor, confirm, fail, menuUnder, openMenu, openModal, prompt, type MenuItem } from '../lib/overlay';
+import { setPrefs, usePrefs } from '../lib/prefs';
+import { freeDeck, load, onEvent, preview, run, useApp, useStore } from '../lib/store';
+import { newCrate, removeTracks, trackMenu } from '../lib/trackMenu';
+import { call } from '../lib/transport';
+import type { Crate, Page, Query, Rule, SortKey, Track } from '../lib/types';
+import { Btn, cx, Empty } from '../ui/controls';
+import { KeyChip } from './Deck';
+import { SmartCrate } from './SmartCrate';
+import { DuplicatesView, ExportCrate, HistoryView, ImportCollection, OrganizeView, RelocateView } from './LibraryTools';
+import { TrackEditor } from './TrackEditor';
+
+const ROW = 27;
+const PAGE = 200;
+
+interface Column {
+  id: string;
+  label: string;
+  width: string;
+  sort?: SortKey;
+  num?: boolean;
+  cell: (t: Track) => React.ReactNode;
+}
+const Bar = ({ v, max }: { v: number | null; max: number }) => (v === null ? null : <span className="bar" title={`${v} / ${max}`}><i style={{ width: `${clamp(v / max, 0, 1) * 100}%` }} /></span>);
+
+function Stars({ t }: { t: Track }) {
+  return (
+    <span className="stars" role="group" aria-label={tr('Note', 'Rating')}>
+      {[1, 2, 3, 4, 5].map((n) => (
+        <button
+          type="button" key={n} tabIndex={-1} className={cx(n <= t.rating && 'on')} aria-label={`${n}`}
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={(e) => {
+            e.stopPropagation();
+            void run({ op: 'trackUpdate', id: t.id, patch: { rating: n === t.rating ? 0 : n } });
+          }}
+        ><Star size={11} fill={n <= t.rating ? 'currentColor' : 'none'} /></button>
+      ))}
+    </span>
+  );
+}
+
+export const COLUMNS = (): Column[] => [
+  { id: 'title', label: tr('Titre', 'Title'), width: 'minmax(150px,3fr)', sort: 'title', cell: (t) => t.title },
+  { id: 'artist', label: tr('Artiste', 'Artist'), width: 'minmax(110px,2fr)', sort: 'artist', cell: (t) => t.artist },
+  { id: 'bpm', label: 'BPM', width: '58px', sort: 'bpm', num: true, cell: (t) => bpm(t.bpm) },
+  { id: 'key', label: tr('Tonalité', 'Key'), width: '62px', sort: 'key', cell: (t) => (t.camelot ? <KeyChip camelot={t.camelot} /> : '') },
+  { id: 'energy', label: tr('Énergie', 'Energy'), width: '70px', sort: 'energy', cell: (t) => <Bar v={t.energy} max={10} /> },
+  { id: 'duration', label: tr('Durée', 'Time'), width: '54px', sort: 'duration', num: true, cell: (t) => time(t.duration) },
+  { id: 'genre', label: 'Genre', width: 'minmax(80px,1fr)', sort: 'genre', cell: (t) => t.genre },
+  { id: 'rating', label: tr('Note', 'Rating'), width: '78px', sort: 'rating', cell: (t) => <Stars t={t} /> },
+  { id: 'tags', label: tr('Étiquettes', 'Tags'), width: 'minmax(80px,1fr)', cell: (t) => t.tags.map((x) => <span className="tag" key={x}>{x}</span>) },
+  { id: 'album', label: 'Album', width: 'minmax(90px,1.4fr)', sort: 'album', cell: (t) => t.album },
+  { id: 'year', label: tr('Année', 'Year'), width: '48px', sort: 'year', num: true, cell: (t) => t.year ?? '' },
+  { id: 'danceability', label: tr('Dansant', 'Dance'), width: '66px', sort: 'danceability', cell: (t) => <Bar v={t.danceability} max={100} /> },
+  { id: 'vocal', label: tr('Voix', 'Vocal'), width: '60px', sort: 'vocal', cell: (t) => <Bar v={t.vocal} max={100} /> },
+  { id: 'mood', label: tr('Humeur', 'Mood'), width: '60px', sort: 'mood', cell: (t) => <Bar v={t.mood} max={100} /> },
+  { id: 'label', label: 'Label', width: 'minmax(70px,1fr)', cell: (t) => t.label },
+  { id: 'comment', label: tr('Commentaire', 'Comment'), width: 'minmax(80px,1.2fr)', cell: (t) => t.comment },
+  { id: 'playCount', label: tr('Lectures', 'Plays'), width: '58px', sort: 'playCount', num: true, cell: (t) => t.playCount || '' },
+  { id: 'lastPlayed', label: tr('Joué le', 'Last played'), width: '70px', sort: 'lastPlayed', cell: (t) => date(t.lastPlayed) },
+  { id: 'addedAt', label: tr('Ajouté le', 'Added'), width: '70px', sort: 'addedAt', cell: (t) => date(t.addedAt) },
+  { id: 'codec', label: 'Format', width: '92px', cell: (t) => `${t.codec} ${t.bitrate || ''}` },
+];
+
+const cond = (field: string, op: string, value?: unknown, value2?: unknown): Rule => ({ type: 'cond', field, op, value, value2 }) as Rule;
+
+/** Dossiers toujours présents, calculés à la demande. */
+const VIRTUAL = () => [
+  { id: 'recent', label: tr('Ajoutés ces 30 derniers jours', 'Added in the last 30 days'), rule: cond('addedDays', 'lte', 30) },
+  { id: 'never', label: tr('Jamais joués', 'Never played'), rule: cond('playCount', 'is', 0) },
+  { id: 'raw', label: tr('Non analysés', 'Not analyzed'), rule: cond('analyzed', 'is', false) },
+  { id: 'missing', label: tr('Fichiers introuvables', 'Missing files'), rule: cond('missing', 'is', true) },
+];
+
+interface Filters {
+  bpm: [string, string];
+  key: string;
+  energy: [string, string];
+}
+const NONE: Filters = { bpm: ['', ''], key: '', energy: ['', ''] };
+const range = (field: string, [a, b]: [string, string]): Rule[] => {
+  const [x, y] = [a, b].map((v) => (v.trim() ? Number(v.replace(',', '.')) : NaN));
+  if (x !== undefined && y !== undefined && !Number.isNaN(x) && !Number.isNaN(y)) return [cond(field, 'between', x, y)];
+  if (x !== undefined && !Number.isNaN(x)) return [cond(field, 'gte', x)];
+  if (y !== undefined && !Number.isNaN(y)) return [cond(field, 'lte', y)];
+  return [];
+};
+
+const trackOn = (d: number) => useStore.getState().app?.decks[d]?.track;
+
+type Place = { kind: 'all' } | { kind: 'crate'; id: number } | { kind: 'virtual'; id: string };
+
+export function useCrates(): Crate[] {
+  const n = useStore((s) => s.library);
+  const [v] = useAsync(() => call<Crate[]>({ op: 'crates' }), [n]);
+  return useMemo(() => v ?? [], [v]);
+}
+
+const editTracks = (t: Track[]) => openModal('edit', <TrackEditor tracks={t} />);
+
+function CrateRow({ c, all, depth, place, go }: { c: Crate; all: Crate[]; depth: number; place: Place; go: (p: Place) => void }) {
+  const [open, setOpen] = useState(true);
+  const kids = all.filter((x) => x.parentId === c.id);
+  const ref = useDrop<HTMLDivElement>(
+    (p) => (p.kind === 'tracks' && !c.rules) || (p.kind === 'crate' && p.id !== c.id),
+    (p) => {
+      if (p.kind === 'tracks') void run({ op: 'crateAdd', id: c.id, tracks: p.ids });
+      if (p.kind === 'crate') void run({ op: 'crateMove', id: p.id, parent: c.id, position: 0 });
+    },
+  );
+  const on = place.kind === 'crate' && place.id === c.id;
+  const Icon = c.rules ? Sparkles : kids.length ? Folder : ListMusic;
+  const menu = (): MenuItem[] => [
+    ...(c.rules ? [{ label: tr('Modifier les règles…', 'Edit rules…'), run: () => openModal('smart', <SmartCrate crate={c} parent={c.parentId} />) }] : []),
+    { label: tr('Renommer…', 'Rename…'), run: () => void prompt(tr('Renommer', 'Rename'), c.name).then((n) => (n ? run({ op: 'crateUpdate', id: c.id, name: n, rules: null, color: null }) : null)) },
+    { label: tr('Couleur…', 'Colour…'), run: () => void askColor(tr('Couleur', 'Colour'), c.color || '#8a929b').then((v) => (v ? run({ op: 'crateUpdate', id: c.id, name: null, rules: null, color: v }) : null)) },
+    { label: tr('Nouvelle playlist dedans…', 'New playlist inside…'), run: () => void newCrate(c.id) },
+    ...(c.parentId !== null ? [{ label: tr('Sortir du dossier', 'Move to top level'), run: () => void run({ op: 'crateMove', id: c.id, parent: null, position: 0 }) }] : []),
+    { sep: true, label: '' },
+    { label: tr('Ajouter le tout à l’Automix', 'Add all to Automix'), run: () => void call<Page>({ op: 'search', query: { crateId: c.id, recursive: true, limit: 500, sort: 'position' } }).then((p) => run({ op: 'automixAdd', ids: p.tracks.map((t) => t.id), at: null })).catch(fail) },
+    { label: tr('Exporter…', 'Export…'), run: () => openModal('export', <ExportCrate crate={c} all={all} />) },
+    { sep: true, label: '' },
+    { label: tr('Supprimer…', 'Delete…'), danger: true, run: () => void confirm(tr(`Supprimer « ${c.name} » ?`, `Delete “${c.name}”?`), tr('Les morceaux restent dans la bibliothèque.', 'Tracks stay in the library.'), tr('Supprimer', 'Delete')).then((ok) => {
+      if (!ok) return;
+      if (on) go({ kind: 'all' });
+      void run({ op: 'crateDelete', id: c.id });
+    }) },
+  ];
+  return (
+    <>
+      <div
+        ref={ref} className={cx('crate', on && 'on')} role="treeitem" aria-selected={on} aria-expanded={kids.length ? open : undefined} style={{ paddingLeft: 8 + depth * 14 }}
+        onClick={() => go({ kind: 'crate', id: c.id })} onContextMenu={(e) => openMenu(e, menu())}
+        onPointerDown={(e) => startDrag(e, () => ({ kind: 'crate', id: c.id }), () => c.name)}
+      >
+        {kids.length > 0 && (
+          <button type="button" className="icon tiny" aria-label={open ? tr('Replier', 'Collapse') : tr('Déplier', 'Expand')} onClick={(e) => {
+            e.stopPropagation();
+            setOpen(!open);
+          }}>{open ? <ChevronDown size={12} /> : <ChevronRight size={12} />}</button>
+        )}
+        <Icon size={13} style={c.color ? { color: c.color } : undefined} />
+        <span className="grow">{c.name}</span>
+        <small>{c.count}</small>
+      </div>
+      {open && kids.map((k) => <CrateRow key={k.id} c={k} all={all} depth={depth + 1} place={place} go={go} />)}
+    </>
+  );
+}
+
+const Row = memo(function Row({ t, cols, grid, selected, deckNo, now, onDown, onOpen, onMenu, top, crate, index }: {
+  t: Track; cols: Column[]; grid: string; selected: boolean; deckNo: number; now: boolean; top: number; crate: number | null; index: number;
+  onDown: (e: React.PointerEvent, t: Track, i: number) => void; onOpen: (t: Track) => void; onMenu: (e: React.MouseEvent, t: Track, i: number) => void;
+}) {
+  return (
+    <div
+      className={cx('tr', selected && 'sel', t.missing && 'missing', t.playCount > 0 && 'played', deckNo >= 0 && 'loaded')} role="row" aria-selected={selected} data-id={t.id}
+      style={{ gridTemplateColumns: grid, transform: `translateY(${top}px)`, ...(deckNo >= 0 ? { '--deck': `var(--deck-${deckNo + 1})` } : {}) } as React.CSSProperties}
+      onPointerDown={(e) => {
+        onDown(e, t, index);
+        startDrag(e, () => {
+          const sel = useStore.getState().selected;
+          const ids = sel.some((x) => x.id === t.id) ? sel.map((x) => x.id) : [t.id];
+          return { kind: 'tracks', ids, from: crate };
+        }, () => {
+          const n = useStore.getState().selected.length;
+          return n > 1 ? tr(`${n} morceaux`, `${n} tracks`) : `${t.artist ? `${t.artist} · ` : ''}${t.title}`;
+        });
+      }}
+      onDoubleClick={() => onOpen(t)} onContextMenu={(e) => onMenu(e, t, index)}
+    >
+      <span className="td first">
+        <button type="button" tabIndex={-1} className="icon tiny play" aria-label={tr('Pré-écouter', 'Preview')} onPointerDown={(e) => e.stopPropagation()} onClick={(e) => {
+          e.stopPropagation();
+          void preview(t.id, t.duration * 0.3);
+        }}>{now ? <Pause size={11} fill="currentColor" /> : <Play size={11} fill="currentColor" />}</button>
+        {deckNo >= 0 && <b className="on-deck">{deckNo + 1}</b>}
+      </span>
+      {cols.map((c) => <span key={c.id} className={cx('td', c.num && 'num')} role="cell">{c.cell(t)}</span>)}
+    </div>
+  );
+});
+
+export function Library({ prep }: { prep?: boolean }) {
+  const crates = useCrates();
+  const version = useStore((s) => s.library);
+  const [place, setPlace] = useState<Place>({ kind: 'all' });
+  const [text, setText] = useState('');
+  const [filters, setFilters] = useState<Filters>(NONE);
+  const [showFilters, setShowFilters] = useState(false);
+  const sort = usePrefs((s) => s.sort);
+  const desc = usePrefs((s) => s.desc);
+  const [manual, setManual] = useState(true);
+  const colIds = usePrefs((s) => s.columns);
+  const lang = useApp((a) => a.settings.lang);
+  const notation = usePrefs((s) => s.keyNotation);
+  const cols = useMemo(() => {
+    const all = COLUMNS();
+    return colIds.map((i) => all.find((c) => c.id === i)).filter((c): c is Column => !!c);
+    // La langue et la notation changent le contenu des cellules, sans changer la liste.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [colIds, lang, notation]);
+  const grid = `42px ${cols.map((c) => c.width).join(' ')}`;
+  const q = useDebounced(text, 120);
+  const crate = place.kind === 'crate' ? crates.find((c) => c.id === place.id) ?? null : null;
+  const ordered = !!crate && !crate.rules && manual;
+
+  const query = useMemo<Query>(() => {
+    const rules: Rule[] = [...range('bpm', filters.bpm), ...range('energy', filters.energy)];
+    if (parse(filters.key)) rules.push(cond('key', 'compatible', filters.key));
+    if (place.kind === 'virtual') {
+      const v = VIRTUAL().find((x) => x.id === place.id);
+      if (v) rules.push(v.rule);
+    }
+    return {
+      text: q, crateId: place.kind === 'crate' ? place.id : null, recursive: true, sort: ordered ? 'position' : sort, desc: ordered ? false : desc,
+      rule: rules.length ? { type: 'group', join: 'and', rules } : null,
+    };
+  }, [q, filters, place, sort, desc, ordered]);
+  const queryKey = JSON.stringify(query);
+
+  const [data, setData] = useState<{ key: string; total: number; secs: number; pages: Record<number, Track[]> }>({ key: '', total: 0, secs: 0, pages: {} });
+  const box = useRef<HTMLDivElement>(null);
+  const [view, setView] = useState({ top: 0, h: 400 });
+  const cursor = useRef(0);
+  const first = Math.max(0, Math.floor(view.top / ROW) - 6);
+  const lastRow = Math.ceil((view.top + view.h) / ROW) + 6;
+  const need = `${Math.floor(first / PAGE)}-${Math.floor(lastRow / PAGE)}`;
+
+  useEffect(() => {
+    if (box.current) box.current.scrollTop = 0;
+    cursor.current = 0;
+  }, [queryKey]);
+  useEffect(() => {
+    let live = true;
+    const [a = 0, b = 0] = need.split('-').map(Number);
+    for (let p = a; p <= b; p++) {
+      call<Page>({ op: 'search', query: { ...(JSON.parse(queryKey) as Query), offset: p * PAGE, limit: PAGE } }).then((r) => {
+        if (!live) return;
+        setData((d) => ({ key: queryKey, total: r.total, secs: r.totalSecs, pages: { ...(d.key === queryKey ? d.pages : {}), [p]: r.tracks } }));
+      }).catch(fail);
+    }
+    return () => {
+      live = false;
+    };
+  }, [queryKey, need, version]);
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const o = new ResizeObserver(() => setView((v) => ({ ...v, h: el.clientHeight })));
+    o.observe(el);
+    return () => o.disconnect();
+  }, []);
+
+  const at = useCallback((i: number) => data.pages[Math.floor(i / PAGE)]?.[i % PAGE], [data]);
+  const selected = useStore((s) => s.selected);
+  const selIds = useMemo(() => new Set(selected.map((t) => t.id)), [selected]);
+  const anchor = useRef(0);
+
+  // Les objets sélectionnés suivent les modifications faites dans la bibliothèque.
+  useEffect(() => {
+    const byId = new Map(Object.values(data.pages).flat().map((t) => [t.id, t]));
+    const cur = useStore.getState().selected;
+    const next = cur.map((t) => byId.get(t.id) ?? t);
+    if (next.some((t, i) => t !== cur[i])) useStore.setState({ selected: next });
+  }, [data]);
+
+  const reveal = useCallback((i: number) => {
+    const el = box.current;
+    if (!el) return;
+    const y = i * ROW;
+    if (y < el.scrollTop) el.scrollTop = y;
+    else if (y + ROW > el.scrollTop + el.clientHeight) el.scrollTop = y + ROW - el.clientHeight;
+  }, []);
+  const moveBy = useCallback((n: number) => {
+    const i = clamp(cursor.current + n, 0, Math.max(0, data.total - 1));
+    const t = at(i);
+    if (!t) return reveal(i);
+    cursor.current = i;
+    anchor.current = i;
+    useStore.setState({ selected: [t] });
+    reveal(i);
+  }, [at, data.total, reveal]);
+
+  const [pane, setPane] = useState<'tree' | 'list'>('list');
+  const flat = useMemo(() => {
+    const out: Place[] = [{ kind: 'all' }, ...VIRTUAL().map((v): Place => ({ kind: 'virtual', id: v.id }))];
+    const walk = (p: number | null) => crates.filter((c) => c.parentId === p).forEach((c) => {
+      out.push({ kind: 'crate', id: c.id });
+      walk(c.id);
+    });
+    walk(null);
+    return out;
+  }, [crates]);
+  const go = useCallback((p: Place) => {
+    setPlace(p);
+    setManual(true);
+  }, []);
+
+  useEffect(() => {
+    const step = (n: number) => {
+      if (pane === 'list') return moveBy(n);
+      const i = flat.findIndex((p) => JSON.stringify(p) === JSON.stringify(place));
+      const p = flat[clamp(i + n, 0, flat.length - 1)];
+      if (p) go(p);
+    };
+    const key = (e: Event) => step((e as CustomEvent<number>).detail);
+    window.addEventListener('od-browse', key);
+    const off = onEvent('ui', (e) => {
+      if (e.action === 'browse') step(Math.sign(e.value) * Math.max(1, Math.round(Math.abs(e.value))));
+      else if (e.action === 'pane') setPane(e.value < 0 ? 'tree' : 'list');
+      else if (e.action === 'enter') setPane((p) => (p === 'tree' ? 'list' : 'tree'));
+      else {
+        const t = useStore.getState().selected[0];
+        if (t && e.deck !== null) void load(e.deck, t.id);
+      }
+    });
+    return () => {
+      window.removeEventListener('od-browse', key);
+      off();
+    };
+  }, [pane, flat, place, go, moveBy]);
+
+  const onDown = useCallback((e: React.PointerEvent, t: Track, i: number) => {
+    if (e.button !== 0) return;
+    setPane('list');
+    const cur = useStore.getState().selected;
+    cursor.current = i;
+    if (e.shiftKey) {
+      const [a, b] = [Math.min(anchor.current, i), Math.max(anchor.current, i)];
+      const pick: Track[] = [];
+      for (let k = a; k <= b; k++) {
+        const x = at(k);
+        if (x) pick.push(x);
+      }
+      useStore.setState({ selected: pick });
+      return;
+    }
+    anchor.current = i;
+    if (e.ctrlKey || e.metaKey) useStore.setState({ selected: cur.some((x) => x.id === t.id) ? cur.filter((x) => x.id !== t.id) : [...cur, t] });
+    else if (!cur.some((x) => x.id === t.id) || cur.length === 1) useStore.setState({ selected: [t] });
+  }, [at]);
+  const crateRef = useRef({ crates, crate });
+  useEffect(() => {
+    crateRef.current = { crates, crate };
+  });
+  const onMenu = useCallback((e: React.MouseEvent, t: Track, i: number) => {
+    let cur = useStore.getState().selected;
+    if (!cur.some((x) => x.id === t.id)) {
+      cur = [t];
+      cursor.current = i;
+      useStore.setState({ selected: cur });
+    }
+    openMenu(e, trackMenu([t, ...cur.filter((x) => x.id !== t.id)], crateRef.current.crates, crateRef.current.crate, editTracks));
+  }, []);
+  const onOpen = useCallback((t: Track) => void load(freeDeck(), t.id), []);
+
+  const d0 = useApp((a) => a.decks[0]?.track?.id);
+  const d1 = useApp((a) => a.decks[1]?.track?.id);
+  const d2 = useApp((a) => a.decks[2]?.track?.id);
+  const d3 = useApp((a) => a.decks[3]?.track?.id);
+  const pre = useApp((a) => a.timeline.track);
+
+  // Réordonner une playlist : on lâche les morceaux entre deux lignes.
+  const list = useDrop<HTMLDivElement>((p) => p.kind === 'tracks' && ordered && p.from === crate?.id, (p, e) => {
+    const el = box.current;
+    if (p.kind !== 'tracks' || !el || !crate) return;
+    const row = Math.round((e.clientY - el.getBoundingClientRect().top + el.scrollTop) / ROW);
+    void call<Page>({ op: 'search', query: { crateId: crate.id, sort: 'position', limit: 1000 } }).then((all) => {
+      const ids = all.tracks.map((t) => t.id);
+      const before = ids.slice(0, row).filter((x) => !p.ids.includes(x));
+      const after = ids.slice(row).filter((x) => !p.ids.includes(x));
+      return call({ op: 'crateReorder', id: crate.id, tracks: [...before, ...p.ids, ...after] });
+    }).catch(fail);
+  });
+
+  const matchKey = () => {
+    const e = engineState();
+    const lead = e.decks.findIndex((s) => s.leader && s.playing);
+    const t = trackOn(lead >= 0 ? lead : 0);
+    const c = parse(t?.camelot);
+    return { key: c ? camName(c) : '', bpm: t?.bpm ? ([String(Math.floor(t.bpm * 0.94)), String(Math.ceil(t.bpm * 1.06))] as [string, string]) : NONE.bpm };
+  };
+  const active = !!(filters.key || filters.bpm.some(Boolean) || filters.energy.some(Boolean));
+
+  const sortBy = (c: Column) => {
+    if (!c.sort) return;
+    if (ordered || c.sort !== sort) {
+      setManual(false);
+      setPrefs({ sort: c.sort, desc: false });
+    } else if (!desc) setPrefs({ desc: true });
+    else if (crate && !crate.rules) setManual(true);
+    else setPrefs({ desc: false });
+  };
+
+  const rows: React.ReactNode[] = [];
+  for (let i = first; i <= Math.min(lastRow, data.total - 1); i++) {
+    const t = at(i);
+    if (!t) continue;
+    rows.push(
+      <Row key={t.id} t={t} index={i} cols={cols} grid={grid} top={i * ROW} selected={selIds.has(t.id)} deckNo={[d0, d1, d2, d3].indexOf(t.id)} now={pre === t.id} crate={crate?.id ?? null} onDown={onDown} onOpen={onOpen} onMenu={onMenu} />,
+    );
+  }
+  const analyzed = useApp((a) => a.analysis.pending + a.analysis.running);
+  const tools = (): MenuItem[] => [
+    { label: tr('Ajouter des fichiers…', 'Add files…'), run: () => void importFiles(false) },
+    { label: tr('Ajouter un dossier…', 'Add a folder…'), run: () => void importFiles(true) },
+    { label: tr('Importer rekordbox, Traktor, Serato, M3U…', 'Import rekordbox, Traktor, Serato, M3U…'), run: () => openModal('import', <ImportCollection />) },
+    { sep: true, label: '' },
+    { label: tr('Analyser tout ce qui ne l’est pas', 'Analyze everything new'), disabled: analyzed > 0, run: () => void run({ op: 'analyzeAll' }) },
+    { label: tr('Chercher les doublons…', 'Find duplicates…'), run: () => openModal('dup', <DuplicatesView />) },
+    { label: tr('Ranger les fichiers…', 'Organize files…'), run: () => openModal('organize', <OrganizeView ids={selected.map((t) => t.id)} />) },
+    { label: tr('Retrouver les fichiers déplacés…', 'Relocate missing files…'), run: () => openModal('relocate', <RelocateView />) },
+    { sep: true, label: '' },
+    { label: tr('Exporter vers une clé USB ou un fichier…', 'Export to USB or file…'), run: () => openModal('export', <ExportCrate crate={crate} all={crates} />) },
+    { label: tr('Historique des sessions…', 'Session history…'), run: () => openModal('history', <HistoryView />) },
+  ];
+
+  return (
+    <section className={cx('library', prep && 'prep')} aria-label={tr('Bibliothèque', 'Library')} data-files="library">
+      <aside className={cx('tree', pane === 'tree' && 'active')}>
+        <div className="tree-list" role="tree">
+          <div className={cx('crate', place.kind === 'all' && 'on')} role="treeitem" aria-selected={place.kind === 'all'} onClick={() => go({ kind: 'all' })}><AudioLines size={13} /><span className="grow">{tr('Toute la musique', 'All music')}</span></div>
+          {VIRTUAL().map((v) => (
+            <div key={v.id} className={cx('crate dim', place.kind === 'virtual' && place.id === v.id && 'on')} role="treeitem" aria-selected={place.kind === 'virtual' && place.id === v.id} onClick={() => go({ kind: 'virtual', id: v.id })}><History size={13} /><span className="grow">{v.label}</span></div>
+          ))}
+          <h3>Playlists</h3>
+          {crates.filter((c) => c.parentId === null).map((c) => <CrateRow key={c.id} c={c} all={crates} depth={0} place={place} go={go} />)}
+          {!crates.length && <p className="hint">{tr('Créez une playlist ou une playlist intelligente ci-dessous.', 'Create a playlist or a smart playlist below.')}</p>}
+        </div>
+        <div className="tree-foot">
+          <Btn small onClick={() => void newCrate(null)}><FolderPlus size={12} /> Playlist</Btn>
+          <Btn small data-testid="new-smart" onClick={() => openModal('smart', <SmartCrate crate={null} parent={null} />)}><Wand2 size={12} /> {tr('Intelligente', 'Smart')}</Btn>
+        </div>
+      </aside>
+      <div className="list">
+        <div className="list-bar">
+          <label className="search">
+            <Search size={14} />
+            <input data-search type="search" value={text} placeholder={tr('Titre, artiste, album, étiquette', 'Title, artist, album, tag')} aria-label={tr('Rechercher', 'Search')} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => {
+              if (e.key === 'ArrowDown') {
+                e.preventDefault();
+                e.currentTarget.blur();
+                moveBy(0);
+              }
+              if (e.key === 'Escape') {
+                setText('');
+                e.currentTarget.blur();
+              }
+            }} />
+            {text && <button type="button" className="icon tiny" aria-label={tr('Effacer', 'Clear')} onClick={() => setText('')}><X size={12} /></button>}
+          </label>
+          <Btn small on={showFilters || active} onClick={() => setShowFilters(!showFilters)}><SlidersHorizontal size={12} /> {tr('Filtres', 'Filters')}</Btn>
+          <Btn small title={tr('Tempo et tonalité compatibles avec le deck qui joue', 'Tempo and key that fit the playing deck')} onClick={() => {
+            const m = matchKey();
+            if (!m.key && !m.bpm[0]) return;
+            setShowFilters(true);
+            setFilters({ ...filters, ...m });
+          }}><Sparkles size={12} /> {tr('Compatible', 'Match')}</Btn>
+          <span className="grow" />
+          <span className="count" data-testid="track-count">{tr(`${num(data.total)} morceaux`, `${num(data.total)} tracks`)}{data.secs > 0 && ` · ${duration(data.secs)}`}</span>
+          <Btn small data-testid="library-tools" onClick={(e) => menuUnder(e.currentTarget, tools())}><Wrench size={12} /> {tr('Outils', 'Tools')} <ChevronDown size={11} /></Btn>
+        </div>
+        {showFilters && (
+          <div className="filters">
+            {([['bpm', 'BPM'], ['energy', tr('Énergie', 'Energy')]] as const).map(([k, l]) => (
+              <label key={k}>{l}
+                <input className="field" inputMode="decimal" aria-label={`${l} min`} placeholder="min" value={filters[k][0]} onChange={(e) => setFilters({ ...filters, [k]: [e.target.value, filters[k][1]] })} />
+                <input className="field" inputMode="decimal" aria-label={`${l} max`} placeholder="max" value={filters[k][1]} onChange={(e) => setFilters({ ...filters, [k]: [filters[k][0], e.target.value] })} />
+              </label>
+            ))}
+            <label>{tr('Compatible avec', 'Compatible with')}
+              <select className="select" value={filters.key} onChange={(e) => setFilters({ ...filters, key: e.target.value })}>
+                <option value="">{tr('toute tonalité', 'any key')}</option>
+                {Array.from({ length: 24 }, (_, i) => `${(i >> 1) + 1}${i % 2 ? 'B' : 'A'}`).map((k) => <option key={k}>{k}</option>)}
+              </select>
+            </label>
+            {active && <Btn small onClick={() => setFilters(NONE)}>{tr('Tout effacer', 'Clear all')}</Btn>}
+          </div>
+        )}
+        <div className="thead" role="row" style={{ gridTemplateColumns: grid }} onContextMenu={(e) => openMenu(e, COLUMNS().map((c) => ({
+          label: c.label, checked: colIds.includes(c.id),
+          run: () => setPrefs({ columns: colIds.includes(c.id) ? (colIds.length > 1 ? colIds.filter((x) => x !== c.id) : colIds) : [...colIds, c.id] }),
+        })))}>
+          <span />
+          {cols.map((c) => (
+            <button type="button" key={c.id} role="columnheader" className={cx(c.num && 'num', !ordered && c.sort === sort && 'on')} aria-sort={!ordered && c.sort === sort ? (desc ? 'descending' : 'ascending') : undefined} disabled={!c.sort} onClick={() => sortBy(c)}>
+              {c.label}{!ordered && c.sort === sort && (desc ? ' ▾' : ' ▴')}
+            </button>
+          ))}
+        </div>
+        <div ref={box} className={cx('tbody', pane === 'list' && 'active')} role="grid" aria-rowcount={data.total} onScroll={(e) => setView({ top: e.currentTarget.scrollTop, h: e.currentTarget.clientHeight })}
+          onKeyDown={(e) => {
+            if (e.key === 'Delete' && selected.length) {
+              if (crate && !crate.rules) void run({ op: 'crateRemove', id: crate.id, tracks: selected.map((t) => t.id) });
+              else void removeTracks(selected.map((t) => t.id));
+            }
+          }} tabIndex={-1}
+        >
+          <div ref={list} className="tspace" style={{ height: Math.max(data.total * ROW, view.h - 2) }}>{rows}</div>
+          {data.key !== '' && data.total === 0 && (
+            <Empty title={q || active ? tr('Aucun morceau ne correspond', 'No matching track') : tr('Rien ici pour l’instant', 'Nothing here yet')}>
+              {place.kind === 'all' && !q && !active ? (
+                <>
+                  <p>{tr('Ajoutez un dossier de musique : MP3, FLAC, WAV, AIFF, AAC, Ogg. Les fichiers restent où ils sont.', 'Add a music folder: MP3, FLAC, WAV, AIFF, AAC, Ogg. Files stay where they are.')}</p>
+                  <div className="actions center">
+                    <Btn className="primary" onClick={() => void importFiles(true)}>{tr('Ajouter un dossier', 'Add a folder')}</Btn>
+                    <Btn onClick={() => void importFiles(false)}>{tr('Ajouter des fichiers', 'Add files')}</Btn>
+                  </div>
+                </>
+              ) : (
+                <p>{q || active ? tr('Élargissez la recherche ou effacez les filtres.', 'Broaden the search or clear the filters.') : tr('Glissez des morceaux sur la playlist pour la remplir.', 'Drag tracks onto the playlist to fill it.')}</p>
+              )}
+            </Empty>
+          )}
+        </div>
+      </div>
+      {prep && <aside className="inspector">{selected.length ? <TrackEditor key={selected.map((t) => t.id).join()} tracks={selected} inline /> : <Empty title={tr('Aucun morceau choisi', 'No track selected')}><p>{tr('Sélectionnez un morceau pour corriger ses informations.', 'Select a track to edit its details.')}</p></Empty>}</aside>}
+    </section>
+  );
+}

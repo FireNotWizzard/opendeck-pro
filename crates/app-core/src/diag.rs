@@ -1,19 +1,22 @@
 //! Mesures en direct, autotest du moteur et rapport de diagnostic anonymisé.
 
 use std::collections::HashSet;
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Instant;
 
 use opendeck_engine::buffer::TrackBuffer;
 use opendeck_engine::commands::{BusId, DeckCmd, FxCmd};
 use opendeck_engine::deck::LoadedTrack;
+use opendeck_engine::dvs::timecode;
+use opendeck_engine::encode::{AudioFormat, create};
 use opendeck_engine::fx::PRESETS;
-use opendeck_engine::{EngineHandle, NUM_HOTCUES};
+use opendeck_engine::{EngineHandle, Frame, NUM_HOTCUES};
 use serde::Serialize;
 use serde_json::{Value, json};
 use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System};
 
-use crate::{App, Result};
+use crate::{App, Result, text};
 
 pub struct Meters {
     pub quiet_since: Instant,
@@ -174,5 +177,31 @@ impl App {
             "stems": { "active": stems["active"], "fallback": stems["fallback"], "provider": s.stems.provider },
             "ffmpeg": opendeck_engine::decode::ffmpeg_path().is_some(),
         }))
+    }
+}
+
+impl App {
+    /// Quinze minutes au plus : le code de 20 bits se répète au-delà de dix-sept.
+    pub(crate) fn write_timecode(self: &Arc<Self>, path: PathBuf, minutes: u32) -> Result<u64> {
+        const SR: u32 = 44_100;
+        let frames = u64::from(SR) * 60 * u64::from(minutes.clamp(1, 15));
+        self.jobs.spawn(&self.bus, "export", "Timecode".into(), move |c| {
+            let mut enc = create(&path, AudioFormat::Wav, SR).map_err(text)?;
+            let mut code = timecode(f64::from(SR));
+            let mut done = 0;
+            while done < frames {
+                if c.cancelled() {
+                    drop(enc);
+                    let _ = std::fs::remove_file(&path);
+                    return Err("export annulé".into());
+                }
+                let block: Vec<Frame> = code.by_ref().take(65_536.min((frames - done) as usize)).collect();
+                enc.write(&block).map_err(text)?;
+                done += block.len() as u64;
+                c.progress(done as f32 / frames as f32);
+            }
+            enc.finish().map_err(text)?;
+            Ok(serde_json::json!({ "file": path }))
+        })
     }
 }

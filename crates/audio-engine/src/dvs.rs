@@ -67,6 +67,22 @@ pub fn generate(sr: f64, secs: f64, speed: impl Fn(f64) -> f64) -> Vec<Frame> {
         .collect()
 }
 
+/// Même signal à vitesse nominale, produit trame par trame : de quoi écrire un long fichier sans tout garder en mémoire.
+pub fn timecode(sr: f64) -> impl Iterator<Item = Frame> {
+    let (mut code, mut cycle, mut i) = (1u32, 0u64, 0u64);
+    std::iter::from_fn(move || {
+        let cyc = i as f64 * CARRIER_HZ / sr;
+        i += 1;
+        while (cyc.floor() as u64) > cycle {
+            code = lfsr_next(code);
+            cycle += 1;
+        }
+        let a = if code & 1 == 1 { 1.0 } else { LOW_AMP } * 0.5;
+        let w = std::f64::consts::TAU * cyc.fract();
+        Some([w.sin() as f32 * a, -(w.cos() as f32) * a])
+    })
+}
+
 /// Décodeur temps réel, un par deck.
 pub struct TimecodeDecoder {
     sr: f64,
@@ -269,7 +285,7 @@ mod tests {
 
     #[test]
     fn absolute_position_is_recovered() {
-        let sig = generate(SR, 6.0, |_| 1.0);
+        let sig: Vec<Frame> = timecode(SR).take((SR * 6.0) as usize).collect();
         let mut d = TimecodeDecoder::new(SR, CARRIER_HZ);
         // L'aiguille est posée au milieu : on commence à 3 s.
         d.push(&sig[(3.0 * SR) as usize..(4.5 * SR) as usize]);

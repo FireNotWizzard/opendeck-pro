@@ -1,0 +1,653 @@
+// Miroir des types Rust (`crates/*/src`). Toute évolution côté cœur se répercute ici.
+
+export type CrossSide = 'a' | 'thru' | 'b';
+export type SyncMode = 'off' | 'simple' | 'smart';
+export type ColorMode = 'filter' | 'noise' | 'crush' | 'space' | 'dubEcho';
+export type StemFx = 'off' | 'vocalEcho' | 'instrumentalEcho' | 'instrumentalBraker' | 'drumsEcho';
+export type DvsMode = 'internal' | 'relative' | 'absolute';
+export type BusId =
+  | { kind: 'deck'; index: number }
+  | { kind: 'stem'; index: number }
+  | { kind: 'master' }
+  | { kind: 'mic' }
+  | { kind: 'sampler' };
+export type OutSource = { kind: 'none' | 'master' | 'booth' | 'phones' } | { kind: 'deck'; index: number };
+export type InSource = { kind: 'none' | 'mic' } | { kind: 'dvs'; index: number };
+
+export type DeckCmd =
+  | { t: 'play' | 'pause' | 'togglePlay' | 'cueDown' | 'cueUp' | 'scratchBegin' | 'scratchEnd' | 'setLeader' }
+  | { t: 'loopIn' | 'loopOut' | 'loopToggle' | 'loopExit' | 'rollEnd' | 'slicerRelease' | 'censorBegin' | 'censorEnd' }
+  | { t: 'flipClear' }
+  | { t: 'setCuePoint' | 'seek' | 'seekBy' | 'scratchMove'; sec: number }
+  | { t: 'setTempo' | 'bend'; value: number }
+  | { t: 'adjustTempo'; delta: number; range: number }
+  | { t: 'nudge' | 'setQuantizeStep' | 'autoLoop' | 'loopMove' | 'rollBegin' | 'beatJump'; beats: number }
+  | { t: 'setKeylock' | 'setQuantize' | 'setSlip' | 'setReverse' | 'cue' | 'flipRecord'; on: boolean }
+  | { t: 'setKeyShift'; semitones: number }
+  | { t: 'setSync'; mode: SyncMode }
+  | { t: 'hotcueSet' | 'hotcueClear' | 'hotcuePress' | 'hotcueRelease' | 'slicerPress'; index: number }
+  | { t: 'hotcueAssign'; index: number; sec: number; loopSec?: number }
+  | { t: 'pitchPlay'; index: number; semitones: number }
+  | { t: 'loopScale'; factor: number }
+  | { t: 'loopSet'; startSec: number; endSec: number; active: boolean }
+  | { t: 'setSlicer'; domainBeats: number; sliceBeats: number }
+  | { t: 'trim'; db: number }
+  | { t: 'eq'; band: number; gain: number }
+  | { t: 'eqKill'; band: number; on: boolean }
+  | { t: 'color' | 'fader'; value: number }
+  | { t: 'setColorMode'; mode: ColorMode }
+  | { t: 'assign'; side: CrossSide }
+  | { t: 'stemGain'; stem: number; gain: number }
+  | { t: 'stemMute' | 'stemSolo'; stem: number; on: boolean }
+  | { t: 'stemEq'; stem: number; band: number; gain: number }
+  | { t: 'setStemFx'; fx: StemFx }
+  | { t: 'stemFxMask'; mask: number }
+  | { t: 'flipPlay'; on: boolean; looped: boolean }
+  | { t: 'setDvs'; mode: DvsMode };
+
+export type MixerCmd =
+  | { t: 'crossfader' | 'crossfaderCurve' | 'phonesMix' | 'micReverb'; value: number }
+  | { t: 'crossfaderReverse' | 'splitCue' | 'micOn' | 'samplerCue'; on: boolean }
+  | { t: 'masterGain' | 'boothGain' | 'phonesGain' | 'micGain' | 'samplerGain'; db: number }
+  | { t: 'micEq'; band: number; db: number }
+  | { t: 'talkover'; on: boolean; depthDb: number }
+  | { t: 'internalBpm'; bpm: number }
+  | { t: 'resetLoudness' };
+
+export interface FxSetup {
+  kind: string;
+  params: [number, number, number];
+  wet: number;
+  beats: number;
+}
+export type FxCmd =
+  | { t: 'load'; bus: BusId; slot: number; setup: FxSetup }
+  | { t: 'enable'; bus: BusId; slot: number; on: boolean }
+  | { t: 'wet' | 'beats'; bus: BusId; slot: number; value: number }
+  | { t: 'param'; bus: BusId; slot: number; index: number; value: number };
+
+export type SampleMode = 'oneShot' | 'gate' | 'loop';
+export type SamplerCmd =
+  | { t: 'press' | 'release' | 'stop'; slot: number }
+  | { t: 'stopAll' }
+  | { t: 'bank'; index: number }
+  | { t: 'mode'; slot: number; mode: SampleMode }
+  | { t: 'sync'; slot: number; on: boolean }
+  | { t: 'gain' | 'pan' | 'filter'; slot: number; value: number }
+  | { t: 'quantize'; beats: number };
+
+export type PatternCmd =
+  | { t: 'run'; on: boolean }
+  | { t: 'step'; pattern: number; track: number; step: number; velocity: number }
+  | { t: 'select' | 'clear'; pattern: number }
+  | { t: 'gain'; db: number }
+  | { t: 'swing'; value: number }
+  | { t: 'trackGain'; track: number; value: number };
+
+export type EngineCmd =
+  | { target: 'deck'; deck: number; cmd: DeckCmd }
+  | { target: 'mixer'; cmd: MixerCmd }
+  | { target: 'fx'; cmd: FxCmd }
+  | { target: 'sampler'; cmd: SamplerCmd }
+  | { target: 'pattern'; cmd: PatternCmd };
+
+export interface DeckState {
+  loadId: number;
+  playing: boolean;
+  scratching: boolean;
+  position: number;
+  slipPosition: number | null;
+  duration: number;
+  rate: number;
+  tempo: number;
+  bpm: number;
+  beat: number;
+  sync: number;
+  leader: boolean;
+  keylock: boolean;
+  keyShift: number;
+  quantize: boolean;
+  slip: boolean;
+  reverse: boolean;
+  loopActive: boolean;
+  loopIn: number | null;
+  loopOut: number | null;
+  cuePoint: number;
+  hotcues: ({ sec: number; loopSec: number } | null)[];
+  peak: [number, number];
+  rms: number;
+  pfl: boolean;
+  fader: number;
+  trimDb: number;
+  autoGainDb: number;
+  eq: [number, number, number];
+  eqKill: number;
+  color: number;
+  colorMode: number;
+  assign: number;
+  stemGains: number[];
+  stemMutes: number;
+  stemSolos: number;
+  stemFx: number;
+  stemsLoaded: boolean;
+  buffering: boolean;
+  flipRecording: boolean;
+  flipPlaying: boolean;
+  flipLen: number;
+  dvsMode: number;
+  dvsQuality: number;
+  dvsSpeed: number;
+  slicerSlice: number;
+  stretching: boolean;
+}
+
+export interface EngineState {
+  sampleRate: number;
+  decks: DeckState[];
+  clockBpm: number;
+  clockBeat: number;
+  crossfader: number;
+  masterPeak: [number, number];
+  masterRms: number;
+  phonesPeak: number;
+  micPeak: number;
+  micOn: boolean;
+  lufsM: number;
+  lufsS: number;
+  lufsI: number;
+  limiterDb: number;
+  masterDb: number;
+  boothDb: number;
+  phonesDb: number;
+  phonesMix: number;
+  splitCue: boolean;
+  talkover: boolean;
+  samplerPlaying: number;
+  samplerBank: number;
+  samplerPos: number[];
+  patternRunning: boolean;
+  patternStep: number;
+  patternIndex: number;
+  callbacks: number;
+  frames: number;
+  xruns: number;
+  overruns: number;
+  dspLoad: number;
+  dspPeak: number;
+  bufferFrames: number;
+  droppedCmds: number;
+  previewSec: number | null;
+  cpu: number;
+  ramMb: number;
+}
+
+export interface Track {
+  id: number;
+  path: string;
+  title: string;
+  artist: string;
+  album: string;
+  genre: string;
+  year: number | null;
+  comment: string;
+  label: string;
+  remixer: string;
+  duration: number;
+  sampleRate: number;
+  bitrate: number;
+  codec: string;
+  size: number;
+  source: string;
+  addedAt: number;
+  rating: number;
+  color: string;
+  bpm: number | null;
+  bpmLocked: boolean;
+  key: number | null;
+  camelot: string | null;
+  energy: number | null;
+  danceability: number | null;
+  vocal: number | null;
+  mood: number | null;
+  lufs: number | null;
+  autoGain: number;
+  playCount: number;
+  lastPlayed: number | null;
+  missing: boolean;
+  analyzed: boolean;
+  cueSec: number;
+  tags: string[];
+}
+
+export interface Anchor {
+  pos: number;
+  beat: number;
+  bpm: number;
+}
+export type SectionKind = 'intro' | 'verse' | 'build' | 'drop' | 'break' | 'outro';
+export interface Section {
+  start: number;
+  end: number;
+  bars: number;
+  kind: SectionKind;
+  energy: number;
+}
+export type CueKind = 'hot' | 'loop' | 'memory';
+export interface Cue {
+  kind: CueKind;
+  idx: number;
+  sec: number;
+  loopSec: number;
+  name: string;
+  color: string;
+}
+
+export interface DeckInfo {
+  loadId: number;
+  track: Track | null;
+  decoding: boolean;
+  anchors: Anchor[];
+  sections: Section[];
+  cues: Cue[];
+  stems: {
+    state: '' | 'none' | 'working' | 'ready' | 'failed';
+    progress: number;
+    model: string;
+    backend: string;
+    message: string | null;
+  };
+  flips: { id: number; name: string; jumps: number }[];
+  flipReady: boolean;
+  hasVideo: boolean;
+  hasLyrics: boolean;
+}
+
+export interface SlotPrefs {
+  mode: SampleMode;
+  sync: boolean;
+  gain: number;
+  pan: number;
+  filter: number;
+}
+export interface Mirror {
+  fx: { setup: FxSetup; on: boolean }[][];
+  slots: SlotPrefs[][];
+  bank: number;
+  quantize: number;
+  samplerDb: number;
+  samplerCue: boolean;
+  patterns: number[][][];
+  pattern: number;
+  trackGains: number[];
+  patternDb: number;
+  swing: number;
+  crossfaderReverse: boolean;
+  internalBpm: number;
+  stemFxMask: number[];
+}
+
+export interface SampleMeta {
+  name: string;
+  bpm: number;
+  seconds: number;
+  color: string;
+}
+
+export interface QueueItem {
+  uid: number;
+  trackId: number;
+  title: string;
+  artist: string;
+  bpm: number | null;
+  camelot: string | null;
+  duration: number;
+}
+
+export interface Job {
+  id: number;
+  kind: string;
+  label: string;
+  progress: number;
+  state: 'running' | 'done' | 'failed' | 'cancelled';
+  message: string | null;
+  result: unknown;
+}
+
+export interface DeviceConfig {
+  output: string | null;
+  phones: string | null;
+  input: string | null;
+  sampleRate: number | null;
+  bufferFrames: number | null;
+}
+export interface DeviceInfo {
+  host: string;
+  id: string;
+  name: string;
+  outputs: number;
+  inputs: number;
+  defaultOutput: boolean;
+  defaultInput: boolean;
+  sampleRates: number[];
+}
+export interface AudioStatus {
+  mode: string;
+  output: string;
+  outputChannels: number;
+  deviceRate: number;
+  engineRate: number;
+  bufferFrames: number;
+  latencyMs: number;
+  phones: string | null;
+  input: string | null;
+  message: string | null;
+}
+
+export type ButtonMode = 'fx' | 'cue' | 'loop' | 'kill';
+export interface Mk2Config {
+  jogTicks: number;
+  jogSensitivity: number;
+  jogInertia: number;
+  jogDebounceMs: number;
+  scratchReleaseMs: number;
+  pitchTicks: number;
+  crossfaderReverse: boolean;
+  softTakeover: boolean;
+  beatJump: number;
+  autoLoop: number;
+  longPressMs: number;
+}
+export type MidiSource =
+  | { type: 'note' | 'cc' | 'cc14'; channel: number; number: number }
+  | { type: 'pitchBend'; channel: number };
+export type CurveKind = 'linear' | 'slow' | 'fast' | 'sCurve';
+export type ControlKind = { type: string; [k: string]: unknown };
+export interface Binding {
+  source: MidiSource;
+  kind: ControlKind;
+  action: string;
+  deck?: number;
+  index?: number;
+  slot?: number;
+  band?: number;
+  stem?: number;
+  beats?: number;
+  shift?: boolean;
+}
+export interface Profile {
+  name: string;
+  ports: string[];
+  shift: MidiSource | null;
+  bindings: Binding[];
+  leds: ({ action: string; target: MidiSource; on?: number; off?: number } & Partial<Binding>)[];
+  script: string | null;
+}
+export interface HwDevice {
+  name: string;
+  transport: string;
+  connected: boolean;
+  profile: string | null;
+  problem: string | null;
+}
+
+export type TransitionStyle = 'crossfade' | 'bassSwap' | 'filter' | 'stemBlend';
+export type AudioFormat = 'wav' | 'flac' | 'ogg' | 'mp3';
+
+export interface Settings {
+  lang: 'fr' | 'en';
+  audio: DeviceConfig;
+  decks: {
+    keylock: boolean;
+    quantize: boolean;
+    autoGain: boolean;
+    autoCue: boolean;
+    lockPlaying: boolean;
+    pitchRange: [number, number, number, number];
+    assign: CrossSide[];
+    colorMode: ColorMode;
+    startTime: number;
+    brakeTime: number;
+  };
+  mixer: {
+    curve: number;
+    masterDb: number;
+    boothDb: number;
+    phonesDb: number;
+    phonesMix: number;
+    ceilingDb: number;
+    maximizerDb: number;
+    talkoverDb: number;
+    micGainDb: number;
+    micEq: [number, number, number];
+    micReverb: number;
+    micGateDb: number;
+    outputs: OutSource[];
+    inputs: InSource[];
+  };
+  mk2: Mk2Config;
+  profiles: Profile[];
+  library: {
+    watch: string[];
+    template: string;
+    organizeRoot: string | null;
+    organizeNew: boolean;
+    analyzeNew: boolean;
+    analyzeIdle: boolean;
+    workers: number;
+    tempo: { minBpm: number; maxBpm: number; flexible: boolean };
+    backups: number;
+    sessions: number;
+  };
+  stems: {
+    model: string;
+    provider: 'auto' | 'cpu' | 'cuda' | 'directml' | 'coreml';
+    threads: number;
+    auto: boolean;
+    cacheMb: number;
+    runtime: string;
+    library: string | null;
+    mirror: string | null;
+  };
+  automix: {
+    style: TransitionStyle;
+    beats: number;
+    endless: boolean;
+    restoreTempo: boolean;
+    weights: Weights;
+  };
+  record: { dir: string | null; format: AudioFormat; split: boolean };
+  broadcast: {
+    protocol: 'icecast' | 'shoutcast';
+    host: string;
+    port: number;
+    tls: boolean;
+    mount: string;
+    user: string;
+    name: string;
+    genre: string;
+    mp3: boolean;
+    public: boolean;
+  };
+  cloud: {
+    kind: 'off' | 'folder' | 'webdav' | 's3';
+    folder: string | null;
+    url: string;
+    user: string;
+    bucket: string;
+    region: string;
+    prefix: string;
+    encrypt: boolean;
+    keep: number;
+  };
+  portal: { minutes: number; maxMb: number };
+  dmx: {
+    enabled: boolean;
+    target: string;
+    universe: number;
+    mode: 'beatChase' | 'energy' | 'pulse';
+    color: [number, number, number];
+    fixtures: number[];
+    brightness: number;
+  };
+  ui: Record<string, unknown>;
+}
+
+export interface Weights {
+  key: number;
+  bpm: number;
+  energy: number;
+  genre: number;
+  mood: number;
+  vocal: number;
+}
+
+export interface AppState {
+  version: string;
+  revision: number;
+  decks: DeckInfo[];
+  mirror: Mirror;
+  sampler: (SampleMeta | null)[][];
+  automix: { on: boolean; queue: QueueItem[]; phase: 'idle' | 'playing' | 'mixing'; deck: number; next: number | null };
+  analysis: { pending: number; running: number; paused: boolean };
+  audio: AudioStatus | null;
+  hardware: {
+    devices: HwDevice[];
+    mk2: [ButtonMode, boolean, number][] | null;
+    simulator: 'hid' | 'midi' | null;
+    learning: boolean;
+    monitor: boolean;
+  };
+  recording: { name: string; format: AudioFormat; split: boolean; seconds: number } | null;
+  broadcast: { state: string; message: string | null; seconds: number; bytes: number; title: string } | null;
+  timeline: { playing: boolean; track: number | null };
+  portal: { url: string; qr: string; received: number; secondsLeft: number } | null;
+  session: number;
+  jobs: Job[];
+  settings: Settings;
+}
+
+export type SmartField =
+  | 'title' | 'artist' | 'album' | 'genre' | 'comment' | 'label' | 'remixer' | 'path' | 'source' | 'color' | 'codec' | 'tag' | 'key'
+  | 'bpm' | 'energy' | 'danceability' | 'vocal' | 'mood' | 'year' | 'rating' | 'playCount' | 'duration' | 'bitrate' | 'addedDays'
+  | 'playedDays' | 'analyzed' | 'missing';
+export type SmartOp =
+  | 'is' | 'isNot' | 'contains' | 'notContains' | 'startsWith' | 'gt' | 'gte' | 'lt' | 'lte' | 'between' | 'isEmpty' | 'isNotEmpty'
+  | 'compatible';
+export type Rule =
+  | { type: 'group'; join: 'and' | 'or' | 'not'; rules: Rule[] }
+  | { type: 'cond'; field: SmartField; op: SmartOp; value?: string | number | boolean | null; value2?: string | number | null };
+
+export interface Crate {
+  id: number;
+  parentId: number | null;
+  name: string;
+  position: number;
+  color: string;
+  rules: Rule | null;
+  count: number;
+}
+
+export type SortKey =
+  | 'artist' | 'title' | 'album' | 'genre' | 'bpm' | 'key' | 'energy' | 'year' | 'rating' | 'duration' | 'addedAt' | 'playCount'
+  | 'lastPlayed' | 'danceability' | 'vocal' | 'mood' | 'position';
+export interface Query {
+  text?: string;
+  crateId?: number | null;
+  recursive?: boolean;
+  rule?: Rule | null;
+  sort?: SortKey;
+  desc?: boolean;
+  offset?: number;
+  limit?: number;
+}
+export interface Page {
+  total: number;
+  totalSecs: number;
+  tracks: Track[];
+}
+
+export interface FxPreset {
+  id: string;
+  name: string;
+  category: string;
+  setup: FxSetup;
+  params: [string, string, string];
+}
+export interface Mk2Control {
+  id: string;
+  type: 'button' | 'absolute' | 'relative';
+  hid: { byte: number; mask?: number | null };
+  midi: number | null;
+  led?: unknown;
+  label: string;
+}
+export interface Catalog {
+  fx: FxPreset[];
+  drums: string[];
+  pattern: { tracks: number; steps: number; count: number };
+  mk2: { name: string; hid: { reportId: number; length: number }; midi: { status: number }; controls: Mk2Control[] };
+  ffmpeg: boolean;
+  hardware: boolean;
+  paths: { recordings: string; music: string };
+}
+
+export interface Parts {
+  key: number;
+  bpm: number;
+  energy: number;
+  genre: number;
+  mood: number;
+  vocal: number;
+}
+export interface Suggestion {
+  track: Track;
+  score: number;
+  parts: Parts;
+  tempoShift: number;
+}
+
+export interface Point {
+  t: number;
+  v: number;
+}
+export interface Automation {
+  volume: Point[];
+  low: Point[];
+  mid: Point[];
+  high: Point[];
+  filter: Point[];
+  fxWet: Point[];
+  stems: Point[][];
+}
+export interface Clip {
+  id: string;
+  trackId: number;
+  title: string;
+  artist: string;
+  lane: number;
+  start: number;
+  sourceIn: number;
+  sourceOut: number;
+  rate: number;
+  keyShift: number;
+  gainDb: number;
+  bpm: number;
+  automation: Automation;
+  fx: FxSetup | null;
+}
+export interface Project {
+  name: string;
+  clips: Clip[];
+  masterDb: number;
+}
+
+export type AppEvent =
+  | { type: 'engine'; state: EngineState }
+  | { type: 'app'; state: AppState }
+  | { type: 'toast'; level: 'info' | 'success' | 'warning' | 'error'; text: string }
+  | { type: 'library' }
+  | { type: 'ui'; action: 'browse' | 'pane' | 'load' | 'enter'; deck: number | null; value: number }
+  | { type: 'learned'; source: MidiSource; kind: Binding['kind'] }
+  | { type: 'raw'; device: string; bytes: number[] }
+  | { type: 'sim'; state: { values: Record<string, number>; leds: Record<string, boolean> } }
+  | { type: 'job'; job: Job };
