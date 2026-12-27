@@ -359,7 +359,7 @@ fn duplicates_organize_exports_and_diagnostic() {
         v
     };
     let p = r.call(with("organizePreview"));
-    assert!(p[0]["to"].as_str().unwrap().ends_with("Autre/Titre.flac"), "{p}");
+    assert!(Path::new(p[0]["to"].as_str().unwrap()).ends_with("Autre/Titre.flac"), "{p}");
     r.load(0, ids[2]);
     let done = r.job(r.call(with("organizeApply"))).unwrap();
     assert_eq!(done["done"], 1);

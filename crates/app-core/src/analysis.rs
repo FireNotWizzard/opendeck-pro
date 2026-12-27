@@ -169,6 +169,7 @@ impl App {
             let files: Vec<i64> = paths
                 .iter()
                 .take(200)
+                .filter_map(|p| opendeck_library::paths::absolute(p).ok())
                 .filter_map(|p| app.lib.track_by_path(&p.to_string_lossy()).ok().flatten())
                 .map(|t| t.id)
                 .collect();

@@ -217,7 +217,7 @@ struct FfmpegPipe {
 impl FfmpegPipe {
     fn spawn(path: &Path) -> Option<Self> {
         // Chemin absolu : il ne peut ni commencer par « - » ni être pris pour une URL.
-        let abs = std::fs::canonicalize(path).ok()?;
+        let abs = dunce::canonicalize(path).ok()?;
         let child = ffmpeg_command()?
             .args(["-protocol_whitelist", "file,pipe", "-threads", "1", "-i"])
             .arg(&abs)

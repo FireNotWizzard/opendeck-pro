@@ -230,14 +230,15 @@ fn organize_preview_apply_undo_and_recovery() {
     ];
     let ids: Vec<i64> = files.iter().map(|f| l.add_file(f, "local").unwrap().id()).collect();
     let plan = l.organize_preview(&ids, &root, DEFAULT_TEMPLATE).unwrap();
-    let real = root.canonicalize().unwrap();
+    let real = dunce::canonicalize(&root).unwrap();
     assert!(files.iter().all(|f| f.exists()), "l'aperçu ne touche à rien");
     for m in &plan {
         assert!(Path::new(&m.to).starts_with(&real), "{}", m.to);
         assert!(!Path::new(&m.to).components().any(|c| c == std::path::Component::ParentDir), "{}", m.to);
         assert_eq!(Path::new(&m.to).strip_prefix(&real).unwrap().components().count(), 3, "{}", m.to);
     }
-    assert!(plan[0].to.ends_with("House/2000/Daft Punk - One More Time.wav"));
+    assert!(Path::new(&plan[0].to).ends_with("House/2000/Daft Punk - One More Time.wav"), "{}", plan[0].to);
+    assert!(!plan[0].to.starts_with(r"\\"), "préfixe Windows illisible ailleurs : {}", plan[0].to);
     assert!(plan[1].renamed && plan[1].to.ends_with("One More Time (2).wav"));
     let r = l.organize_apply(&plan, &root, &|_, _| {}).unwrap();
     assert_eq!((r.done, r.failed.len()), (5, 0), "{:?}", r.failed);
@@ -343,7 +344,9 @@ fn user_corrections_survive_reanalysis() {
 fn rekordbox_round_trip() {
     let d = tempfile::tempdir().unwrap();
     let a = Library::in_memory().unwrap();
-    let p = tagged(d.path(), "Été & \"co\" #1.wav", "A & <B>", "Titre 'x'", "House", Some(2011));
+    // Windows interdit les guillemets dans un nom de fichier.
+    let name = if cfg!(windows) { "Été & 'co' #1.wav" } else { "Été & \"co\" #1.wav" };
+    let p = tagged(d.path(), name, "A & <B>", "Titre 'x'", "House", Some(2011));
     let id = a.add_file(&p, "local").unwrap().id();
     a.update_track(
         id,
@@ -396,16 +399,19 @@ fn rekordbox_round_trip() {
 #[test]
 fn traktor_serato_and_m3u() {
     let d = tempfile::tempdir().unwrap();
-    let dir = d.path().canonicalize().unwrap();
+    let dir = dunce::canonicalize(d.path()).unwrap();
     let p = tagged(&dir, "son.wav", "A", "B", "", None);
-    let tdir = dir.to_string_lossy().split('/').skip(1).map(|s| format!("/:{s}")).collect::<String>();
+    // Traktor sépare le volume, vide sous Linux et `C:` sous Windows, du reste du chemin.
+    let flat = dir.to_string_lossy().replace('\\', "/");
+    let (vol, rest) = flat.split_once('/').unwrap();
+    let tdir = rest.split('/').map(|s| format!("/:{s}")).collect::<String>();
     let nml = format!(
-        r#"<?xml version="1.0"?><NML VERSION="19"><COLLECTION ENTRIES="1"><ENTRY TITLE="Le Son" ARTIST="Moi &amp; toi"><LOCATION DIR="{tdir}/:" FILE="son.wav" VOLUME=""></LOCATION>
+        r#"<?xml version="1.0"?><NML VERSION="19"><COLLECTION ENTRIES="1"><ENTRY TITLE="Le Son" ARTIST="Moi &amp; toi"><LOCATION DIR="{tdir}/:" FILE="son.wav" VOLUME="{vol}"></LOCATION>
         <INFO GENRE="Techno" RANKING="204" RELEASE_DATE="2015/1/1"></INFO><TEMPO BPM="130.000"></TEMPO><MUSICAL_KEY VALUE="21"></MUSICAL_KEY>
         <CUE_V2 NAME="AutoGrid" TYPE="4" START="125.0" LEN="0" HOTCUE="0"></CUE_V2><CUE_V2 NAME="Drop" TYPE="0" START="2000.5" LEN="0" HOTCUE="1"></CUE_V2>
         <CUE_V2 NAME="n.n." TYPE="5" START="300" LEN="150" HOTCUE="2"></CUE_V2></ENTRY></COLLECTION>
         <PLAYLISTS><NODE TYPE="FOLDER" NAME="$ROOT"><SUBNODES><NODE TYPE="FOLDER" NAME="Club"><SUBNODES><NODE TYPE="PLAYLIST" NAME="Peak"><PLAYLIST><ENTRY>
-        <PRIMARYKEY TYPE="TRACK" KEY="{tdir}/:son.wav"></PRIMARYKEY></ENTRY></PLAYLIST></NODE></SUBNODES></NODE></SUBNODES></NODE></PLAYLISTS></NML>"#
+        <PRIMARYKEY TYPE="TRACK" KEY="{vol}{tdir}/:son.wav"></PRIMARYKEY></ENTRY></PLAYLIST></NODE></SUBNODES></NODE></SUBNODES></NODE></PLAYLISTS></NML>"#
     );
     let n = dir.join("collection.nml");
     std::fs::write(&n, nml).unwrap();
@@ -553,7 +559,7 @@ fn backups_rotate_and_open() {
 #[test]
 fn watched_folder_waits_for_the_copy_to_finish() {
     let d = tempfile::tempdir().unwrap();
-    let dir = d.path().canonicalize().unwrap();
+    let dir = dunce::canonicalize(d.path()).unwrap();
     let (tx, rx) = std::sync::mpsc::channel();
     let _w = watch::FolderWatcher::start(std::slice::from_ref(&dir), Duration::from_millis(300), move |f| {
         let _ = tx.send(f);

@@ -18,6 +18,7 @@ pipewire = ["device", "cpal/pipewire"]
 [dependencies]
 opendeck-stretch.workspace = true
 rtrb.workspace = true
+dunce.workspace = true
 serde.workspace = true
 thiserror.workspace = true
 tracing.workspace = true

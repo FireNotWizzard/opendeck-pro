@@ -14,6 +14,7 @@ rusqlite = { version = "0.44", features = ["bundled", "functions"] }
 lofty = "0.26"
 quick-xml = "0.43"
 walkdir = "2"
+dunce.workspace = true
 notify = "9"
 base64 = "0.22"
 sha2.workspace = true

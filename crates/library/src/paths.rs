@@ -6,6 +6,12 @@ pub use opendeck_engine::recorder::sanitize_file_name;
 
 use crate::error::{Result, reject};
 
+/// Forme unique d'un chemin en base : absolue, séparateurs du système, sans préfixe `\\?\` sous Windows.
+/// Sans elle, le même fichier venu d'un import et d'un glisser-déposer donnerait deux morceaux.
+pub fn absolute(p: &Path) -> std::io::Result<PathBuf> {
+    Ok(dunce::simplified(&std::path::absolute(p)?).to_path_buf())
+}
+
 /// Assemble `root` et un chemin relatif non fiable. Refuse chemins absolus, `..`, et liens
 /// symboliques qui feraient sortir de `root`.
 pub fn safe_join(root: &Path, rel: &str) -> Result<PathBuf> {

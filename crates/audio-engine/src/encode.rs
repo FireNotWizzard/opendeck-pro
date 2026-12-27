@@ -154,7 +154,7 @@ impl Mp3 {
     fn new(path: &Path, sr: u32) -> Result<Self, EncodeError> {
         // Crée le fichier nous-mêmes : FFmpeg ne reçoit qu'un chemin absolu validé.
         File::create(path)?;
-        let abs = std::fs::canonicalize(path)?;
+        let abs = dunce::canonicalize(path)?;
         let child = ffmpeg_command()
             .ok_or(EncodeError::NeedsFfmpeg)?
             .args(["-y", "-f", "f32le", "-ac", "2", "-ar"])

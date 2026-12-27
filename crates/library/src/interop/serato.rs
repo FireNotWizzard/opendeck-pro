@@ -59,9 +59,9 @@ pub fn read_library(serato: &Path) -> Result<ForeignLibrary> {
     if !sub.is_dir() {
         return Err(LibError::NotFound("dossier _Serato_/Subcrates".into()));
     }
-    // Sur le disque système les chemins partent de `/` ; sur un disque externe, de sa racine.
+    // Sur le disque système les chemins partent de sa racine (`/` ou `C:\`) ; sur un disque externe, du dossier parent.
     let parent = serato.parent().unwrap_or(Path::new("/"));
-    let drives = [parent.to_path_buf(), PathBuf::from("/")];
+    let drives = [parent.to_path_buf(), serato.ancestors().last().unwrap_or(parent).to_path_buf()];
     let mut lib = ForeignLibrary::default();
     let mut names: Vec<PathBuf> = std::fs::read_dir(sub)?.filter_map(|e| Some(e.ok()?.path())).collect();
     names.sort();

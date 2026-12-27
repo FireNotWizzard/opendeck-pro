@@ -14,6 +14,7 @@ use serde::de::DeserializeOwned;
 
 use crate::error::{LibError, Result, reject};
 use crate::model::*;
+use crate::paths;
 use crate::schema::MIGRATIONS;
 use crate::smart::{self, Rule};
 use crate::tags::{self, Tags};
@@ -118,7 +119,7 @@ impl Library {
     /// Ajoute ou met à jour un fichier. Les tags ne remplacent jamais les corrections de l'utilisateur
     /// tant que le fichier n'a pas changé sur le disque.
     pub fn add_file(&self, path: &Path, source: &str) -> Result<Added> {
-        let path = std::path::absolute(path)?;
+        let path = paths::absolute(path)?;
         let kind = validate::check_audio(&path, validate::MAX_AUDIO)?;
         let meta = std::fs::metadata(&path)?;
         let mtime =

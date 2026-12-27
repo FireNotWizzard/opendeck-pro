@@ -983,9 +983,10 @@ mod tests {
 
     #[test]
     fn exports_keep_their_extension() {
-        assert_eq!(with_ext(Path::new("/a/b"), &["csv"]).unwrap(), Path::new("/a/b.csv"));
-        assert_eq!(with_ext(Path::new("/a/b.M3U"), &["m3u8", "m3u"]).unwrap(), Path::new("/a/b.M3U"));
-        assert_eq!(with_ext(Path::new("/home/u/.bashrc"), &["json"]).unwrap(), Path::new("/home/u/.bashrc.json"));
+        let abs = |p: &str| PathBuf::from(if cfg!(windows) { format!("C:{p}") } else { p.into() });
+        assert_eq!(with_ext(&abs("/a/b"), &["csv"]).unwrap(), abs("/a/b.csv"));
+        assert_eq!(with_ext(&abs("/a/b.M3U"), &["m3u8", "m3u"]).unwrap(), abs("/a/b.M3U"));
+        assert_eq!(with_ext(&abs("/home/u/.bashrc"), &["json"]).unwrap(), abs("/home/u/.bashrc.json"));
         assert!(with_ext(Path::new("b.csv"), &["csv"]).is_err());
     }
 

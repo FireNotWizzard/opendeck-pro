@@ -143,6 +143,7 @@ impl Library {
         let mut n = 0;
         for (id, to) in moves {
             crate::validate::check_audio(to, crate::validate::MAX_AUDIO)?;
+            let to = crate::paths::absolute(to)?;
             let Some(s) = to.to_str() else { continue };
             // Un fichier déjà présent en double sous le nouveau chemin ne doit pas bloquer les autres.
             n += self

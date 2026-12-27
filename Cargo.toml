@@ -50,6 +50,8 @@ sha2 = "0.10"
 tracing = "0.1"
 parking_lot = "0.12"
 crossbeam-channel = "0.5"
+# Chemins canoniques sans le préfixe `\\?\` de Windows, que les autres logiciels ne comprennent pas.
+dunce = "1"
 tempfile = "3"
 
 [workspace.lints.cargo]

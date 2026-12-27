@@ -98,7 +98,7 @@ pub fn render(template: &str, t: &Track) -> Result<PathBuf> {
 impl Library {
     /// Calcule les déplacements sans rien toucher.
     pub fn organize_preview(&self, ids: &[i64], root: &Path, template: &str) -> Result<Vec<Move>> {
-        let root = root.canonicalize()?;
+        let root = dunce::canonicalize(root)?;
         let mut planned: HashSet<PathBuf> = HashSet::new();
         let mut out = vec![];
         for t in self.tracks_by_ids(ids)? {
@@ -148,7 +148,7 @@ impl Library {
         root: &Path,
         progress: &dyn Fn(usize, usize),
     ) -> Result<OrganizeReport> {
-        let root = root.canonicalize()?;
+        let root = dunce::canonicalize(root)?;
         let todo: Vec<&Move> = moves.iter().filter(|m| m.skip.is_none()).collect();
         for m in &todo {
             ensure_inside(&root, Path::new(&m.to))?;
