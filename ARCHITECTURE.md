@@ -31,3 +31,35 @@ Interface / contrôleur ──commandes──► file sans verrou ──► Engi
 ## Changement de carte son
 Le moteur est déplacé dans le rappel audio puis rendu à la fermeture du flux. Une carte débranchée fait basculer sur
 une sortie virtuelle : la lecture continue, et la carte est rouverte dès son retour.
+
+## Une seule porte d'entrée
+`opendeck_core::App` reçoit des requêtes typées (`Request`, `BlobRequest`) et publie des événements. L'application de
+bureau, `opendeck-cli serve`, les commandes par lots et les tests l'utilisent de la même façon : ce qui est testé dans un
+navigateur est donc le même code que dans la fenêtre.
+
+```
+React ──► lib/engine.ts ──┬── Tauri : invoke("call"), un canal pour les événements
+                          └── navigateur : POST /api/call, WebSocket /api/events
+                                     │
+                                     ▼
+                            opendeck_core::App
+```
+
+## Permissions de la fenêtre
+La WebView n'a que cinq commandes, pas d'accès aux fichiers, au réseau ni au shell. Les fichiers sont lus par Rust à partir
+de chemins choisis dans la boîte de dialogue du système. La fenêtre des visuels ne peut que lire.
+
+## Fabrication
+| Fichier | Rôle |
+|---|---|
+| `scripts/build-release.*` | Compile la CLI, rassemble les licences, lance Tauri, calcule les SHA-256 |
+| `src-tauri/tauri.release.conf.json` | Ajoute la CLI et les licences aux paquets |
+| `.github/workflows/ci.yml` | Style, tests, parcours, audits à chaque envoi ; Windows et macOS avant une publication |
+| `.github/workflows/release.yml` | Paquets des quatre plateformes sur une étiquette `v*` |
+
+## Choix qui surprennent
+- **Pas d'ASIO dans les paquets** : sa licence libre est la GPLv3, le projet est en MIT.
+- **JACK sous Linux est chargé au lancement**, pas lié : l'application démarre sans lui.
+- **ONNX Runtime se télécharge à la demande** : 8 Mo épargnés à ceux qui n'utilisent pas les modèles neuronaux.
+- **Panique d'un décodeur isolée** plutôt que redoutée : un fichier piégé donne une erreur, pas une soirée coupée.
+- **Jogs du Mk2 en deux modes** : ils ne sentent pas le doigt, il faut choisir entre calage et scratch.

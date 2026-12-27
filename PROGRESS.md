@@ -53,3 +53,23 @@
 - La même interface tourne dans un navigateur, branchée sur le vrai moteur par `opendeck-cli serve`.
 - Preuves : 35 tests Vitest, ESLint et TypeScript stricts, contrat MIDI Learn vérifié des deux côtés
   (`crates/hardware/tests/ui-actions.json`), revue à l'image de chaque écran.
+
+## Application de bureau et parcours complets (terminés)
+- `apps/desktop/src-tauri` : fenêtre créée par le code, CSP stricte, cinq commandes, instance unique, veille bloquée pendant la
+  lecture, confirmation avant de fermer pendant un set.
+- 19 parcours Playwright contre le vrai moteur, dont l'assistant Mk2 complet en HID et en MIDI.
+
+## Phase 7 : durcissement (terminée)
+- Fuzzing des fichiers, des playlists et des commandes, endurance de 25 minutes sans coupure, vraie sortie JACK testée avec
+  débranchement, audits de dépendances, de licences et de secrets.
+
+### Problèmes trouvés et corrigés
+- Un en-tête RIFF piégé faisait paniquer Symphonia : les décodeurs tiers sont isolés.
+- Un WAV flottant contenant NaN ou l'infini arrivait jusqu'au moteur : échantillons neutralisés à la lecture.
+- Huit avis de sécurité sur `zip` 7 : passage à `zip` 9. `chrono` remplacé par `jiff`.
+- La fenêtre des visuels pouvait envoyer n'importe quelle commande : elle ne peut plus que lire.
+- La règle udev passait trop tard pour `uaccess` : installée sous le numéro 69.
+
+## Phase 8 : livraison
+- Scripts Linux, macOS et Windows, `justfile`, crochet Git, analyse de nuit par systemd.
+- Intégration continue et publication GitHub, guides en français, rapport de validation.
