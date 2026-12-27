@@ -13,7 +13,6 @@ default = []
 device = ["dep:cpal"]
 # Pilotes ASIO sous Windows (nécessite le SDK Steinberg, voir docs).
 asio = ["device", "cpal/asio"]
-jack = ["device", "cpal/jack"]
 pipewire = ["device", "cpal/pipewire"]
 
 [dependencies]
@@ -28,6 +27,10 @@ symphonia = { version = "0.6", features = ["all"] }
 symphonia-adapter-libopus = "0.3"
 cpal = { version = "0.18", features = ["realtime"], optional = true }
 vorbis_rs = "0.5"
+
+# JACK, donc aussi PipeWire à faible latence. La bibliothèque est cherchée au lancement : son absence ne gêne pas.
+[target.'cfg(target_os = "linux")'.dependencies]
+cpal = { version = "0.18", features = ["jack"], optional = true }
 
 [dev-dependencies]
 serde_json.workspace = true

@@ -191,11 +191,12 @@ pub fn sanitize_file_name(s: &str) -> String {
             c => c,
         })
         .collect();
-    out = out.trim().trim_matches('.').trim().to_string();
     // Limite en octets (255 sur la plupart des systèmes), avec de la place pour l'extension.
     while out.len() > 180 {
         out.pop();
     }
+    // Windows refuse un nom qui finit par un point ou une espace.
+    out = out.trim_matches(|c: char| c.is_whitespace() || c == '.').to_string();
     let stem = out.split('.').next().unwrap_or("").to_ascii_uppercase();
     let reserved = matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL")
         || (stem.len() == 4
@@ -274,6 +275,7 @@ mod tests {
         assert_eq!(sanitize_file_name("  ..  "), "_");
         assert_eq!(sanitize_file_name("a\u{202E}gpj.exe\n"), "a_gpj.exe_");
         assert!(sanitize_file_name(&"é".repeat(500)).len() <= 180);
+        assert_eq!(sanitize_file_name(&format!("{} . fin", "a".repeat(178))), "a".repeat(178));
     }
 
     #[test]
