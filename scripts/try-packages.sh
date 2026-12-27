@@ -73,16 +73,21 @@ case "$(uname -s)" in
   MINGW* | MSYS*)
     # Sans `MSYS_NO_PATHCONV`, Git Bash prendrait `/S` pour un chemin.
     export MSYS_NO_PATHCONV=1
+    # Les `.msi` d'abord : ils reprennent sinon le dossier que l'installateur `.exe` laisse dans le registre.
+    for m in release/*.msi; do
+      if ! msiexec.exe /i "$(cygpath -w "$m")" /qn /norestart /l*v "$(cygpath -w "$work/msi.log")"; then
+        iconv -f UTF-16 -t UTF-8 "$work/msi.log" | tail -40 >&2
+        exit 1
+      fi
+      dir="$(cygpath "$PROGRAMFILES")/OpenDeck Pro"
+      essai "msi-$(basename "$m" .msi | tail -c 6)" "$dir/opendeck-cli.exe" "$dir/opendeck-pro.exe"
+      msiexec.exe /x "$(cygpath -w "$m")" /qn /norestart
+      [ ! -e "$dir/opendeck-pro.exe" ] || { echo "$m : désinstallation incomplète" >&2; exit 1; }
+    done
     setup="$(find release -name '*-setup.exe')"
     "$setup" /S
     dir="$(cygpath "$LOCALAPPDATA")/OpenDeck Pro"
     essai nsis "$dir/opendeck-cli.exe" "$dir/opendeck-pro.exe"
     "$dir/uninstall.exe" /S
-    for m in release/*.msi; do
-      msiexec.exe /i "$(cygpath -w "$m")" /qn /norestart
-      dir="$(cygpath "$PROGRAMFILES")/OpenDeck Pro"
-      essai "msi-$(basename "$m" .msi | tail -c 6)" "$dir/opendeck-cli.exe" "$dir/opendeck-pro.exe"
-      msiexec.exe /x "$(cygpath -w "$m")" /qn /norestart
-    done
     ;;
 esac
