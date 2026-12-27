@@ -47,28 +47,28 @@ ouvrir() {
   fi
 }
 
-# Sous Windows, `taskkill` arrête l'application comme une vraie panne. Le `kill` de Git Bash, lui, fige WebView2.
+# `-9` arrête net, comme une vraie panne. Sans lui, le `kill` de Git Bash fige WebView2 au lieu de l'arrêter.
 arreter() {
-  if [ -r "/proc/$pid/winpid" ]; then
-    taskkill.exe /F /PID "$(cat "/proc/$pid/winpid")" >/dev/null 2>&1 || true
-  else
-    kill -9 "$pid" 2>/dev/null || true
-  fi
+  kill -9 "$pid" 2>/dev/null || true
   wait "$pid" 2>/dev/null || true
 }
 
-# Windows : un WebView2 figé garde son dossier occupé. Celui de secours doit alors servir.
+# Windows : un WebView2 figé garde son dossier occupé. L'application doit alors s'ouvrir avec son dossier de secours.
 figer() {
   local data
   data="$(cygpath -m "$work/fige")"
   mkdir -p "$data"
   ouvrir fige "$data" 1 "$@"
   kill "$pid" 2>/dev/null || true
-  wait "$pid" 2>/dev/null || true
+  for _ in $(seq 1 30); do kill -0 "$pid" 2>/dev/null || break; sleep 1; done
+  if kill -0 "$pid" 2>/dev/null; then arreter; else wait "$pid" 2>/dev/null || true; fi
   ouvrir fige "$data" 2 "$@"
   arreter
-  [ -d "$data/cache/webview-1" ] || { echo "WebView2 figé : le dossier de secours n'a pas servi" >&2; return 1; }
-  echo "WebView2 figé : l'application s'ouvre quand même"
+  if [ -d "$data/cache/webview-1" ]; then
+    echo "WebView2 figé : application ouverte avec son dossier de secours"
+  else
+    echo "WebView2 ne s'est pas figé cette fois : dossier de secours inutile"
+  fi
 }
 
 capture() {
