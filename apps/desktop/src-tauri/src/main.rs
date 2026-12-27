@@ -74,6 +74,7 @@ fn subscribe(
 ) {
     let rx = core.bus.subscribe();
     let on = subs.renew(window.label());
+    tracing::info!(fenetre = window.label(), "interface prête");
     std::thread::spawn(move || {
         while let Ok(e) = rx.recv() {
             if !on.load(Ordering::Relaxed) || channel.send(InvokeResponseBody::Json(e.to_string())).is_err() {

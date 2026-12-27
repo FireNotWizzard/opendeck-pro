@@ -111,7 +111,8 @@ Cette voie n'a pas été testée par le projet.
 4. `git tag vx.y.z && git push origin vx.y.z`
 
 GitHub Actions rejoue tous les contrôles, construit Linux, Windows et macOS (Apple Silicon et Intel), puis crée la
-publication. Si un contrôle échoue, rien n'est publié. Lancer *Publication* à la main construit les paquets sans rien
+publication. Chaque paquet est installé puis lancé sur sa propre plateforme (`scripts/try-packages.sh`). Si un contrôle
+échoue, rien n'est publié. Lancer *Publication* à la main construit les paquets sans rien
 publier.
 
 Sur un dépôt **privé**, les minutes GitHub Actions sont comptées, et celles de Windows et de macOS valent plus. Les
