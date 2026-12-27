@@ -48,8 +48,12 @@ test('séparer les voix, couper un stem', async ({ app, server }) => {
 test('sampler, motifs et automix', async ({ app, server }) => {
   await dock(app, 'Motifs');
   const step = app.getByRole('gridcell').first();
+  // Le motif de départ a déjà des coups : on vérifie la bascule, pas une valeur.
+  const [was, other] = (await step.getAttribute('aria-pressed')) === 'true' ? ['true', 'false'] : ['false', 'true'];
   await step.click();
-  await expect(step).toHaveAttribute('aria-pressed', 'true');
+  await expect(step).toHaveAttribute('aria-pressed', other);
+  await step.click();
+  await expect(step).toHaveAttribute('aria-pressed', was);
 
   await dock(app, 'Bibliothèque');
   await row(app, 'Verre pilé').click();
