@@ -32,7 +32,7 @@ jobs:
         nom: ${{ fromJSON(inputs.systeme && inputs.systeme != 'Tous' && format('["{0}"]', inputs.systeme) || '["Linux", "Windows", "macOS Apple Silicon", "macOS Intel"]') }}
     # Ubuntu 22.04, la plus ancienne image disponible : les paquets marchent aussi sur les distributions plus récentes.
     runs-on: >-
-      ${{ fromJSON('{"Linux": "ubuntu-22.04", "Windows": "windows-2025", "macOS Apple Silicon": "macos-15", "macOS Intel": "macos-15-intel"}')[matrix.nom] }}
+      ${{ fromJSON('{"Linux": "ubuntu-22.04", "Windows": "windows-2025", "macOS Apple Silicon": "macos-15", "macOS Intel": "macos-15"}')[matrix.nom] }}
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -47,10 +47,16 @@ jobs:
             echo "::error::Étiquette $GITHUB_REF_NAME, mais version $v dans Cargo.toml"; exit 1
           fi
       - uses: ./.github/actions/preparer
-        with: { cache: publication, webkit: 'true' }
+        with: { cache: "${{ matrix.nom == 'macOS Intel' && 'publication-intel' || 'publication' }}", webkit: 'true' }
+      # Fabriqué et essayé sur Apple Silicon, à travers Rosetta : les machines Intel de GitHub sont cinq fois plus lentes.
+      - if: matrix.nom == 'macOS Intel'
+        run: |
+          rustup target add x86_64-apple-darwin
+          softwareupdate --install-rosetta --agree-to-license
       - if: runner.os != 'Windows'
-        run: ./scripts/build-release.sh
+        run: ./scripts/build-release.sh ${CIBLE:+--target "$CIBLE"}
         env:
+          CIBLE: ${{ matrix.nom == 'macOS Intel' && 'x86_64-apple-darwin' || '' }}
           # L'image de GitHub n'a pas FUSE : l'outil AppImage s'extrait au lieu de se monter.
           APPIMAGE_EXTRACT_AND_RUN: 1
       - if: runner.os == 'Windows'

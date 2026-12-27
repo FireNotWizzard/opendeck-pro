@@ -67,10 +67,12 @@ renvoie. Le serveur est ensuite tué puis relancé : la lecture continue, et le 
   extraite et lancée. Dans les deux cas : fenêtre ouverte, moteur actif, politique de sécurité en place, puis
   désinstallation propre. Essai dans un écran virtuel, sous Ubuntu 22.04 et 24.04, pas sur un vrai bureau.
 - **Windows et macOS** : les deux `.msi`, le `.exe` et le `.dmg` Apple Silicon ont été installés puis lancés sur Windows
-  Server 2025 et macOS 15. La fenêtre a été vérifiée à l'image pour un `.msi`, le `.exe` et le `.dmg`. Le `.dmg` Intel passe
-  le même essai pendant la publication, qui s'arrête s'il échoue. Ce sont des machines virtuelles sans carte son, et les
-  avertissements de SmartScreen et de Gatekeeper n'ont pas été rencontrés, car les paquets n'y sont pas téléchargés par
-  un navigateur.
+  Server 2025 et macOS 15. La fenêtre a été vérifiée à l'image pour un `.msi`, le `.exe` et le `.dmg`. Le `.dmg` Intel est
+  essayé sur Apple Silicon, à travers Rosetta, jamais sur un Mac Intel. Ce sont des machines virtuelles sans carte son, et
+  les avertissements de SmartScreen et de Gatekeeper n'ont pas été rencontrés, car les paquets n'y sont pas téléchargés
+  par un navigateur.
+- **Après une panne** : chaque paquet est arrêté brutalement puis relancé aussitôt, et l'application se rouvre. Sous
+  Windows, elle s'ouvre aussi quand WebView2 est resté figé, grâce à un dossier de secours.
 - Reproductibilité : deux fabrications dans deux dossiers différents donnent `opendeck-pro` et `opendeck-cli` identiques à
   l'octet près. Le `.deb` qui les contient diffère par ses dates.
 
