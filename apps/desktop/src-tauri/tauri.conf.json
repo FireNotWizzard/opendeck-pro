@@ -40,7 +40,6 @@
     "publisher": "OpenDeck Pro contributors",
     "copyright": "Licence MIT",
     "license": "MIT",
-    "licenseFile": "../../../LICENSE",
     "homepage": "https://github.com/FireNotWizzard/opendeck-pro",
     "shortDescription": "Application DJ libre et locale",
     "longDescription": "Mixage à 2 ou 4 decks, séparation des voix et instruments, bibliothèque, effets, sampler, montage et prise en charge native du Hercules DJ Console Mk2. Sans compte, sans abonnement, sans télémétrie.",
