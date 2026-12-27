@@ -5,6 +5,7 @@ import { deck, useDeck, useEngine } from '../lib/engine';
 import { bytes, db, duration, fileName, percent, time } from '../lib/format';
 import { useAsync } from '../lib/hooks';
 import { num, tr } from '../lib/i18n';
+import { rank } from '../lib/search';
 import { combo, keyLabel, keyOf, pauseKeys } from '../lib/keys';
 import { askColor, confirm, fail, pick, pickSave, toast } from '../lib/overlay';
 import { DEFAULTS, PALETTES, setPrefs, usePrefs } from '../lib/prefs';
@@ -214,8 +215,7 @@ function KeysPage() {
     // `assign` ne dépend que de `custom`, qui ne bouge pas pendant l'attente d'une touche.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [wait]);
-  const q = text.trim().toLowerCase();
-  const shown = list.filter((a) => !q || `${a.group} ${a.label}`.toLowerCase().includes(q));
+  const shown = list.filter((a) => rank(`${a.group} ${a.label}`, text) > 0);
   return (
     <>
       <div className="line"><input className="field grow" type="search" placeholder={tr('Chercher une action', 'Find an action')} value={text} onChange={(e) => setText(e.target.value)} /><Btn small disabled={!custom.length} onClick={() => setPrefs({ keys: [] })}>{tr('Tout rétablir', 'Reset all')}</Btn></div>

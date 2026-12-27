@@ -98,11 +98,18 @@ function useGesture(value: number): [number, (v: number | null) => void] {
   return [local ?? value, set];
 }
 
-function useKeys({ value, min = 0, max = 1, step, onChange, reset }: RangeProps) {
+function useKeys({ value, min = 0, max = 1, step, onChange: change, reset }: RangeProps) {
+  const last = useRef({ v: 0, at: -Infinity });
   return (e: KeyboardEvent) => {
     const s = step ?? (max - min) / 50;
+    // Le moteur répond avec un léger retard : une rafale de touches part de la dernière valeur envoyée.
+    const from = performance.now() - last.current.at < 300 ? last.current.v : value;
+    const onChange = (v: number) => {
+      last.current = { v, at: performance.now() };
+      change(v);
+    };
     const d = { ArrowUp: s, ArrowRight: s, ArrowDown: -s, ArrowLeft: -s, PageUp: s * 5, PageDown: -s * 5 }[e.key];
-    if (d !== undefined) onChange(clamp(value + d, min, max));
+    if (d !== undefined) onChange(clamp(from + d, min, max));
     else if (e.key === 'Home') onChange(min);
     else if (e.key === 'End') onChange(max);
     else if (e.key === 'Backspace' && reset !== undefined) onChange(reset);

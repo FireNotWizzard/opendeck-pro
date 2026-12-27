@@ -21,4 +21,6 @@ export default ts.config(
       eqeqeq: ['error', 'smart'],
     },
   },
+  // « use » est ici la fonction de Playwright, pas un hook de React.
+  { files: ['e2e/**'], rules: { 'react-hooks/rules-of-hooks': 'off', 'no-empty-pattern': 'off' } },
 );
