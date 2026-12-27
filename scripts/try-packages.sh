@@ -9,32 +9,66 @@ work="$(mktemp -d)"
 
 # essai <nom> <opendeck-cli> <commande de lancement…>
 essai() {
-  local name="$1" cli="$2" pid ready=""
+  local name="$1" cli="$2"
   shift 2
   local data="$work/$name"
   mkdir -p "$data"
   if command -v cygpath >/dev/null; then data="$(cygpath -m "$data")"; fi
   [[ "$("$cli" --version)" == *"$version"* ]] || { echo "$name : opendeck-cli ne répond pas $version" >&2; return 1; }
+  ouvrir "$name" "$data" 1 "$@"
+  if [ -n "${OPENDECK_CAPTURES:-}" ]; then capture "$OPENDECK_CAPTURES/$name" || true; fi
+  # Comme après une panne en plein set : arrêt brutal, puis relance immédiate.
+  arreter
+  ouvrir "$name" "$data" 2 "$@"
+  arreter
+  echo "$name : installé, lancé, interface active, relancé après un arrêt brutal"
+}
+
+# ouvrir <nom> <dossier> <nombre d'ouvertures attendues> <commande…>
+ouvrir() {
+  local name="$1" data="$2" times="$3" ready=""
+  shift 3
   # `--virtual` : les machines d'intégration n'ont pas de carte son.
   "$@" --data-dir "$data" --virtual >"$work/$name.txt" 2>&1 &
   pid=$!
-  for _ in $(seq 1 120); do
-    if grep -rqs '"fenetre":"main"' "$data"; then ready=1; break; fi
+  for _ in $(seq 1 60); do
+    if [ "$(grep -rhs '"fenetre":"main"' "$data" | wc -l)" -ge "$times" ]; then ready=1; break; fi
     kill -0 "$pid" 2>/dev/null || break
     sleep 1
   done
   # Encore vivante après ses premières secondes de travail ?
   if [ -n "$ready" ]; then sleep 5; kill -0 "$pid" 2>/dev/null || ready=""; fi
-  if [ -n "${OPENDECK_CAPTURES:-}" ]; then capture "$OPENDECK_CAPTURES/$name" || true; fi
-  kill "$pid" 2>/dev/null || true
-  wait "$pid" 2>/dev/null || true
   if [ -z "$ready" ]; then
-    echo "$name : l'interface n'a pas démarré" >&2
+    arreter
+    echo "$name : l'interface n'a pas démarré (ouverture $times)" >&2
     cat "$work/$name.txt" >&2
     find "$data" -name '*.log' -exec cat {} + >&2
     return 1
   fi
-  echo "$name : installé, lancé, interface active"
+}
+
+# Sous Windows, `taskkill` arrête l'application comme une vraie panne. Le `kill` de Git Bash, lui, fige WebView2.
+arreter() {
+  if [ -r "/proc/$pid/winpid" ]; then
+    taskkill.exe /F /PID "$(cat "/proc/$pid/winpid")" >/dev/null 2>&1 || true
+  else
+    kill -9 "$pid" 2>/dev/null || true
+  fi
+  wait "$pid" 2>/dev/null || true
+}
+
+# Windows : un WebView2 figé garde son dossier occupé. Celui de secours doit alors servir.
+figer() {
+  local data
+  data="$(cygpath -m "$work/fige")"
+  mkdir -p "$data"
+  ouvrir fige "$data" 1 "$@"
+  kill "$pid" 2>/dev/null || true
+  wait "$pid" 2>/dev/null || true
+  ouvrir fige "$data" 2 "$@"
+  arreter
+  [ -d "$data/cache/webview-1" ] || { echo "WebView2 figé : le dossier de secours n'a pas servi" >&2; return 1; }
+  echo "WebView2 figé : l'application s'ouvre quand même"
 }
 
 capture() {
@@ -88,6 +122,7 @@ case "$(uname -s)" in
     "$setup" /S
     dir="$(cygpath "$LOCALAPPDATA")/OpenDeck Pro"
     essai nsis "$dir/opendeck-cli.exe" "$dir/opendeck-pro.exe"
+    figer "$dir/opendeck-pro.exe"
     "$dir/uninstall.exe" /S
     ;;
 esac

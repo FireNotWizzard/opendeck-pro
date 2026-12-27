@@ -2,9 +2,9 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use std::collections::HashMap;
-use std::path::PathBuf;
-use std::sync::Arc;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
 use opendeck_core::api::{BlobRequest, Request};
@@ -95,6 +95,9 @@ async fn visuals_window(app: AppHandle) -> Result<(), String> {
         .title("OpenDeck Pro : visuels")
         .inner_size(1280.0, 720.0)
         .background_color(tauri::window::Color(0, 0, 0, 255));
+    if let Some(f) = app.state::<WebFolder>().0.get() {
+        b = b.data_directory(f.clone());
+    }
     let main = app.get_webview_window("main");
     let here = main.and_then(|w| w.current_monitor().ok().flatten());
     let other = app
@@ -120,7 +123,7 @@ struct Args {
     files: Vec<PathBuf>,
 }
 
-fn parse(args: impl Iterator<Item = String>, cwd: &std::path::Path) -> Args {
+fn parse(args: impl Iterator<Item = String>, cwd: &Path) -> Args {
     let mut a = Args { data: None, virtual_audio: false, files: Vec::new() };
     let mut it = args.skip(1);
     while let Some(x) = it.next() {
@@ -205,6 +208,42 @@ fn give_up(h: &AppHandle, why: &str) {
         .show(move |_| app.exit(1));
 }
 
+/// Dossier de travail de WebView2, quand ce n'est pas le dossier habituel.
+#[derive(Default)]
+struct WebFolder(OnceLock<PathBuf>);
+
+/// Sous Windows, un WebView2 figé garde son dossier occupé, et un dossier abîmé empêche tout démarrage. Un dossier
+/// de secours prend alors le relais : l'application s'ouvre quand même, et rien n'est perdu, car les réglages sont
+/// rangés dans la base.
+fn open_main(h: &AppHandle, cache: &Path) -> Result<(), Box<dyn std::error::Error>> {
+    let conf = h.config().app.windows.first().ok_or("fenêtre principale absente de la configuration")?;
+    let open = |folder: Option<&PathBuf>| {
+        let mut b = WebviewWindowBuilder::from_config(h, conf)?;
+        if let Some(f) = folder {
+            b = b.data_directory(f.clone());
+        }
+        b.build().map(drop)
+    };
+    if !cfg!(windows) {
+        return Ok(open(None)?);
+    }
+    let mut last = match insist(Duration::from_secs(4), || open(None)) {
+        Ok(()) => return Ok(()),
+        Err(e) => e,
+    };
+    for spare in (1..=3).map(|n| cache.join(format!("webview-{n}"))) {
+        tracing::warn!(error = %last, "WebView2 indisponible, dossier de secours");
+        match insist(Duration::from_secs(1), || open(Some(&spare))) {
+            Ok(()) => {
+                let _ = h.state::<WebFolder>().0.set(spare);
+                return Ok(());
+            }
+            Err(e) => last = e,
+        }
+    }
+    Err(last.into())
+}
+
 /// Répète `f` jusqu'à ce qu'elle réussisse ou que `limit` soit écoulée.
 fn insist<T, E>(limit: Duration, mut f: impl FnMut() -> Result<T, E>) -> Result<T, E> {
     let start = Instant::now();
@@ -230,11 +269,12 @@ fn main() {
                 let _ = w.set_focus();
             }
             if let Some(core) = h.try_state::<Arc<App>>() {
-                import(core.inner(), parse(argv.into_iter(), std::path::Path::new(&cwd)).files);
+                import(core.inner(), parse(argv.into_iter(), Path::new(&cwd)).files);
             }
         }))
         .plugin(tauri_plugin_dialog::init())
         .manage(Subscriptions::default())
+        .manage(WebFolder::default())
         .invoke_handler(tauri::generate_handler![call, blob, subscribe, visuals_window, toggle_fullscreen])
         .setup(move |t| {
             let started = paths
@@ -248,11 +288,7 @@ fn main() {
                 }
             };
             t.manage(core.clone());
-            let conf = t.config().app.windows.first().ok_or("fenêtre principale absente de la configuration")?.clone();
-            // Après un arrêt brutal, WebView2 reste occupé quelques secondes : relancée aussitôt, l'application
-            // ne pourrait pas ouvrir sa fenêtre.
-            let patience = Duration::from_secs(if cfg!(windows) { 15 } else { 0 });
-            if let Err(e) = insist(patience, || WebviewWindowBuilder::from_config(t.handle(), &conf)?.build()) {
+            if let Err(e) = open_main(t.handle(), &core.paths.cache) {
                 give_up(t.handle(), &e.to_string());
                 return Ok(());
             }

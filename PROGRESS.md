@@ -91,5 +91,5 @@
 - Écrans de portables (1366 × 768) : la fenêtre dépassait de l'écran et le bouton « Ajouter un dossier » était caché. Elle
   s'ajuste maintenant à l'écran, avec des formes d'onde moins hautes.
 - Le `.dmg` demandait d'accepter la licence avant de s'ouvrir : la licence est maintenant un simple fichier du paquet.
-- Windows : relancée dans les secondes qui suivent un arrêt brutal, l'application ne s'ouvrait pas, car WebView2 occupait
-  encore son dossier. Elle réessaie maintenant pendant 15 secondes, et explique la panne si rien n'y fait.
+- Windows : si WebView2 restait figé après un arrêt, l'application ne s'ouvrait plus. Elle passe maintenant sur un dossier
+  de secours au bout de quelques secondes. Après une vraie panne ou une fermeture normale, WebView2 se libère seul : mesuré.
