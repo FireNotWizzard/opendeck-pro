@@ -1,0 +1,36 @@
+[package]
+name = "opendeck-cli"
+description = "OpenDeck Pro en ligne de commande : analyse par lots, rangement, exports, rendu et serveur local"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[[bin]]
+name = "opendeck-cli"
+path = "src/main.rs"
+
+[features]
+default = ["hardware"]
+hardware = ["opendeck-core/hardware"]
+
+[dependencies]
+opendeck-core.workspace = true
+opendeck-engine.workspace = true
+opendeck-hardware.workspace = true
+opendeck-library.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+crossbeam-channel.workspace = true
+clap = { version = "4", features = ["derive", "env"] }
+ctrlc = "3"
+tokio = { version = "1", features = ["rt-multi-thread", "net", "sync", "macros"] }
+axum = { version = "0.8", default-features = false, features = ["http1", "tokio", "json", "ws"] }
+tower-http = { version = "0.6", features = ["fs", "set-header"] }
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

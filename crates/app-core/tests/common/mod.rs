@@ -53,8 +53,10 @@ impl Rig {
     }
 
     pub fn at(dir: Arc<tempfile::TempDir>, name: &str) -> Self {
-        let app =
-            App::start(Paths::within(&dir.path().join(name)), Options { virtual_audio: true, volatile_secrets: true });
+        let app = App::start(
+            Paths::within(&dir.path().join(name)),
+            Options { virtual_audio: true, volatile_secrets: true, ..Default::default() },
+        );
         Self { app: app.unwrap(), dir }
     }
 

@@ -39,6 +39,11 @@ impl App {
         drop(old);
     }
 
+    /// Nombre d'analyses simultanées pour cette exécution, sans changer le réglage enregistré.
+    pub fn set_workers(self: &Arc<Self>, n: usize) {
+        self.start_analysis(n.clamp(1, 64));
+    }
+
     fn analyze_one(self: &Arc<Self>, id: i64, cancel: &AtomicBool) -> Result<()> {
         let t = self.lib.track(id).map_err(text)?;
         let tempo = self.settings.read().library.tempo;

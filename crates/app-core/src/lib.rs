@@ -55,6 +55,8 @@ pub struct Options {
     pub virtual_audio: bool,
     /// Ne touche pas au trousseau du système.
     pub volatile_secrets: bool,
+    /// Traitement par lots : ni contrôleurs, ni surveillance de dossiers, ni sauvegarde de fermeture.
+    pub batch: bool,
 }
 
 pub struct App {
@@ -153,8 +155,10 @@ impl App {
         app.apply_mixer(&settings);
         app.restore_performance();
         app.start_analysis(settings.library.workers);
-        app.start_hardware(&settings);
-        app.start_watch(&settings);
+        if !options.batch {
+            app.start_hardware(&settings);
+            app.start_watch(&settings);
+        }
         let w = Arc::downgrade(&app);
         let t = std::thread::Builder::new()
             .name("odp-app".into())
@@ -192,11 +196,13 @@ impl App {
         *self.hub.lock() = None;
         *self.analysis.lock() = None;
         self.stems.stop_all();
-        (0..NUM_DECKS).for_each(|d| self.persist_deck(d));
-        self.save_performance();
-        let keep = self.settings.read().library.backups;
-        if let Err(e) = self.lib.backup(&self.paths.backups(), keep) {
-            tracing::warn!(error = %e, "sauvegarde de fermeture impossible");
+        if !self.options.batch {
+            (0..NUM_DECKS).for_each(|d| self.persist_deck(d));
+            self.save_performance();
+            let keep = self.settings.read().library.backups;
+            if let Err(e) = self.lib.backup(&self.paths.backups(), keep) {
+                tracing::warn!(error = %e, "sauvegarde de fermeture impossible");
+            }
         }
         *self.audio.lock() = None;
         tracing::info!("OpenDeck Pro arrêté");

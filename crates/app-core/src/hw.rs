@@ -47,6 +47,11 @@ fn knob_to_trim(v: f32) -> f32 {
 }
 
 impl App {
+    /// Active les contrôleurs dans un traitement par lots, qui démarre sans eux.
+    pub fn attach_controllers(self: &Arc<Self>) {
+        self.start_hardware(&self.settings());
+    }
+
     pub(crate) fn start_hardware(self: &Arc<Self>, s: &Settings) {
         let w = Arc::downgrade(self);
         let hub = Hub::start(move |e| {
