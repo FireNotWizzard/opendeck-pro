@@ -1,0 +1,22 @@
+[package]
+name = "opendeck-analyzer"
+description = "Analyse musicale : tempo, grille, tonalité, structure, formes d'onde, empreintes"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+opendeck-engine.workspace = true
+realfft.workspace = true
+serde.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+parking_lot.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true
