@@ -77,7 +77,7 @@ renvoie. Le serveur est ensuite tué puis relancé : la lecture continue, et le 
   dépendances indirectes de Tauri et de `keyring`.
 
 ### Interface
-- 47 tests unitaires et 25 parcours complets dans Chromium, contre le vrai moteur.
+- 57 tests unitaires et 26 parcours complets dans Chromium, contre le vrai moteur.
 - La télécommande est pilotée par un second navigateur à la taille d'un téléphone, jamais par un vrai téléphone.
 - Dans la vraie fenêtre Tauri, sous WebKitGTK : ouverture, lecture, visuels, second lancement, confirmation avant de
   fermer pendant un set, politique de sécurité effective.

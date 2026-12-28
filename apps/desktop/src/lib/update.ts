@@ -72,11 +72,11 @@ export function allowUpdates(on: boolean): void {
   startUpdates();
 }
 
-/** Nouveautés tirées du journal des versions : des titres et des listes, sans interpréter de HTML. */
+/** Nouveautés tirées du journal des versions : des titres et des listes, sans HTML ni signes de mise en forme. */
 export function parseNotes(text: string): { title: string; items: string[] }[] {
   const out: { title: string; items: string[] }[] = [];
   let open = false;
-  for (const line of text.split('\n').map((l) => l.trim())) {
+  for (const line of text.replace(/\*\*|`/g, '').split('\n').map((l) => l.trim())) {
     if (line.startsWith('### ')) out.push({ title: line.slice(4), items: [] });
     else if (line && !line.startsWith('## ')) {
       if (!out.length) out.push({ title: '', items: [] });

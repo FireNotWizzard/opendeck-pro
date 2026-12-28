@@ -91,6 +91,7 @@ describe('mise à jour', () => {
       { title: 'Mixer', items: ['Un effet de plus.', '<b>Deux</b>'] },
       { title: 'Fin', items: ['Trois'] },
     ]);
+    expect(parseNotes('- **Sync** en un clic (`S`)')).toEqual([{ title: '', items: ['Sync en un clic (S)'] }]);
     expect(parseNotes('')).toEqual([]);
   });
 });
