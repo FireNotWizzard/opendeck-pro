@@ -65,8 +65,15 @@ Chaque nuit vers 4 h, sans réseau, en priorité basse, et jamais si l'applicati
 L'application analyse aussi d'elle-même quand aucun deck ne joue.
 
 ## Mettre à jour, désinstaller
-Installez le nouveau paquet par-dessus l'ancien : la bibliothèque est conservée et mise à niveau. L'application ne
-cherche pas de mise à jour, puisqu'elle ne se connecte à rien sans vous.
+Quand une version plus récente existe, l'application affiche **Mettre à jour** au démarrage. Un clic la télécharge,
+vérifie sa signature, l'installe et relance l'application. Si la musique joue ou qu'un enregistrement tourne, elle attend
+que vous ayez fini. Bibliothèque et réglages sont conservés, et la base est sauvegardée à chaque fermeture.
+
+- L'accord est demandé une fois. Il se change dans *Réglages, À propos*, où l'on peut aussi chercher tout de suite.
+- La version 0.1.0 n'a pas cette fonction : installez la suivante à la main, par-dessus.
+- Paquet `.deb` : le système demande votre mot de passe. AppImage : le fichier doit être dans un dossier où vous pouvez
+  écrire.
+- Une copie compilée à la main ne se met pas à jour seule.
 
 | | Désinstaller |
 |---|---|
@@ -104,21 +111,28 @@ pnpm tauri build -- --features asio
 Cette voie n'a pas été testée par le projet.
 
 ## Publier une version
-1. Mettez la même version dans `Cargo.toml`, `package.json` et `apps/desktop/package.json`, puis lancez
-   `cargo check` pour mettre à jour `Cargo.lock`.
-2. Ajoutez la section `## [x.y.z]` dans `CHANGELOG.md`.
-3. `just check && just test && just e2e && just audit`
-4. `git tag vx.y.z && git push origin vx.y.z`, ou sur GitHub : *Releases*, *Draft a new release*, étiquette `vx.y.z`
-   sur `main`, *Publish release*. Les paquets s'y ajoutent une demi-heure plus tard.
+Il n'y a rien à faire : **chaque changement de l'application fusionné dans `main` publie une version**. GitHub Actions
+rejoue tous les contrôles, construit et signe les paquets Linux, Windows et macOS (Apple Silicon et Intel), installe et
+lance chacun d'eux, l'arrête brutalement et le relance (`scripts/try-packages.sh`), puis crée la publication et le fichier
+`latest.json` que l'application lit. Compter environ 40 minutes. Si un contrôle échoue, rien n'est publié.
 
-GitHub Actions rejoue tous les contrôles, construit Linux, Windows et macOS (Apple Silicon et Intel), puis crée la
-publication. Chaque paquet est installé, lancé, arrêté brutalement puis relancé (`scripts/try-packages.sh`), celui des Mac
-Intel à travers Rosetta. Si un contrôle échoue, rien n'est publié. Lancer *Publication* à la main construit les paquets
-sans rien publier, pour un seul système si vous voulez.
+- **Numéro** : le dernier chiffre avance tout seul (0.2.0, 0.2.1, 0.2.2…). Pour passer à 0.3.0,
+  `node scripts/version.mjs set 0.3.0`, avec une section `## [0.3.0]` dans `CHANGELOG.md` si vous voulez des nouveautés
+  rédigées. Sinon elles viennent des sujets des commits `feat:`, `fix:`, `perf:` et `sec:`.
+- **Ne publient rien** : les changements de documentation, de workflows ou de parcours Playwright.
+- **Plusieurs changements rapprochés** : celui en cours va au bout, les suivants sont regroupés dans une seule version.
+- **Fabriquer sans publier** : lancez *Publication* à la main, pour un seul système si vous voulez.
 
-Sur un dépôt **privé**, les minutes GitHub Actions sont comptées, et celles de Windows et de macOS valent plus. Les
-tests sur ces systèmes ne tournent donc que sur les demandes de fusion et avant une publication. Une publication complète
-compte pour environ 270 minutes. Sur un dépôt public, elles sont gratuites.
+GitHub Actions est gratuit sur un dépôt public. Sur un dépôt privé, une publication coûte environ 1,40 $ des 12 $ offerts
+chaque mois, surtout à cause de macOS, et l'application ne pourrait plus lire les nouvelles versions.
+
+### Clé de signature
+Les paquets sont signés avec une clé rangée dans les secrets du dépôt (*Settings, Secrets and variables, Actions*), sous le
+nom `TAURI_SIGNING_PRIVATE_KEY`. La clé publique correspondante est dans `tauri.conf.json`.
+
+**Gardez une copie de cette clé** dans un gestionnaire de mots de passe. Perdue, les applications installées refuseraient
+toute nouvelle version, et il faudrait les réinstaller à la main. Volée, elle permettrait de signer de fausses mises à
+jour : changez-la avec `pnpm tauri signer generate`, puis publiez une version à installer à la main.
 
 ## Problèmes connus
 

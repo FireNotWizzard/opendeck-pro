@@ -22,6 +22,7 @@ import { PatternDock, SamplerDock } from './views/Sampler';
 import { PadsView, StemsView } from './views/Stage';
 import { TimelineView } from './views/Timeline';
 import { TopBar } from './views/TopBar';
+import { UpdateNotice } from './views/Update';
 import { WaveStrip } from './views/Waves';
 import { openWelcome } from './views/Welcome';
 import './views/Settings';
@@ -117,6 +118,7 @@ export function App() {
       <TopBar />
       {!online && <div className="offline" role="alert">{tr('Moteur injoignable, nouvelle tentative en cours', 'Engine unreachable, retrying')}</div>}
       <View />
+      <UpdateNotice />
       <Overlays />
       <Palette />
     </div>

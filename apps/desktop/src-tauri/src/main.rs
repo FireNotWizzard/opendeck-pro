@@ -1,5 +1,7 @@
-//! Coque de bureau : une fenêtre, cinq commandes. Tout le reste vit dans `opendeck-core`.
+//! Coque de bureau : une fenêtre, sept commandes. Tout le reste vit dans `opendeck-core`.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+mod update;
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -273,9 +275,19 @@ fn main() {
             }
         }))
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .manage(update::Found::default())
         .manage(Subscriptions::default())
         .manage(WebFolder::default())
-        .invoke_handler(tauri::generate_handler![call, blob, subscribe, visuals_window, toggle_fullscreen])
+        .invoke_handler(tauri::generate_handler![
+            call,
+            blob,
+            subscribe,
+            visuals_window,
+            toggle_fullscreen,
+            update::update_check,
+            update::update_install
+        ])
         .setup(move |t| {
             let started = paths
                 .ok_or_else(|| "Dossier personnel introuvable.".to_owned())
@@ -363,6 +375,16 @@ mod tests {
         assert!(allowed("visuals", &Request::State) && allowed("visuals", &Request::Catalog));
         assert!(!allowed("visuals", &Request::Eject { deck: 0 }));
         assert!(allowed("main", &Request::Eject { deck: 0 }));
+    }
+
+    #[test]
+    fn updates_are_signed_and_encrypted() {
+        let c: Value = serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+        let u = &c["plugins"]["updater"];
+        assert_eq!(u["requireSignedVersion"], true);
+        assert!(!u["pubkey"].as_str().unwrap().is_empty());
+        assert!(u["endpoints"].as_array().unwrap().iter().all(|e| e.as_str().unwrap().starts_with("https://")));
+        assert!(!include_str!("../tauri.conf.json").contains("dangerous"));
     }
 
     #[test]

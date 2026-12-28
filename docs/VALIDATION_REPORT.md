@@ -57,7 +57,7 @@ renvoie. Le serveur est ensuite tué puis relancé : la lecture continue, et le 
   dépendances indirectes de Tauri et de `keyring`.
 
 ### Interface
-- 35 tests unitaires et 19 parcours complets dans Chromium, contre le vrai moteur.
+- 41 tests unitaires et 19 parcours complets dans Chromium, contre le vrai moteur.
 - Dans la vraie fenêtre Tauri, sous WebKitGTK : ouverture, lecture, visuels, second lancement, confirmation avant de
   fermer pendant un set, politique de sécurité effective.
 - La fluidité à 60 images par seconde n'a pas pu être mesurée : le conteneur dessine sans carte graphique.
@@ -73,6 +73,13 @@ renvoie. Le serveur est ensuite tué puis relancé : la lecture continue, et le 
   par un navigateur.
 - **Après une panne** : chaque paquet est arrêté brutalement puis relancé aussitôt, et l'application se rouvre. Sous
   Windows, elle s'ouvre aussi quand WebView2 est resté figé, grâce à un dossier de secours.
+- **Mise à jour depuis l'application** : essayée sous Linux avec de vrais paquets signés, dans un écran virtuel. L'AppImage et
+  le `.deb` passent de 0.2.0 à 0.2.1 d'un clic et se relancent, réglages gardés. Si un morceau joue, il continue et
+  l'installation attend. Un octet modifié ou une ancienne version déguisée en nouvelle sont refusés. Aucune requête ne part
+  avant l'accord. La fenêtre de mot de passe du `.deb` (`pkexec`) n'a pas été vue, l'essai tournant en administrateur.
+  Sous **Windows**, `scripts/try-update.mjs` doit refaire ce parcours après chaque publication, à partir de la deuxième :
+  il n'a pas encore tourné. Sous **macOS**, seules la fabrication et la signature sont vérifiées, jamais le remplacement de
+  l'application.
 - Reproductibilité : deux fabrications dans deux dossiers différents donnent `opendeck-pro` et `opendeck-cli` identiques à
   l'octet près. Le `.deb` qui les contient diffère par ses dates.
 

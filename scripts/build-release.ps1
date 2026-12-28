@@ -23,15 +23,18 @@ Copy-Item 'target\release\opendeck-cli.exe' "$bin\opendeck-cli-$triple.exe"
 node scripts/licences.mjs $triple "$bin\LICENCES-TIERCES.txt"; Check 'licences'
 
 if (Test-Path 'target\release\bundle') { Remove-Item -Recurse -Force 'target\release\bundle' }
-pnpm tauri build --ci --config src-tauri/tauri.release.conf.json --bundles $Bundles -- --locked; Check 'tauri build'
+# Avec la clé du projet, signe aussi les paquets pour la mise à jour depuis l'application.
+$signed = if ($env:TAURI_SIGNING_PRIVATE_KEY) { '--config', 'src-tauri/tauri.update.conf.json' } else { @() }
+pnpm tauri build --ci --config src-tauri/tauri.release.conf.json @signed --bundles $Bundles -- --locked; Check 'tauri build'
 
 if (Test-Path release) { Remove-Item -Recurse -Force release }
 New-Item -ItemType Directory release | Out-Null
-$files = Get-ChildItem 'target\release\bundle' -Recurse -File | Where-Object Extension -In '.msi', '.exe'
+$files = Get-ChildItem 'target\release\bundle' -Recurse -File | Where-Object Extension -In '.msi', '.exe', '.sig'
 if (-not $files) { throw 'Aucun paquet produit.' }
 $sums = foreach ($f in $files) {
     $name = $f.Name -replace ' ', '-'
     Copy-Item $f.FullName "release\$name"
+    if ($f.Extension -eq '.sig') { continue }
     '{0}  {1}' -f (Get-FileHash $f.FullName -Algorithm SHA256).Hash.ToLower(), $name
 }
 # Fins de ligne Unix : `sha256sum -c` prendrait un retour chariot pour la fin du nom de fichier.

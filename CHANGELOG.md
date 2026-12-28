@@ -3,6 +3,11 @@
 Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions selon
 [SemVer](https://semver.org/lang/fr/).
 
+## [0.2.0]
+
+### Mise à jour
+- L'application prévient quand une nouvelle version existe et l'installe d'un clic, sans jamais couper un set.
+
 ## [0.1.0] - 2026-12-27
 
 Première version publiée.

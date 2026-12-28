@@ -25,6 +25,8 @@ tauri-plugin-dialog = "2"
 tauri-plugin-single-instance = "2"
 # Empêche la mise en veille pendant la lecture ou l'enregistrement.
 keepawake = "0.6"
+# Mise à jour signée, depuis les publications GitHub.
+tauri-plugin-updater = "2"
 
 [features]
 # Active le protocole interne des paquets ; posée par `tauri build`.

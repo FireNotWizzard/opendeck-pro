@@ -55,7 +55,7 @@
   (`crates/hardware/tests/ui-actions.json`), revue à l'image de chaque écran.
 
 ## Application de bureau et parcours complets (terminés)
-- `apps/desktop/src-tauri` : fenêtre créée par le code, CSP stricte, cinq commandes, instance unique, veille bloquée pendant la
+- `apps/desktop/src-tauri` : fenêtre créée par le code, CSP stricte, sept commandes, instance unique, veille bloquée pendant la
   lecture, confirmation avant de fermer pendant un set.
 - 19 parcours Playwright contre le vrai moteur, dont l'assistant Mk2 complet en HID et en MIDI.
 
@@ -94,3 +94,10 @@
 - Le `.dmg` demandait d'accepter la licence avant de s'ouvrir : la licence est maintenant un simple fichier du paquet.
 - Windows : si WebView2 restait figé après un arrêt, l'application ne s'ouvrait plus. Elle passe maintenant sur un dossier
   de secours au bout de quelques secondes. Après une vraie panne ou une fermeture normale, WebView2 se libère seul : mesuré.
+
+## Mise à jour intégrée et publication continue (terminées)
+- L'application demande une fois si elle peut chercher les nouvelles versions, puis affiche **Mettre à jour** : téléchargement,
+  signature vérifiée, installation, redémarrage. Jamais pendant qu'un morceau joue.
+- Chaque changement de l'application fusionné dans `main` publie une version signée et le fichier que l'application lit.
+- Preuves : 6 tests de l'interface, mises à jour réelles d'une AppImage et d'un `.deb`, refus d'un paquet modifié et d'une
+  ancienne version déguisée. L'essai automatique sous Windows est écrit, et tournera à partir de la deuxième publication.
