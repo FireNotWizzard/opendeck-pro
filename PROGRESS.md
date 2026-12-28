@@ -8,7 +8,7 @@
   boucles, roll, slicer, censor, slip, Flip, stems, FX (33 algorithmes, 66 presets), sampler 16 × 4, séquenceur
   8 pistes, micro, talkover, limiteur, LUFS, DVS, enregistrement découpé, timeline hors ligne, cartes son.
 - Preuves : 68 tests. 0 allocation Rust ou C++ dans le rappel audio, 4 decks étirés + 12 effets ≈ 10 % de charge
-  moyenne d'un cœur du conteneur de développement.
+  moyenne d'un cœur de la machine de développement.
 
 ### Problèmes trouvés par les tests et corrigés
 - Le point CUE glissait de 5 ms à chaque relâchement : le fondu d'arrêt continuait de lire après le saut.

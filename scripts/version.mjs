@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // Numéro et nouveautés de la prochaine version.
 //   node scripts/version.mjs next          celui de Cargo.toml s'il n'est pas publié, sinon le correctif suivant
-//   node scripts/version.mjs set 0.2.1     l'écrit partout, sur la machine qui fabrique : rien n'est ajouté à Git
-//   node scripts/version.mjs notes 0.2.1   section du CHANGELOG, sinon les commits depuis la dernière version
+//   node scripts/version.mjs set 0.1.1     l'écrit partout, sur la machine qui fabrique : rien n'est ajouté à Git
+//   node scripts/version.mjs notes 0.1.1   section du CHANGELOG, sinon les commits depuis la dernière version
 import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';

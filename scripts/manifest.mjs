@@ -2,7 +2,7 @@
 // Écrit release/latest.json, le fichier que l'application lit pour savoir si une version plus récente existe.
 // Refuse de l'écrire si un paquet manque ou si une signature ne correspond pas à la clé inscrite dans l'application :
 // une version que personne ne pourrait installer ne doit pas être annoncée.
-// Usage : node scripts/manifest.mjs 0.2.1 notes.md [release]
+// Usage : node scripts/manifest.mjs 0.1.1 notes.md [release]
 import { createHash, createPublicKey, verify } from 'node:crypto';
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';

@@ -1,7 +1,7 @@
 # Rapport de validation
 
-Version 0.1.0, 27 décembre 2026, complété le 28 pour la 0.2.0. Ce rapport sépare ce qui est prouvé par des tests automatiques de ce qui demande encore
-du vrai matériel. Rien n'y est supposé.
+Version 0.1.0, 28 décembre 2026. Ce rapport sépare ce qui est prouvé par des tests automatiques de ce qui demande encore du
+vrai matériel. Rien n'y est supposé.
 
 ## En bref
 
@@ -10,14 +10,14 @@ du vrai matériel. Rien n'y est supposé.
 | Moteur audio, analyse, bibliothèque, réseau | **Prouvé** par des tests automatiques sous Linux |
 | Interface et application de bureau | **Prouvé** dans Chromium et dans la vraie fenêtre Tauri sous Linux |
 | Sortie audio réelle | **Prouvé** à travers JACK, avec une carte factice ; jamais entendu sur une enceinte |
-| Windows et macOS | **Prouvé** par les mêmes tests automatiques sur Windows Server 2025 et macOS 15 (Apple Silicon), avec une sortie audio virtuelle ; jamais essayé avec une vraie carte son. Les nouveautés de la 0.2.0 (interface, Jam, nouveaux imports, serveur, télécommande) n'ont tourné que sous Linux |
+| Windows et macOS | **Prouvé** par les mêmes tests automatiques sur Windows Server 2025 et macOS 15 (Apple Silicon), avec une sortie audio virtuelle ; jamais essayé avec une vraie carte son. Les parcours complets de l'interface ne tournent que sous Linux |
 | Contrôleurs | **Simulés** au niveau des octets USB et des messages MIDI ; aucun vrai appareil |
 | ASIO sous Windows | **Simulé** avec un pilote d'essai, sous Linux et sous Wine ; aucun vrai pilote |
 | Platines à timecode, carte graphique, vraies cartes multivoies | **Non essayé** |
 
 ## Ce qui est prouvé automatiquement
 
-Machine de mesure : conteneur Linux, 4 cœurs, sans carte son ni carte graphique.
+Machine de mesure : Linux, 4 cœurs, sans carte son ni carte graphique.
 
 ### Moteur temps réel
 | Exigence | Résultat |
@@ -56,7 +56,7 @@ renvoie. Le serveur est ensuite tué puis relancé : la lecture continue, et le 
 - Tempo, grille, tonalité (les 24) et structure retrouvés sur des morceaux de synthèse dont la réponse est connue. **La
   précision sur de la vraie musique n'est pas chiffrée** : aucun corpus libre annoté n'a été utilisé.
 - Stems : séparateur léger mesuré ; chaîne ONNX vérifiée avec de petits modèles fabriqués pour le test. **Les modèles
-  MDX-Net et HTDemucs n'ont jamais été téléchargés ni exécutés ici**, le réseau du conteneur l'interdisant. Leurs
+  MDX-Net et HTDemucs n'ont jamais été téléchargés ni exécutés ici**, le réseau de la machine de mesure l'interdisant. Leurs
   empreintes SHA-256 viennent des pages de leurs auteurs : si l'une est fausse, l'installation est refusée.
 - Imports et exports rekordbox, Traktor, Serato et M3U relus après écriture, à partir de fichiers construits d'après les
   formats documentés, pas de collections réelles.
@@ -81,7 +81,7 @@ renvoie. Le serveur est ensuite tué puis relancé : la lecture continue, et le 
 - La télécommande est pilotée par un second navigateur à la taille d'un téléphone, jamais par un vrai téléphone.
 - Dans la vraie fenêtre Tauri, sous WebKitGTK : ouverture, lecture, visuels, second lancement, confirmation avant de
   fermer pendant un set, politique de sécurité effective.
-- La fluidité à 60 images par seconde n'a pas pu être mesurée : le conteneur dessine sans carte graphique.
+- La fluidité à 60 images par seconde n'a pas pu être mesurée : la machine de mesure dessine sans carte graphique.
 
 ### Paquets
 - **Linux** : le `.deb` a été installé, puis l'application et `opendeck-cli` lancés depuis le paquet. L'AppImage a été
@@ -95,7 +95,7 @@ renvoie. Le serveur est ensuite tué puis relancé : la lecture continue, et le 
 - **Après une panne** : chaque paquet est arrêté brutalement puis relancé aussitôt, et l'application se rouvre. Sous
   Windows, elle s'ouvre aussi quand WebView2 est resté figé, grâce à un dossier de secours.
 - **Mise à jour depuis l'application** : essayée sous Linux avec de vrais paquets signés, dans un écran virtuel. L'AppImage et
-  le `.deb` passent de 0.2.0 à 0.2.1 d'un clic et se relancent, réglages gardés. Si un morceau joue, il continue et
+  le `.deb` passent d'une version à la suivante d'un clic et se relancent, réglages gardés. Si un morceau joue, il continue et
   l'installation attend. Un octet modifié ou une ancienne version déguisée en nouvelle sont refusés. Aucune requête ne part
   avant l'accord. La fenêtre de mot de passe du `.deb` (`pkexec`) n'a pas été vue, l'essai tournant en administrateur.
   Sous **Windows**, `scripts/try-update.mjs` doit refaire ce parcours après chaque publication, à partir de la deuxième :

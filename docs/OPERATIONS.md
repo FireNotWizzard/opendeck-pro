@@ -113,8 +113,8 @@ rejoue tous les contrôles, construit et signe les paquets Linux, Windows et mac
 lance chacun d'eux, l'arrête brutalement et le relance (`scripts/try-packages.sh`), puis crée la publication et le fichier
 `latest.json` que l'application lit. Compter environ 40 minutes. Si un contrôle échoue, rien n'est publié.
 
-- **Numéro** : le dernier chiffre avance tout seul (0.2.0, 0.2.1, 0.2.2…). Pour passer à 0.3.0,
-  `node scripts/version.mjs set 0.3.0`, avec une section `## [0.3.0]` dans `CHANGELOG.md` si vous voulez des nouveautés
+- **Numéro** : le dernier chiffre avance tout seul (0.1.0, 0.1.1, 0.1.2…). Pour passer à 0.2.0,
+  `node scripts/version.mjs set 0.2.0`, avec une section `## [0.2.0]` dans `CHANGELOG.md` si vous voulez des nouveautés
   rédigées. Sinon elles viennent des sujets des commits `feat:`, `fix:`, `perf:` et `sec:`.
 - **Ne publient rien** : les changements de documentation, de workflows ou de parcours Playwright.
 - **Plusieurs changements rapprochés** : celui en cours va au bout, les suivants sont regroupés dans une seule version.

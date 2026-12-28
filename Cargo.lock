@@ -3775,7 +3775,7 @@ checksum = "c08d65885ee38876c4f86fa503fb49d7b507c2b62552df7c70b2fce627e06381"
 
 [[package]]
 name = "opendeck-analyzer"
-version = "0.2.0"
+version = "0.1.0"
 dependencies = [
  "opendeck-engine",
  "parking_lot",
@@ -3788,7 +3788,7 @@ dependencies = [
 
 [[package]]
 name = "opendeck-cli"
-version = "0.2.0"
+version = "0.1.0"
 dependencies = [
  "axum",
  "clap",
@@ -3807,7 +3807,7 @@ dependencies = [
 
 [[package]]
 name = "opendeck-core"
-version = "0.2.0"
+version = "0.1.0"
 dependencies = [
  "argon2",
  "axum",
@@ -3849,7 +3849,7 @@ dependencies = [
 
 [[package]]
 name = "opendeck-desktop"
-version = "0.2.0"
+version = "0.1.0"
 dependencies = [
  "keepawake",
  "opendeck-core",
@@ -3866,7 +3866,7 @@ dependencies = [
 
 [[package]]
 name = "opendeck-engine"
-version = "0.2.0"
+version = "0.1.0"
 dependencies = [
  "cpal",
  "dunce",
@@ -3888,7 +3888,7 @@ dependencies = [
 
 [[package]]
 name = "opendeck-hardware"
-version = "0.2.0"
+version = "0.1.0"
 dependencies = [
  "hidapi",
  "midir",
@@ -3901,7 +3901,7 @@ dependencies = [
 
 [[package]]
 name = "opendeck-library"
-version = "0.2.0"
+version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
  "dunce",
@@ -3924,7 +3924,7 @@ dependencies = [
 
 [[package]]
 name = "opendeck-stems"
-version = "0.2.0"
+version = "0.1.0"
 dependencies = [
  "flate2",
  "opendeck-engine",
@@ -3943,7 +3943,7 @@ dependencies = [
 
 [[package]]
 name = "opendeck-stretch"
-version = "0.2.0"
+version = "0.1.0"
 dependencies = [
  "cc",
 ]
