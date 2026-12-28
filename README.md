@@ -1,4 +1,9 @@
-# OpenDeck Pro
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/brand/opendeck-logo-dark.svg">
+    <img src="assets/brand/opendeck-logo-light.svg" alt="OpenDeck Pro" width="420">
+  </picture>
+</h1>
 
 Application DJ libre pour Linux, Windows et macOS. Tout se passe sur votre ordinateur : pas de compte, pas
 d'abonnement, pas de télémétrie, pas de DRM.

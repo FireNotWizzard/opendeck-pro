@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Icône de l'application : le logo, version sombre, posé sur une tuile pour rester lisible sur tout fond. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024" role="img" aria-label="opendeck">
+  <defs>
+    <mask id="od-icon-dark-spindle" maskUnits="userSpaceOnUse" x="0" y="0" width="400" height="400">
+      <rect x="0" y="0" width="400" height="400" fill="#FFFFFF" />
+      <circle cx="200" cy="224" r="4.6" fill="#000000" />
+    </mask>
+    <clipPath id="od-icon-dark-disc">
+      <circle cx="200" cy="224" r="100" />
+    </clipPath>
+  </defs>
+  <rect x="100" y="100" width="824" height="824" rx="185" fill="#111827" />
+  <g transform="translate(88.6871, 103.503) scale(2.11656)">
+  <g>
+    <!-- Casque DJ minimaliste -->
+    <g fill="#FFFFFF">
+      <path d="M 43 218 L 43 207 C 43 108 111 52 200 52 C 289 52 357 108 357 207 L 357 218 L 343 218 L 343 207 C 343 118 282 65 200 65 C 118 65 57 118 57 207 L 57 218 Z" />
+      <path d="M 111 114 C 134 90 165 78 200 78 C 235 78 266 90 289 114 C 293 118 291 124 285 123 C 279 122 275 118 271 114 C 252 98 227 90 200 90 C 173 90 148 98 129 114 C 125 118 121 122 115 123 C 109 124 107 118 111 114 Z" />
+      <rect x="61" y="174" width="19" height="100" rx="9.5" />
+      <rect x="320" y="174" width="19" height="100" rx="9.5" />
+      <path d="M 55 188 C 46 188 37 197 37 210 L 37 238 C 37 251 46 260 55 260 Z" />
+      <path d="M 345 188 C 354 188 363 197 363 210 L 363 238 C 363 251 354 260 345 260 Z" />
+    </g>
+
+    <!-- Disque vinyle Réunion (Axe + trou d'axe transparent) -->
+    <g mask="url(#od-icon-dark-spindle)">
+      <circle cx="200" cy="224" r="110" fill="#FFFFFF" />
+      <g clip-path="url(#od-icon-dark-disc)">
+        <circle cx="200" cy="224" r="100" fill="#005BB8" />
+        <circle cx="200" cy="224" r="44" fill="none" stroke="#00438A" stroke-width="1.15" opacity="0.72" />
+        <circle cx="200" cy="224" r="54" fill="none" stroke="#00438A" stroke-width="1.15" opacity="0.72" />
+        <circle cx="200" cy="224" r="64" fill="none" stroke="#00438A" stroke-width="1.15" opacity="0.72" />
+        <circle cx="200" cy="224" r="74" fill="none" stroke="#00438A" stroke-width="1.15" opacity="0.72" />
+        <circle cx="200" cy="224" r="84" fill="none" stroke="#00438A" stroke-width="1.15" opacity="0.72" />
+        <circle cx="200" cy="224" r="93" fill="none" stroke="#00438A" stroke-width="1.15" opacity="0.72" />
+        <polygon points="200,224 84.27,231.89 84.27,216.11" fill="#FFD000" />
+        <polygon points="200,224 112.59,147.74 123.74,136.59" fill="#FFD000" />
+        <polygon points="200,224 192.11,108.27 207.89,108.27" fill="#FFD000" />
+        <polygon points="200,224 276.26,136.59 287.41,147.74" fill="#FFD000" />
+        <polygon points="200,224 315.73,216.11 315.73,231.89" fill="#FFD000" />
+        <polygon points="200,224 84,340 316,340" fill="#DE162C" />
+        <circle cx="200" cy="224" r="30.5" fill="none" stroke="#F1F5F9" stroke-width="4" opacity="0.95" />
+        <circle cx="200" cy="224" r="10.5" fill="#FFFFFF" />
+      </g>
+    </g>
+  </g>
+  </g>
+</svg>

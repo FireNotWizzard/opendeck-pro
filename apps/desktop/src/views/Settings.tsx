@@ -16,6 +16,7 @@ import { Btn, Fader, Field, Row, Seg, Select, Switch, cx } from '../ui/controls'
 import { Modal } from '../ui/overlays';
 import { useCrates } from './Library';
 import { MidiPage } from './Midi';
+import { Logo } from '../ui/Logo';
 import { openWizard } from './Mk2';
 
 const PAGES = (): { v: SettingsPage; label: string; body: () => React.ReactNode }[] => [
@@ -510,6 +511,7 @@ function AboutPage() {
   const n = useStore((s) => s.catalog?.fx.length ?? 0);
   return (
     <>
+      <Logo height={56} />
       <h2>OpenDeck Pro {v}</h2>
       <p className="lead">{tr('Logiciel libre sous licence MIT. Tout se passe sur votre ordinateur : pas de compte, pas d’abonnement, aucune donnée envoyée.', 'Free software under the MIT licence. Everything happens on your computer: no account, no subscription, no data sent.')}</p>
       <dl><dt>{tr('Moteur', 'Engine')}</dt><dd>{num(rate / 1000, 1)} kHz, 32 bits {tr('flottants', 'float')}</dd><dt>{tr('Effets', 'Effects')}</dt><dd>{n}</dd><dt>FFmpeg</dt><dd>{catalog().ffmpeg ? tr('présent', 'found') : tr('absent : MP3 en sortie et vidéo indisponibles', 'missing: MP3 output and video unavailable')}</dd><dt>{tr('Contrôleurs', 'Controllers')}</dt><dd>{catalog().hardware ? tr('USB et MIDI', 'USB and MIDI') : tr('simulateur seulement', 'simulator only')}</dd></dl>
