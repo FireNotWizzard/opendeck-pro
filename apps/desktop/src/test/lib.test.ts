@@ -7,6 +7,7 @@ import { busIndex, coalesce, coalesceKey, follow } from '../lib/engine';
 import { beats, bytes, db, duration, eqGain, eqKnob, fileName, time } from '../lib/format';
 import { beatAt, bpmAt, eachBeat, timeAt } from '../lib/grid';
 import { setLang } from '../lib/i18n';
+import { degree, notesOf, SCALES, scaleOf } from '../lib/jam';
 import { bindings, combo, keyLabel } from '../lib/keys';
 import { Mk2Reader } from '../lib/mk2';
 import { DEFAULTS, restore } from '../lib/prefs';
@@ -90,6 +91,46 @@ describe('camelot', () => {
     expect(cam.musical(cam.shift(k('8A'), 2))).toBe('Bm');
     expect(cam.shift(k('5B'), 12)).toEqual(k('5B'));
     expect(cam.shift(cam.shift(k('5B'), -5), 5)).toEqual(k('5B'));
+  });
+});
+
+describe('accord des tonalités', () => {
+  const all = Array.from({ length: 24 }, (_, i) => ({ n: (i >> 1) + 1, minor: i % 2 === 0 }));
+  it('accorde n’importe quel morceau en deux demi-tons au plus', () => {
+    for (const mine of all) {
+      for (const ref of all) {
+        const s = cam.matchShift(mine, ref);
+        expect(Math.abs(s)).toBeLessThanOrEqual(2);
+        expect(cam.blends(ref, cam.shift(mine, s))).toBe(true);
+      }
+    }
+  });
+  it('ne touche pas à un morceau déjà compatible', () => {
+    expect(cam.matchShift({ n: 8, minor: true }, { n: 9, minor: true })).toBe(0);
+    expect(cam.matchShift({ n: 8, minor: true }, { n: 8, minor: false })).toBe(0);
+  });
+  it('donne la tonique : 8A = la, 8B = do, 5A = do mineur', () => {
+    expect(['8A', '8B', '5A'].map((k) => cam.tonic(cam.parse(k) as cam.Cam))).toEqual([9, 0, 0]);
+  });
+});
+
+describe('synthé Jam', () => {
+  it('suit la tonalité entendue, transposition comprise', () => {
+    expect(scaleOf('8A', 0)).toEqual({ root: 9, scale: 'minor' });
+    expect(scaleOf('8A', 3)).toEqual({ root: 0, scale: 'minor' });
+    expect(scaleOf(null, 0)).toBeNull();
+  });
+  it('ne joue que des notes de la gamme, accords compris', () => {
+    for (const [name, steps] of Object.entries(SCALES)) {
+      for (let i = 0; i < 16; i++) {
+        for (const n of notesOf(9, name, 4, i, true)) expect(steps).toContain((n - 9 + 120) % 12);
+      }
+    }
+  });
+  it('monte d’une octave après le dernier degré et reste dans le MIDI', () => {
+    expect(degree(9, 'minor', 4, 0)).toBe(69);
+    expect(degree(9, 'minor', 4, 7)).toBe(81);
+    expect(degree(11, 'pentaMinor', 9, 15)).toBeLessThanOrEqual(127);
   });
 });
 

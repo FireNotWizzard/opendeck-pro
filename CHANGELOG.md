@@ -8,6 +8,24 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), ver
 ### Mise à jour
 - L'application prévient quand une nouvelle version existe et l'installe d'un clic, sans jamais couper un set.
 
+### Interface
+- Tout est redessiné : plus sobre, plus lisible, avec les pochettes, les formes d'onde dans la liste, une platine plus
+  grande et un mode jour refait. La grande bibliothèque (`²`) garde les decks sur une ligne.
+- Les outils rares sont rangés dans les menus **Plus** et **…**, rien n'a été retiré.
+
+### Mixer
+- **Sync** cale tempo, temps et mesure d'un seul clic, attend la fin de l'analyse s'il le faut, et montre l'écart.
+  **Caler tous les decks** le fait partout à la fois.
+- **Accord** met deux morceaux dans la même tonalité, seul ou avec le Sync.
+- 16 repères par morceau, pads Stems, métronome au casque.
+- **Jam** : un synthé dont les touches suivent la tonalité du morceau, avec accords et arpège.
+
+### Musique
+- Import de VirtualDJ, Mixxx et Engine DJ, et collections trouvées toutes seules sur l'ordinateur et les clés USB.
+- Votre serveur Navidrome, Jellyfin ou Subsonic dans la bibliothèque.
+- Recherche par critères (`bpm:120-126 clé:~8A`), albums, santé de la bibliothèque et corrections annulables.
+- Télécommande sur téléphone, par code QR.
+
 ## [0.1.0] - 2026-12-27
 
 Première version publiée.

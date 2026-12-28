@@ -117,7 +117,7 @@ export function matchKey(d: number, quiet = false): void {
   say(semis ? tr(`Deck ${d + 1} transposé en ${camName(shift(mine, semis))}, accordé avec ${camName(ref)}`, `Deck ${d + 1} shifted to ${camName(shift(mine, semis))}, in key with ${camName(ref)}`) : tr('Déjà dans une tonalité compatible', 'Already in a compatible key'));
 }
 
-/** Un clic cale tempo, temps et mesure. Sur un deck déjà en Sync mais décalé à la main, il recale ; sinon il le libère. */
+/** Un clic cale tempo, temps et mesure. Sur un deck déjà en Sync mais décalé, à la main ou d'un temps, il recale ; sinon il le libère. */
 export function toggleSync(d: number): void {
   const s = engineState().decks[d];
   const drifted = s?.sync === 2 && s.playing && s.phase !== null && Math.abs(s.phase) > 0.03;

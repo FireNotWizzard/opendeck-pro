@@ -6,7 +6,7 @@
 use std::sync::Arc;
 
 use opendeck_engine::NUM_DECKS;
-use opendeck_engine::commands::{DeckCmd, EngineCmd, MixerCmd, SamplerCmd, SyncMode};
+use opendeck_engine::commands::{DeckCmd, EngineCmd, MixerCmd, SamplerCmd};
 use opendeck_library::Query;
 use opendeck_library::validate::clean_text;
 use serde::Deserialize;
@@ -132,8 +132,8 @@ impl App {
             Remote::Play { deck: d } => deck(d, DeckCmd::TogglePlay),
             Remote::Stop { deck: d } => deck(d, DeckCmd::CueDown).and_then(|()| deck(d, DeckCmd::CueUp)),
             Remote::Sync { deck: d } => {
-                let on = self.engine.state().decks[check_deck(d)?].sync != 0;
-                deck(d, DeckCmd::SetSync { mode: if on { SyncMode::Off } else { SyncMode::Smart } })
+                let mode = self.engine.state().decks[check_deck(d)?].sync_press();
+                deck(d, DeckCmd::SetSync { mode })
             }
             Remote::Volume { deck: d, value } => deck(d, DeckCmd::Fader { value: unit(value)? }),
             Remote::Kill { deck: d, band, on } if band < 3 => deck(d, DeckCmd::EqKill { band, on }),

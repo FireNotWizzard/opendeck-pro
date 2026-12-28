@@ -53,7 +53,7 @@ function BigPads({ d }: { d: number }) {
 }
 
 const STEM_FX = (): { v: StemFx; label: string }[] => [
-  { v: 'off', label: tr('Aucun', 'None') }, { v: 'vocalEcho', label: tr('Écho de voix', 'Vocal echo') }, { v: 'instrumentalEcho', label: tr('Écho instrumental', 'Instrumental echo') },
+  { v: 'off', label: tr('Effet rapide : aucun', 'Quick effect: none') }, { v: 'vocalEcho', label: tr('Écho de voix', 'Vocal echo') }, { v: 'instrumentalEcho', label: tr('Écho instrumental', 'Instrumental echo') },
   { v: 'instrumentalBraker', label: tr('Frein instrumental', 'Instrumental brake') }, { v: 'drumsEcho', label: tr('Écho de batterie', 'Drum echo') },
 ];
 
@@ -79,7 +79,7 @@ function StemDeck({ d }: { d: number }) {
       <header>
         <b className="deck-no">{d + 1}</b>
         <span className="grow"><strong>{info?.track?.title ?? tr('Aucun morceau', 'No track')}</strong><small>{info?.track?.artist}</small></span>
-        {st?.state === 'ready' && <span className="chip">{st.model} · {st.backend}</span>}
+        {st?.state === 'ready' && <span className="chip" title={st.backend}>{st.model}</span>}
         {info?.track && !loaded && st?.state !== 'working' && <Btn className="primary" onClick={() => void run({ op: 'stemsStart', deck: d })}>{tr('Séparer', 'Separate')}</Btn>}
         {loaded && (
           <>

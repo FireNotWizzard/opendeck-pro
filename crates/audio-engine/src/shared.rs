@@ -4,6 +4,7 @@ use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU32, AtomicU64, Ordering::Re
 
 use serde::Serialize;
 
+use crate::commands::SyncMode;
 use crate::{NUM_DECKS, NUM_HOTCUES, NUM_SAMPLER_SLOTS, NUM_STEMS};
 
 #[derive(Default)]
@@ -174,7 +175,7 @@ pub struct DeckState {
     pub beat: f64,
     pub sync: u8,
     pub leader: bool,
-    /// Écart avec le deck maître, en temps (-0,5 à 0,5).
+    /// Écart avec le deck maître, en temps dans la mesure (-2 à 2) : zéro, les premiers temps tombent ensemble.
     pub phase: Option<f64>,
     pub keylock: bool,
     pub key_shift: f32,
@@ -211,6 +212,14 @@ pub struct DeckState {
     pub dvs_speed: f32,
     pub slicer_slice: i32,
     pub stretching: bool,
+}
+
+impl DeckState {
+    /// Mode à demander sur un appui SYNC : un deck libre ou décalé se cale, un deck déjà calé se libère.
+    pub fn sync_press(&self) -> SyncMode {
+        let drifted = self.sync == 2 && self.playing && self.phase.is_some_and(|p| p.abs() > 0.03);
+        if self.sync == 0 || drifted { SyncMode::Smart } else { SyncMode::Off }
+    }
 }
 
 #[derive(Clone, Debug, Serialize)]

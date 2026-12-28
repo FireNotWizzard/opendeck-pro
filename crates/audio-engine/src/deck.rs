@@ -441,7 +441,7 @@ pub struct Deck {
     relock: bool,
     phase_offset: f64,
     sync_tempo: f64,
-    /// Écart de phase avec l'horloge maître, en temps (-0,5 à 0,5) ; NaN sans référence.
+    /// Écart avec l'horloge maître, en temps dans la mesure (-2 à 2) ; NaN sans référence.
     phase: f64,
     pub leader: bool,
 
@@ -1386,14 +1386,19 @@ impl Deck {
         }
         let Some(mine) = self.beat().filter(|_| r.live && self.is_playing()) else { return 0.0 };
         let err = r.beat - mine / mult;
-        self.phase = err - err.round();
+        let bar = 4.0;
+        self.phase = err - (err / bar).round() * bar;
         if self.sync != SyncMode::Smart || self.scratching || self.preview || self.diverged {
             return 0.0;
         }
         if self.align {
             self.align = false;
-            let bar = 4.0;
-            self.shift_beats((err - (err / bar).round() * bar) * mult);
+            self.shift_beats(self.phase * mult);
+            return 0.0;
+        }
+        // Pousser le disque est un choix : on ne lutte pas contre la main, et le décalage obtenu reste.
+        if self.bend != 0.0 {
+            self.phase_offset = self.phase;
             return 0.0;
         }
         if self.lp.active {

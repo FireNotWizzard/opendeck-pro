@@ -712,7 +712,54 @@ fn synced_deck_stays_in_phase_after_any_jump() {
     r.d(1, DeckCmd::Nudge { beats: 0.1 });
     r.run(3.0);
     assert!((phase_err(&r, 0, 1) - 0.1).abs() < 0.01, "{}", phase_err(&r, 0, 1));
-    assert!((r.h.state().decks[1].phase.unwrap() + 0.1).abs() < 0.01);
+    let shown = r.h.state().decks[1].phase.unwrap();
+    assert!((shown - shown.round() + 0.1).abs() < 0.01, "{shown}");
+}
+
+/// En Sync, les touches − et + déplacent vraiment le deck, et un nouvel appui sur SYNC le recale.
+#[test]
+fn bending_a_synced_deck_sticks_until_sync_is_pressed_again() {
+    let mut r = Rig::new();
+    r.load(0, 120.0);
+    r.load(1, 125.0);
+    r.d(0, DeckCmd::Play);
+    r.d(1, DeckCmd::SetSync { mode: SyncMode::Smart });
+    r.d(1, DeckCmd::Play);
+    r.run(2.0);
+    r.d(1, DeckCmd::Bend { value: 0.04 });
+    r.run(2.0);
+    r.d(1, DeckCmd::Bend { value: 0.0 });
+    r.run(2.0);
+    let off = r.h.state().decks[1].phase.unwrap();
+    assert!((-0.2..-0.1).contains(&off), "{off}");
+    r.d(1, DeckCmd::SetSync { mode: SyncMode::Smart });
+    r.run(1.0);
+    let off = r.h.state().decks[1].phase.unwrap();
+    assert!(off.abs() < 0.005, "{off}");
+}
+
+/// Un saut d'un temps garde le rythme mais décale la mesure : l'écart se voit, et SYNC remet les premiers temps ensemble.
+#[test]
+fn sync_shows_and_fixes_a_bar_offset() {
+    let mut r = Rig::new();
+    r.load(0, 120.0);
+    r.load(1, 125.0);
+    r.d(0, DeckCmd::Play);
+    r.d(1, DeckCmd::SetSync { mode: SyncMode::Smart });
+    r.d(1, DeckCmd::Play);
+    r.run(2.0);
+    let shown = |r: &Rig| r.h.state().decks[1].phase.unwrap();
+    assert!(shown(&r).abs() < 0.005, "{}", shown(&r));
+    r.d(1, DeckCmd::BeatJump { beats: 1.0 });
+    r.run(1.0);
+    assert!((shown(&r) + 1.0).abs() < 0.02, "{}", shown(&r));
+    // Un appui recale, le suivant libère.
+    let press = |r: &Rig| r.h.state().decks[1].sync_press();
+    assert_eq!(press(&r), SyncMode::Smart);
+    r.d(1, DeckCmd::SetSync { mode: SyncMode::Smart });
+    r.run(1.0);
+    assert!(shown(&r).abs() < 0.005, "{}", shown(&r));
+    assert_eq!(press(&r), SyncMode::Off);
 }
 
 /// Scratcher le deck qui mène ne doit pas faire trembler celui qui suit.

@@ -246,7 +246,7 @@ function Header({ d }: { d: number }) {
   );
 }
 
-/** Sous le mot SYNC : écart avec le deck qui mène. Point au centre, les temps tombent ensemble. */
+/** Sous le mot SYNC : écart avec le deck qui mène. Point au centre, temps et mesures tombent ensemble. */
 function Phase({ d }: { d: number }) {
   const ref = useRef<HTMLSpanElement>(null);
   const dot = useRef<HTMLElement>(null);
@@ -255,10 +255,11 @@ function Phase({ d }: { d: number }) {
     const p = deckOf(engineState(), d).phase;
     ref.current?.toggleAttribute('data-live', p !== null);
     if (p === null) return;
-    shown.current += (p - shown.current) * 0.25;
+    // L'écart fait le tour de la mesure : d'un bord à l'autre, le point saute au lieu de traverser.
+    shown.current = Math.abs(p - shown.current) > 2 ? p : shown.current + (p - shown.current) * 0.25;
     ref.current?.toggleAttribute('data-ok', Math.abs(shown.current) < 0.02);
     // Racine : les petits écarts, ceux qui comptent, se voient mieux.
-    const x = Math.sign(shown.current) * Math.sqrt(Math.min(1, Math.abs(shown.current) * 2)) * 20;
+    const x = Math.sign(shown.current) * Math.sqrt(Math.min(1, Math.abs(shown.current) / 2)) * 20;
     if (dot.current) dot.current.style.transform = `translateX(${x.toFixed(1)}px)`;
   });
   return <span ref={ref} className="phase" aria-hidden><i ref={dot} /></span>;
