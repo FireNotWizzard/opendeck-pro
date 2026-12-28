@@ -8,7 +8,7 @@ crates/
   audio-engine          Moteur temps réel : decks, mixage, effets, sampler, DVS, enregistrement, cartes son
   analyzer              BPM, grille, tonalité, énergie, phrases, formes d'onde, empreintes
   stems                 Séparation de sources : ONNX Runtime ou repli DSP, cache disque
-  hardware              Hercules Mk2, MIDI/HID, MIDI Learn, scripts Rhai isolés, simulateur
+  hardware              Contrôleurs MIDI et HID : modèles connus, apprentissage, import Mixxx, scripts isolés, simulateur
   library               SQLite, imports/exports, crates intelligentes, rangement réversible
   app-core              Orchestration et protocole de commandes unique, utilisé par Tauri, la CLI et les tests
   cli                   `opendeck-cli` : traitements par lots et serveur local de développement
@@ -58,8 +58,10 @@ de chemins choisis dans la boîte de dialogue du système. La fenêtre des visue
 | `.github/workflows/release.yml` | Paquets des quatre plateformes sur une étiquette `v*` |
 
 ## Choix qui surprennent
-- **Pas d'ASIO dans les paquets** : sa licence libre est la GPLv3, le projet est en MIT.
+- **ASIO sans le kit de Steinberg** : sa licence libre est la GPLv3, le projet est en MIT. `audio-engine/src/asio` décrit
+  lui-même l'interface des pilotes et leur parle depuis un thread dédié. Hors de Windows, les tests l'exécutent contre un
+  pilote d'essai.
 - **JACK sous Linux est chargé au lancement**, pas lié : l'application démarre sans lui.
 - **ONNX Runtime se télécharge à la demande** : 8 Mo épargnés à ceux qui n'utilisent pas les modèles neuronaux.
 - **Panique d'un décodeur isolée** plutôt que redoutée : un fichier piégé donne une erreur, pas une soirée coupée.
-- **Jogs du Mk2 en deux modes** : ils ne sentent pas le doigt, il faut choisir entre calage et scratch.
+- **Jogs en deux modes** quand le contrôleur ne sent pas le doigt : il faut choisir entre calage et scratch.

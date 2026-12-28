@@ -40,7 +40,8 @@ opendeck-cli organize ~/Musique --apply            # l'applique, organize-undo l
 opendeck-cli export-usb /media/moi/CLE "Samedi"    # clé USB
 opendeck-cli backup                                # sauvegarde et contrôle d'intégrité
 opendeck-cli diag --json > diagnostic.json         # rapport anonyme et autotest
-opendeck-cli mk2 monitor --seconds 30              # montre ce que le Mk2 envoie
+opendeck-cli controller models                     # contrôleurs reconnus d'office
+opendeck-cli controller monitor --seconds 30       # montre ce que le contrôleur envoie
 ```
 `--json` donne un résultat lisible par un programme, `--help` détaille chaque commande. Le code de sortie est non nul en
 cas d'échec.
@@ -98,17 +99,13 @@ mêmes exécutables (voir le [rapport](VALIDATION_REPORT.md)).
 | Option Cargo | Effet | Condition |
 |---|---|---|
 | `pipewire` | Sorties PipeWire natives | En-têtes de `libpipewire` 0.3.53 ou plus, et `clang` |
-| `asio` | Sorties ASIO sous Windows | Voir ci-dessous |
 
 ### ASIO
-Le kit de Steinberg est proposé sous GPLv3 ou sous contrat propriétaire. Un paquet qui le contient ne pourrait plus être
-distribué sous MIT : il est donc absent des nôtres. Pour votre usage personnel, installez LLVM, puis :
-```powershell
-$env:CPAL_ASIO_DIR = 'C:\ASIOSDK'      # sinon le kit est téléchargé chez Steinberg
-$env:LIBCLANG_PATH = 'C:\Program Files\LLVM\bin'
-pnpm tauri build -- --features asio
-```
-Cette voie n'a pas été testée par le projet.
+Inclus d'office dans la version Windows 64 bits, sans option ni kit à installer : `crates/audio-engine/src/asio` parle
+directement aux pilotes présents sur l'ordinateur. Le kit de Steinberg, proposé sous GPLv3 ou contrat propriétaire, n'est ni
+utilisé ni nécessaire, et le projet reste sous MIT. ASIO est une marque déposée de Steinberg Media Technologies GmbH.
+
+Les pilotes 32 bits ne sont pas accessibles à une application 64 bits, chez nous comme ailleurs.
 
 ## Publier une version
 Il n'y a rien à faire : **chaque changement de l'application fusionné dans `main` publie une version**. GitHub Actions

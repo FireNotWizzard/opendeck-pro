@@ -8,6 +8,19 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), ver
 ### Mise à jour
 - L'application prévient quand une nouvelle version existe et l'installe d'un clic, sans jamais couper un set.
 
+### Contrôleurs
+- Tous les contrôleurs sont pris en charge. DDJ-FLX4, DDJ-400, DDJ-200, DDJ-SB3 et DJControl Inpulse 200, 300 et 500
+  marchent dès le branchement, comme le DJ Console Mk2.
+- Pour tout autre modèle, un assistant vous fait bouger chaque commande une fois, même sans MIDI.
+- Import des réglages Mixxx, et correction d'une seule commande sans tout refaire.
+- Nouvelle page Contrôleurs : votre appareil, son réglage et sa carte son au même endroit.
+
+### Son
+- Cartes ASIO sous Windows, dont celles des contrôleurs : réaction plus vive, salle et casque sur la même carte.
+
+### Apparence
+- Nouveau logo et nouvelles icônes.
+
 ## [0.1.0] - 2026-12-27
 
 Première version publiée.
@@ -33,11 +46,11 @@ Première version publiée.
 - Portail d'envoi par Wi-Fi, synchronisation chiffrée vers un dossier, WebDAV ou S3.
 
 ### Matériel
-- Hercules DJ Console Mk2 en HID et en MIDI, assistant de test et de calibration, simulateur.
+- Contrôleurs en HID et en MIDI, assistant de test et de calibration, simulateur.
 - Tout contrôleur MIDI par apprentissage, avec scripts isolés.
 - WASAPI, CoreAudio, ALSA et JACK, casque sur une deuxième carte, reprise après débranchement.
 
 ### Limites
-- Mk2, platines, cartes multivoies et cartes graphiques n'ont pas été essayés sur du vrai matériel :
+- Contrôleurs, platines, cartes multivoies et cartes graphiques n'ont pas été essayés sur du vrai matériel :
   voir `docs/VALIDATION_REPORT.md`.
 - Paquets non signés par un certificat payant.

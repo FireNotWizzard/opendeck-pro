@@ -21,8 +21,8 @@
 - SQLite avec recherche plein texte, crates intelligentes imbriquées, doublons (exacts et réencodés), rangement par
   modèle avec aperçu, annulation et reprise après coupure, imports rekordbox/Traktor/Serato/M3U, export USB vérifié.
 
-## Phase 3 : Hercules Mk2 (terminée côté logiciel)
-- Protocoles HID et MIDI décrits dans `crates/hardware/profiles/hercules-mk2.json`, pilote, voyants, simulateur au
+## Phase 3 : contrôleurs (terminée côté logiciel)
+- Premier pilote dédié en HID et en MIDI (`crates/hardware/profiles/hercules-mk2.json`), voyants, simulateur au
   niveau des octets, MIDI Learn, profils JSON et scripts Rhai en bac à sable, règles udev.
 - Reste à faire sur un vrai boîtier : voir `docs/VALIDATION_REPORT.md`.
 
@@ -34,7 +34,7 @@
 - `crates/app-core` relie tout : requêtes typées, événements, automix, suggestions, sampler, enregistrement,
   Icecast/Shoutcast, timeline, vidéo, karaoké, Art-Net, synchronisation chiffrée, portail Wi-Fi, diagnostic.
 - Preuves : 18 tests qui pilotent l'application complète en temps réel sur une sortie virtuelle, dont chaque geste
-  du Mk2 simulé en HID et en MIDI avec vérification de l'état du moteur.
+  du contrôleur simulé en HID et en MIDI avec vérification de l'état du moteur.
 
 ### Problèmes trouvés par ces tests et corrigés
 - Les hot cues posés depuis un contrôleur n'étaient pas enregistrés en base (version jamais publiée par le moteur).
@@ -49,7 +49,7 @@
   Pads, Stems, Préparation, Timeline, Diagnostic), français et anglais, mode jour, palette `Ctrl+K`, raccourcis modifiables.
 - Formes d'onde WebGL2 (repli Canvas), prolongées entre deux instantanés du moteur pour rester fluides.
 - Phase 5 intégrée au passage : effets, sampler, motifs, roue Camelot, radar, Automix, enregistrement, micro, Timeline
-  avec courbes, fenêtre de visuels, karaoké, vidéo, Mk2 virtuel et assistant de calibration.
+  avec courbes, fenêtre de visuels, karaoké, vidéo, contrôleur virtuel et assistant de calibration.
 - La même interface tourne dans un navigateur, branchée sur le vrai moteur par `opendeck-cli serve`.
 - Preuves : 35 tests Vitest, ESLint et TypeScript stricts, contrat MIDI Learn vérifié des deux côtés
   (`crates/hardware/tests/ui-actions.json`), revue à l'image de chaque écran.
@@ -57,7 +57,7 @@
 ## Application de bureau et parcours complets (terminés)
 - `apps/desktop/src-tauri` : fenêtre créée par le code, CSP stricte, sept commandes, instance unique, veille bloquée pendant la
   lecture, confirmation avant de fermer pendant un set.
-- 19 parcours Playwright contre le vrai moteur, dont l'assistant Mk2 complet en HID et en MIDI.
+- 19 parcours Playwright contre le vrai moteur, dont la calibration complète en HID et en MIDI.
 
 ## Phase 7 : durcissement (terminée)
 - Fuzzing des fichiers, des playlists et des commandes, endurance de 25 minutes sans coupure, vraie sortie JACK testée avec
@@ -86,7 +86,7 @@
   (`psy.c`), dont la valeur est multipliée par zéro. Sans effet, laissée telle quelle.
 - Windows : les chemins rangés recevaient le préfixe `\\?\`, que rekordbox et Traktor ne lisent pas, et les crates Serato du
   disque système perdaient leur lettre de lecteur.
-- L'assistant de calibration du Mk2 laissait des traces : tempo décalé, repères posés. La console ne fait plus rien
+- L'assistant de calibration laissait des traces : tempo décalé, repères posés. La console ne fait plus rien
   d'autre pendant le test, et reprend la main seule après une minute sans étape franchie.
 - Sans signature locale, macOS aurait annoncé une application « endommagée » sur Apple Silicon.
 - Écrans de portables (1366 × 768) : la fenêtre dépassait de l'écran et le bouton « Ajouter un dossier » était caché. Elle
@@ -101,3 +101,12 @@
 - Chaque changement de l'application fusionné dans `main` publie une version signée et le fichier que l'application lit.
 - Preuves : 6 tests de l'interface, mises à jour réelles d'une AppImage et d'un `.deb`, refus d'un paquet modifié et d'une
   ancienne version déguisée. L'essai automatique sous Windows est écrit, et tournera à partir de la deuxième publication.
+
+## Tous les contrôleurs, ASIO et nouveau logo (terminés côté logiciel)
+- Sept modèles courants reconnus d'office, assistant pour tous les autres, en MIDI comme en HID brut, import des réglages
+  Mixxx, carte son du contrôleur en un clic. La page « Contrôleurs » remplace celles du Mk2 et du MIDI.
+- ASIO sous Windows sans le kit de Steinberg, donc sans changer la licence : module `crates/audio-engine/src/asio`.
+- Preuves : apprentissage joué contre des appareils simulés, assistant parcouru dans Chromium ; ASIO éprouvé contre un
+  pilote d'essai (salle, casque, entrées, débranchement, réouverture), puis sous Wine à travers le vrai chemin de Windows :
+  registre, COM et boucle de messages.
+- Reste à faire sur de vrais appareils : voir `docs/VALIDATION_REPORT.md`.

@@ -1,8 +1,10 @@
 # Hercules DJ Console Mk2
 
+[Tous les contrôleurs](../CONTROLLERS.md)
+
 OpenDeck Pro reconnaît le Mk2 dès qu'il est branché, sans réglage : en USB direct (HID) ou en MIDI selon le système.
 Ses 47 commandes et ses 14 voyants sont décrits dans
-[`crates/hardware/profiles/hercules-mk2.json`](../crates/hardware/profiles/hercules-mk2.json).
+[`crates/hardware/profiles/hercules-mk2.json`](../../crates/hardware/profiles/hercules-mk2.json).
 
 > **État honnête.** Le pilote a été testé contre un simulateur qui reproduit les octets HID et les messages MIDI, pas
 > contre un vrai boîtier. L'assistant décrit plus bas dit en deux minutes si le vôtre répond comme prévu, et corrige
@@ -28,8 +30,8 @@ Débranchez puis rebranchez. Le Mk2 est lu en HID, joystick et bouton Source com
 | Mode | Ce qu'il donne | Quand le choisir |
 |---|---|---|
 | Pilote Hercules, port MIDI | Tout sauf Source et le joystick, absents du MIDI | Cas normal sous Windows |
-| Carte son du Mk2 en WASAPI | Master et casque sur le boîtier | Par défaut, dans Réglages, Audio |
-| Carte son du Mk2 en ASIO | Latence un peu plus basse | Seulement si vous compilez avec l'option `asio` (voir [OPERATIONS.md](OPERATIONS.md#asio)) |
+| Carte son du Mk2 en WASAPI | Master et casque sur le boîtier | Si l'ASIO n'est pas proposé ou ne s'ouvre pas |
+| Carte son du Mk2 en ASIO | La réaction la plus vive | À essayer d'abord si le pilote Hercules l'installe : elle apparaît alors dans Réglages, Contrôleurs et Audio |
 
 **Le son marche mais plus aucune commande ne répond (Windows 11, 2026).** Le nouveau service MIDI de Windows, arrivé
 avec la mise à jour KB5074105, est en cause d'après
@@ -47,15 +49,15 @@ devient un port MIDI.
 
 ## Tester et calibrer
 
-Vue **Diagnostic**, bouton **Tester et calibrer le Mk2**. L'assistant demande chaque geste, compare le signal reçu au
+Réglages, **Contrôleurs**, bouton **Tester et calibrer**. L'assistant demande chaque geste, compare le signal reçu au
 profil, et vous laisse passer ce qui ne répond pas. Il mesure ensuite le nombre de crans par tour des jogs et des
-encodeurs de pitch. Pendant le test, la console n'agit pas sur les decks : rien ne bouge dans un set en cours. À la fin, **Copier le rapport** donne un résumé sans donnée personnelle : c'est ce qu'il faut
-joindre à une demande d'aide.
+encodeurs de pitch. Pendant le test, la console n'agit pas sur les decks : rien ne bouge dans un set en cours. À la
+fin, **Copier le rapport** donne un résumé sans donnée personnelle : c'est ce qu'il faut joindre à une demande d'aide.
 
-Sans boîtier, activez le **Mk2 virtuel** dans la même vue, en HID ou en MIDI. Chaque geste passe par le même pilote.
+Sans boîtier, activez le **Contrôleur virtuel** dans la vue Diagnostic, en HID ou en MIDI. Chaque geste passe par le même pilote.
 En ligne de commande :
 ```bash
-opendeck-cli mk2 --help
+opendeck-cli controller --help
 ```
 
 ## Ce que fait chaque commande
@@ -102,7 +104,7 @@ quand la tête est sur le point CUE, Auto-Beat quand la synchro est active.
 Les jogs du Mk2 ne sentent pas le doigt : ils n'envoient que des crans. Le logiciel ne peut pas deviner si vous
 rattrapez un calage ou si vous scratchez, d'où l'appui long sur MASTER TEMPO.
 
-Réglages, page **Hercules Mk2** : crans par tour, sensibilité, inertie, délai de fin de scratch, crans de pitch, sens du
+Réglages, **Contrôleurs**, en bas de page : crans par tour, sensibilité, inertie, délai de fin de scratch, crans de pitch, sens du
 crossfader, longueur des sauts et des boucles, reprise douce. Avec la reprise douce, un potentiomètre n'agit qu'après
 avoir rejoint la valeur affichée : aucun saut de volume en changeant de deck.
 

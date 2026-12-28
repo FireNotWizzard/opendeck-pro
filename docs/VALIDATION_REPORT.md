@@ -11,8 +11,9 @@ du vrai matériel. Rien n'y est supposé.
 | Interface et application de bureau | **Prouvé** dans Chromium et dans la vraie fenêtre Tauri sous Linux |
 | Sortie audio réelle | **Prouvé** à travers JACK, avec une carte factice ; jamais entendu sur une enceinte |
 | Windows et macOS | **Prouvé** par les mêmes tests automatiques sur Windows Server 2025 et macOS 15 (Apple Silicon), avec une sortie audio virtuelle ; jamais essayé avec une vraie carte son |
-| Hercules DJ Console Mk2 | **Simulé** au niveau des octets USB et MIDI ; aucun vrai boîtier |
-| Platines à timecode, ASIO, carte graphique, vraies cartes multivoies | **Non essayé** |
+| Contrôleurs | **Simulés** au niveau des octets USB et des messages MIDI ; aucun vrai appareil |
+| ASIO sous Windows | **Simulé** avec un pilote d'essai, sous Linux et sous Wine ; aucun vrai pilote |
+| Platines à timecode, carte graphique, vraies cartes multivoies | **Non essayé** |
 
 ## Ce qui est prouvé automatiquement
 
@@ -35,6 +36,20 @@ Machine de mesure : conteneur Linux, 4 cœurs, sans carte son ni carte graphique
 `device.rs` ouvre un vrai flux à quatre voies sur un serveur JACK. Un programme indépendant enregistre la sortie : la
 musique est sur 1-2, le casque reste muet puis sonne quand on active la pré-écoute, et le micro entend ce qu'on lui
 renvoie. Le serveur est ensuite tué puis relancé : la lecture continue, et le son revient seul.
+
+### ASIO
+- Un pilote d'essai, qui respecte l'interface binaire des vrais, joue le rôle de la carte à chaque passage des tests : salle
+  et casque sur quatre voies, entrées et sorties ensemble, formats 16, 24, 32 bits et flottants, tailles de tampon
+  imposées, réouverture demandée par le pilote, câble arraché puis rebranché sans perdre la lecture.
+- La partie propre à Windows (registre, chargement par COM, boucle de messages, fenêtre de réglages) a été exécutée sous
+  Wine 9 avec un pilote d'essai compilé en DLL : quatre voies ouvertes à 48 puis 44,1 kHz, le tout rendu à la fermeture.
+- **Aucun pilote de fabricant n'a été essayé** : ils ont chacun leurs habitudes.
+
+### Contrôleurs
+- L'apprentissage retrouve boutons, potentiomètres, encodeurs et jogs, en MIDI (7 et 14 bits) comme dans des octets USB
+  bruts, malgré les valeurs qui tremblent.
+- L'assistant est parcouru en entier dans Chromium, contre le vrai moteur et un contrôleur virtuel.
+- Les sept réglages fournis suivent les listes de messages des fabricants, relues une à une, jamais les appareils.
 
 ### Analyse, stems et bibliothèque
 - Tempo, grille, tonalité (les 24) et structure retrouvés sur des morceaux de synthèse dont la réponse est connue. **La
@@ -85,19 +100,19 @@ renvoie. Le serveur est ensuite tué puis relancé : la lecture continue, et le 
 
 ## Ce qui demande du vrai matériel
 
-### Hercules DJ Console Mk2
-Les 47 commandes et les voyants passent par un simulateur, en HID et en MIDI, jusqu'au moteur. Le format des messages
-vient de sources publiques. Peuvent donc différer sur votre boîtier : l'ordre exact des octets, l'effet des voyants, le
-nombre de crans par tour, le nom du port MIDI, le comportement du pilote Windows.
+### Votre contrôleur
+Peuvent différer de la simulation : le nom du port MIDI, l'effet des voyants, le nombre de crans par tour de jog, le
+comportement du pilote Windows.
 
-**À faire, deux minutes** : vue Diagnostic, **Tester et calibrer le Mk2**, puis **Copier le rapport**. Si une commande ne
-répond pas, `opendeck-cli mk2 monitor` montre les octets reçus : il suffit de corriger
-`crates/hardware/profiles/hercules-mk2.json`, sans toucher au code.
+**À faire, deux minutes** : Réglages, **Contrôleurs**, essayez chaque commande. Celle qui ne répond pas se corrige avec
+**Personnaliser** ou **Compléter**, sans toucher au code. `opendeck-cli controller monitor` montre ce que l'appareil envoie.
+Le DJ Console Mk2 a en plus un test guidé, avec un rapport à copier : [son guide](controllers/hercules-dj-console-mk2.md).
 
 ### Le reste
 | À vérifier | Comment | Attendu |
 |---|---|---|
-| Salle et casque sur la carte du Mk2 | Réglages, Audio : sorties 1-2 et 3-4 | Pré-écoute au casque seul |
+| Salle et casque sur la carte du contrôleur | Réglages, Contrôleurs, **Utiliser cette carte son** | Pré-écoute au casque seul |
+| Pilote ASIO de votre carte | Réglages, Audio : la sortie marquée ASIO, puis **Réglages du pilote** | Le son sort, la fenêtre s'ouvre, changer le tampon rouvre la carte |
 | Latence sur votre carte | Vue Diagnostic, tampon de 256 puis 128 | « Coupures » stable pendant dix minutes |
 | Deux cartes à la fois | Casque sur une autre carte | Pas de décalage au bout de 30 minutes |
 | Débranchement USB | Retirer la carte pendant la lecture | La lecture continue, le son revient en rebranchant |

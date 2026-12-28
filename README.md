@@ -19,7 +19,9 @@ d'abonnement, pas de télémétrie, pas de DRM.
 - **Automix et suggestions** selon tonalité, tempo et énergie
 - **Timeline** pour monter un mix et l'exporter plus vite que le temps réel
 - **Enregistrement** avec feuille CUE, diffusion Icecast et Shoutcast, visuels, vidéo, karaoké CDG, lumières Art-Net
-- **Hercules DJ Console Mk2** reconnu sans réglage, tout autre contrôleur MIDI par apprentissage, platines à timecode
+- **Tous les contrôleurs DJ**, MIDI ou USB : les modèles courants marchent dès le branchement, un assistant configure les
+  autres. Platines à timecode
+- **Carte son du contrôleur** en un clic, ASIO compris sous Windows
 
 ## Installer
 
@@ -28,7 +30,7 @@ Prenez le paquet de votre système dans
 
 | Système | Fichier | Comment |
 |---|---|---|
-| Ubuntu, Debian, Mint | `.deb` | `sudo apt install ./OpenDeck-Pro_*.deb` (accès au Mk2 inclus) |
+| Ubuntu, Debian, Mint | `.deb` | `sudo apt install ./OpenDeck-Pro_*.deb` (accès USB aux contrôleurs inclus) |
 | Autre Linux | `.AppImage` | `chmod +x OpenDeck-Pro_*.AppImage`, puis double-clic |
 | Windows 10, 11 | `-setup.exe` ou `.msi` | Double-clic. SmartScreen : *Informations complémentaires*, *Exécuter quand même* |
 | macOS 11 et suivants | `.dmg` (`aarch64` : Apple Silicon, `x64` : Intel) | Glissez dans Applications. Au premier lancement : *Réglages Système, Confidentialité et sécurité, Ouvrir quand même* |
@@ -43,8 +45,9 @@ l'acceptez.
 
 ## Premiers pas
 1. **Ajouter ma musique** : choisissez un dossier. Les fichiers restent où ils sont, l'analyse démarre seule.
-2. Réglages, **Audio** : choisissez la carte son, puis les sorties salle et casque.
-3. Glissez un morceau sur chaque deck, lancez le premier, activez **Sync** sur le second, déplacez le crossfader.
+2. Réglages, **Contrôleurs** : branchez le vôtre, il est reconnu ou l'assistant vous guide. Sa carte son est proposée là.
+3. Sans contrôleur : Réglages, **Audio**, choisissez la carte son, puis les sorties salle et casque.
+4. Glissez un morceau sur chaque deck, lancez le premier, activez **Sync** sur le second, déplacez le crossfader.
 
 Suite dans le [guide d'utilisation](docs/USER_GUIDE.md).
 
@@ -62,7 +65,7 @@ Il faut Rust, Node 22, un compilateur C++ et CMake : le script les installe avec
 Avec [just](https://just.systems) :
 ```bash
 just check       # format, clippy, types, style
-just test        # moteur, analyse, bibliothèque, Mk2 simulé, interface
+just test        # moteur, analyse, bibliothèque, contrôleurs simulés, interface
 just e2e         # parcours complets dans un navigateur, contre le vrai moteur
 just endurance   # quatre decks, effets, enregistrement et analyse pendant 30 minutes
 ```
@@ -71,18 +74,19 @@ just endurance   # quatre decks, effets, enregistrement et analyse pendant 30 mi
 | | |
 |---|---|
 | [Utiliser](docs/USER_GUIDE.md) | Toutes les fonctions, raccourcis, dépannage |
-| [Hercules Mk2](docs/HARDWARE_MK2.md) | Branchement, correspondance des boutons, calibration |
+| [Contrôleurs](docs/CONTROLLERS.md) | Modèles reconnus, configurer n'importe quel autre, carte son |
 | [Exploiter](docs/OPERATIONS.md) | Fichiers, sauvegardes, ligne de commande, tâches de nuit, publication |
 | [Sécurité](docs/SECURITY.md) | Menaces, protections, signalement |
 | [Validation](docs/VALIDATION_REPORT.md) | Ce qui est prouvé, ce qui reste à essayer sur du vrai matériel |
 | [Architecture](ARCHITECTURE.md) | Organisation du code |
 
 ## Limites connues
-- Le Mk2, les cartes son multivoies, les platines à timecode et les cartes graphiques n'ont été testés qu'en
-  simulation. Le [rapport de validation](docs/VALIDATION_REPORT.md) dit précisément quoi.
+- Les contrôleurs, l'ASIO, les cartes son multivoies, les platines à timecode et les cartes graphiques n'ont été testés
+  qu'en simulation. Le [rapport de validation](docs/VALIDATION_REPORT.md) dit précisément quoi.
 - Le séparateur de stems inclus est léger et approximatif. Les modèles neuronaux se téléchargent dans les réglages.
-- ASIO n'est pas dans les paquets Windows, pour une raison de licence : WASAPI est utilisé.
+- Un contrôleur sans MIDI se configure comme les autres, mais ses voyants restent éteints.
 
 ## Licence
 [MIT](LICENSE). Les licences des composants sont dans `LICENCES-TIERCES.txt`, fourni avec chaque paquet.
-Serato, Traktor, rekordbox, VirtualDJ et Hercules sont des marques de leurs propriétaires, sans lien avec ce projet.
+ASIO est une marque déposée de Steinberg Media Technologies GmbH. Serato, Traktor, rekordbox, VirtualDJ, Pioneer DJ,
+Hercules et les autres noms cités sont des marques de leurs propriétaires, sans lien avec ce projet.

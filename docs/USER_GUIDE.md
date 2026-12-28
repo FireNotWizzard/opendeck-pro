@@ -126,8 +126,9 @@ chargé sur un deck suit le tempo (FFmpeg nécessaire). Pour le karaoké, placez
 **Réglages, Lumières** envoie des couleurs calées sur le tempo en Art-Net.
 
 ## Contrôleurs et platines
-- **Hercules DJ Console Mk2** : [son guide](HARDWARE_MK2.md).
-- **Autre contrôleur MIDI** : Réglages, MIDI, **Nouveau profil**. Cliquez une fonction, bougez la commande, c'est associé.
+- **Contrôleur** : branchez-le, puis Réglages, **Contrôleurs**. Un modèle connu est prêt tout de suite. Pour tout autre,
+  **Configurer** ouvre un assistant qui vous fait bouger chaque commande une fois, même si l'appareil ne parle pas MIDI.
+  La carte son qu'il contient se choisit au même endroit. Détails dans le [guide des contrôleurs](CONTROLLERS.md).
 - **Vinyle timecode** : branchez les platines sur les entrées de la carte son, affectez-les dans Audio, puis Réglages,
   Vinyle timecode, **Vérifier le signal**. À 33 tours, la vitesse doit afficher 1,00×.
 
@@ -169,12 +170,13 @@ la touche sur chaque bouton.
 |---|---|
 | Pas de son | Réglages, Audio : la bonne sortie est-elle choisie ? « Sortie virtuelle » veut dire qu'aucune carte n'a pu s'ouvrir |
 | Craquements | Montez le tampon d'un cran. Vue Diagnostic : « Coupures » doit rester stable |
-| Réaction lente | Baissez le tampon. Sous Linux, choisissez une sortie JACK si PipeWire ou JACK est présent |
+| Réaction lente | Baissez le tampon. Sous Windows, choisissez la sortie ASIO de votre carte. Sous Linux, une sortie JACK si PipeWire ou JACK est présent |
+| La carte ASIO ne s'ouvre pas | Est-elle branchée ? Fermez les autres logiciels de musique, puis essayez **Réglages du pilote** dans Réglages, Audio |
 | Pas de casque | La carte a-t-elle quatre voies ? Sinon, choisissez une deuxième carte |
 | Tempo doublé ou divisé par deux | Boutons ×2 et ÷2 de la grille, ou bornes de tempo dans Réglages, Analyse |
 | « Fichier introuvable » | Outils, Retrouver les fichiers déplacés : la recherche se fait sur le contenu |
 | MP3 grisé, pas de vidéo | Installez FFmpeg puis relancez |
-| Mk2 muet | [Guide du Mk2](HARDWARE_MK2.md#brancher) |
+| Contrôleur muet | [Guide des contrôleurs](CONTROLLERS.md#mon-contrôleur-napparaît-pas) |
 | Fenêtre blanche ou saccadée sous Linux | [Exploitation, WebKit](OPERATIONS.md#fenêtre-blanche-ou-lente-sous-linux) |
 
 Pour demander de l'aide : vue Diagnostic, **Exporter le diagnostic**. Le fichier ne contient ni chemin, ni titre, ni
