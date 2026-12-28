@@ -1,5 +1,5 @@
 // Noms affichés des réglages d'effets, dans les deux langues.
-import { lang } from './i18n';
+import { lang, tr } from './i18n';
 
 const FR: Record<string, string> = {
   delay: 'Écho et délai', distortion: 'Distorsion', filter: 'Filtre', modulation: 'Modulation', pitch: 'Hauteur', reverb: 'Réverbération', rhythm: 'Rythme', transition: 'Transition',
@@ -12,3 +12,5 @@ export function paramName(k: string): string {
   if (lang() === 'fr' && FR[k]) return FR[k];
   return k.charAt(0).toUpperCase() + k.slice(1);
 }
+
+export const STEMS = () => [tr('Voix', 'Vocals'), tr('Batterie', 'Drums'), tr('Basse', 'Bass'), tr('Mélodie', 'Melody'), tr('Autre', 'Other')];

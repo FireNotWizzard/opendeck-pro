@@ -1,34 +1,46 @@
-import { Circle, Command, MonitorPlay, Moon, Radio, Settings as Gear, Sun, Usb } from 'lucide-react';
+import { Circle, Command, Link2, MonitorPlay, Moon, Radio, Settings as Gear, Sun, Timer, Usb } from 'lucide-react';
 import { useRef } from 'react';
-import { LAYOUTS, openSettings, openVisuals, toggleDay, toggleRecord } from '../lib/actions';
+import { LAYOUTS, cycleMetronome, openSettings, openVisuals, syncAll, toggleDay, toggleRecord } from '../lib/actions';
 import { engineState, mixer, useEngine } from '../lib/engine';
 import { bytes, percent, time } from '../lib/format';
 import { useFrame } from '../lib/hooks';
 import { num, tr } from '../lib/i18n';
-import { menuUnder, prompt, useOverlay, type MenuItem } from '../lib/overlay';
+import { keyLabel, keyOf } from '../lib/keys';
+import { menuUnder, openMenu, prompt, useOverlay, type MenuItem } from '../lib/overlay';
 import { setPrefs, usePrefs } from '../lib/prefs';
 import { patchSettings, run, useApp } from '../lib/store';
 import { cx } from '../ui/controls';
 import { Logo } from '../ui/Logo';
 import { Meter } from '../ui/Meter';
 
+/** Tempo général, métronome et calage de tous les decks. */
 function Clock() {
   const dots = useRef<HTMLSpanElement>(null);
   const bpm = useEngine((e) => e.clockBpm);
+  const met = useEngine((e) => e.metronome);
   useFrame(() => {
     const b = ((Math.floor(engineState().clockBeat) % 4) + 4) % 4;
     dots.current?.setAttribute('data-beat', String(b));
   });
+  const metro = tr('Métronome', 'Metronome');
   return (
-    <button type="button" className="master-clock" title={tr('Tempo général. Cliquer pour le fixer quand aucun deck ne mène', 'Master tempo. Click to set it when no deck leads')} onClick={() => {
-      void prompt(tr('Tempo interne (BPM)', 'Internal tempo (BPM)'), num(bpm, 2).replace(',', '.')).then((v) => {
-        const n = Number((v ?? '').replace(',', '.'));
-        if (n >= 40 && n <= 300) mixer({ t: 'internalBpm', bpm: n });
-      });
-    }}>
-      <span ref={dots} className="beat-dots" aria-hidden><i /><i /><i /><i /></span>
-      <b>{num(bpm, 2)}</b>
-    </button>
+    <div className="master-clock">
+      <button type="button" className="clock-bpm" title={tr('Tempo général. Cliquer pour le fixer quand aucun deck ne mène', 'Master tempo. Click to set it when no deck leads')} onClick={() => {
+        void prompt(tr('Tempo interne (BPM)', 'Internal tempo (BPM)'), num(bpm, 2).replace(',', '.')).then((v) => {
+          const n = Number((v ?? '').replace(',', '.'));
+          if (n >= 40 && n <= 300) mixer({ t: 'internalBpm', bpm: n });
+        });
+      }}>
+        <span ref={dots} className="beat-dots" aria-hidden><i /><i /><i /><i /></span>
+        <b>{num(bpm, 2)}</b>
+      </button>
+      <button type="button" className={cx('icon', met > 0 && 'on')} aria-label={metro} aria-pressed={met > 0} title={tr('Métronome au casque. Clic droit : l’envoyer dans la salle', 'Metronome in headphones. Right click: send it to the room')} onClick={cycleMetronome} onContextMenu={(e) => openMenu(e, [
+        { label: tr('Éteint', 'Off'), checked: met === 0, run: () => mixer({ t: 'metronome', out: 'off' }) },
+        { label: tr('Au casque', 'Headphones'), checked: met === 1, run: () => mixer({ t: 'metronome', out: 'phones' }) },
+        { label: tr('Dans la salle', 'Main output'), checked: met === 2, run: () => mixer({ t: 'metronome', out: 'master' }) },
+      ])}><Timer size={15} /></button>
+      <button type="button" className="icon" aria-label={tr('Caler tous les decks', 'Sync all decks')} title={`${tr('Caler tous les decks sur celui qui mène', 'Lock every deck to the lead one')} (${keyLabel(keyOf('syncAll'))})`} onClick={syncAll}><Link2 size={15} /></button>
+    </div>
   );
 }
 
@@ -46,54 +58,66 @@ function Live() {
   ];
   return (
     <div className="live">
-      <button type="button" className={cx('live-btn', rec && 'rec')} data-testid="record" aria-pressed={!!rec} title={rec ? rec.name : tr('Enregistrer le mix. Clic droit : format', 'Record the mix. Right click: format')} onClick={() => void toggleRecord()} onContextMenu={(e) => {
+      <button type="button" className={cx('live-btn', rec && 'rec')} data-testid="record" aria-label={rec ? tr('Arrêter l’enregistrement', 'Stop recording') : tr('Enregistrer le mix', 'Record the mix')} aria-pressed={!!rec} title={rec ? rec.name : tr('Enregistrer le mix. Clic droit : format', 'Record the mix. Right click: format')} onClick={() => void toggleRecord()} onContextMenu={(e) => {
         e.preventDefault();
         menuUnder(e.currentTarget, items());
       }}>
-        <Circle size={11} fill="currentColor" /> {rec ? time(rec.seconds) : 'REC'}
+        <Circle size={9} fill="currentColor" strokeWidth={0} /> {rec ? time(rec.seconds) : <span>{tr('Enregistrer', 'Record')}</span>}
       </button>
       <button
-        type="button" className={cx('live-btn', cast && 'air', cast?.state === 'error' && 'bad')} aria-pressed={!!cast} title={cast?.message ?? (cast ? `${cast.title} · ${bytes(cast.bytes)}` : tr('Diffuser sur Icecast ou Shoutcast. Clic droit : réglages', 'Broadcast to Icecast or Shoutcast. Right click: settings'))}
+        type="button" className={cx('live-btn', cast && 'air', cast?.state === 'error' && 'bad')} aria-label={tr('Diffusion en direct', 'Live broadcast')} aria-pressed={!!cast} title={cast?.message ?? (cast ? `${cast.title} · ${bytes(cast.bytes)}` : tr('Diffuser sur Icecast ou Shoutcast. Clic droit : réglages', 'Broadcast to Icecast or Shoutcast. Right click: settings'))}
         onClick={() => void run({ op: cast ? 'broadcastStop' : 'broadcastStart' })} onContextMenu={(e) => {
           e.preventDefault();
           openSettings('record');
         }}
       >
-        <Radio size={13} /> {cast ? time(cast.seconds) : 'LIVE'}
+        <Radio size={14} /> {cast ? time(cast.seconds) : <span>{tr('Diffuser', 'Go live')}</span>}
       </button>
     </div>
   );
 }
 
+/** Un seul voyant pour la santé du son ; le détail est dans le menu. */
 function Hud() {
   const audio = useApp((a) => a.audio);
   const cpu = useEngine((e) => e.cpu);
   const ram = useEngine((e) => e.ramMb);
   const load = useEngine((e) => Math.round(e.dspLoad * 100) / 100);
   const xruns = useEngine((e) => e.xruns);
-  const mk2 = useApp((a) => a.hardware.devices.find((d) => /mk2|hercules/i.test(d.name)) ?? a.hardware.devices.find((d) => d.connected));
+  const controller = useApp((a) => a.hardware.devices.find((d) => d.connected) ?? a.hardware.devices.find((d) => d.problem));
   const jobs = useApp((a) => a.jobs).filter((j) => j.state === 'running');
   const analysis = useApp((a) => a.analysis);
   const busy = analysis.pending + analysis.running;
+  const warn = !!audio?.message || load > 0.7 || xruns > 0;
+  const status = audio ? `${num(audio.latencyMs, 1)} ms` : tr('Pas de son', 'No audio');
   return (
     <div className="hud">
       {(busy > 0 || jobs.length > 0) && (
-        <button type="button" className="hud-item busy" onClick={(e) => menuUnder(e.currentTarget, [
+        <button type="button" className="hud-item busy" title={jobs[0]?.label ?? tr('Analyse des morceaux', 'Analyzing tracks')} onClick={(e) => menuUnder(e.currentTarget, [
           ...(busy ? [{ label: tr(`Analyse : ${busy} restants`, `Analysis: ${busy} left`), hint: tr('arrêter', 'stop'), run: () => void run({ op: 'analysisCancel' }) }] : []),
           ...jobs.map((j) => ({ label: `${j.label} · ${percent(j.progress)}`, hint: tr('annuler', 'cancel'), run: () => void run({ op: 'jobCancel', id: j.id }) })),
         ])}>
           <i className="spin" /> {jobs[0] ? percent(jobs[0].progress) : busy}
         </button>
       )}
-      <button type="button" className={cx('hud-item', audio?.message && 'warn')} onClick={() => openSettings('audio')} title={audio ? `${audio.output} · ${audio.bufferFrames} / ${audio.deviceRate} Hz${audio.message ? `\n${audio.message}` : ''}` : tr('Aucune sortie audio', 'No audio output')}>
-        <b>{audio ? num(audio.latencyMs, 1) : '--'}</b> ms
+      <button type="button" className={cx('hud-item', !audio && 'off', warn && 'warn')} title={tr('État du son', 'Audio status')} onClick={(e) => menuUnder(e.currentTarget, [
+        { label: audio ? audio.output : tr('Aucune sortie audio', 'No audio output'), disabled: true },
+        ...(audio?.message ? [{ label: audio.message, disabled: true }] : []),
+        { label: tr('Délai', 'Latency'), hint: status, run: () => openSettings('audio') },
+        { label: tr('Charge du calcul audio', 'Audio processing load'), hint: `${num(load * 100)} %`, run: () => setPrefs({ layout: 'diag' }) },
+        { label: tr('Coupures depuis le démarrage', 'Dropouts since start'), hint: num(xruns), run: () => setPrefs({ layout: 'diag' }) },
+        { label: tr('Processeur et mémoire', 'CPU and memory'), hint: `${cpu} % · ${ram} ${tr('Mo', 'MB')}`, run: () => setPrefs({ layout: 'diag' }) },
+        { sep: true, label: '' },
+        { label: tr('Réglages audio', 'Audio settings'), run: () => openSettings('audio') },
+        { label: tr('Diagnostic', 'Diagnostics'), run: () => setPrefs({ layout: 'diag' }) },
+      ])}>
+        <i className="hud-dot" /> {status}
       </button>
-      <span className={cx('hud-item', load > 0.7 && 'warn')} title={tr('Charge du calcul audio', 'Audio processing load')}><b>{num(load * 100)}</b> % DSP</span>
-      <span className={cx('hud-item', xruns > 0 && 'warn')} title={tr('Coupures audio depuis le démarrage', 'Audio dropouts since start')}><b>{xruns}</b> XRUN</span>
-      <span className="hud-item wide" title={tr('Processeur et mémoire de l’application', 'Application CPU and memory')}><b>{cpu}</b> % <b>{ram}</b> {tr('Mo', 'MB')}</span>
-      <button type="button" className={cx('hud-item', mk2?.connected && 'ok', mk2?.problem && 'warn')} onClick={() => setPrefs({ layout: 'diag' })} title={mk2 ? `${mk2.name} · ${mk2.transport.toUpperCase()}${mk2.problem ? `\n${mk2.problem}` : ''}` : tr('Aucun contrôleur', 'No controller')}>
-        <Usb size={13} /> {mk2?.connected ? 'Mk2' : '--'}
-      </button>
+      {controller && (
+        <button type="button" className={cx('hud-item', controller.connected && 'ok', controller.problem && 'warn')} onClick={() => setPrefs({ layout: 'diag' })} title={`${controller.name} · ${controller.transport.toUpperCase()}${controller.problem ? `\n${controller.problem}` : ''}`}>
+          <Usb size={14} />
+        </button>
+      )}
     </div>
   );
 }
@@ -103,24 +127,27 @@ export function TopBar() {
   const day = usePrefs((s) => s.day);
   return (
     <header className="topbar">
-      <div className="brand"><Logo height={26} /></div>
+      <div className="brand"><Logo height={25} /></div>
       <nav className="layouts" aria-label={tr('Vues', 'Views')}>
         {LAYOUTS.map((l) => (
           <button type="button" key={l.id} aria-current={layout === l.id ? 'page' : undefined} className={cx(layout === l.id && 'on')} onClick={() => setPrefs({ layout: l.id })}>{tr(l.fr, l.en)}</button>
         ))}
       </nav>
+      <span className="grow" />
       <Clock />
-      <Live />
+      <span className="grow" />
       <div className="top-meters" title="Master">
         <Meter horizontal get={(e) => e.masterPeak[0]} />
         <Meter horizontal get={(e) => e.masterPeak[1]} />
       </div>
-      <span className="grow" />
+      <Live />
       <Hud />
-      <button type="button" className="icon" aria-label={tr('Fenêtre des visuels', 'Visuals window')} title={tr('Fenêtre des visuels', 'Visuals window')} onClick={() => void openVisuals()}><MonitorPlay size={16} /></button>
-      <button type="button" className="icon" aria-label={tr('Palette de commandes', 'Command palette')} title="Ctrl K" onClick={() => useOverlay.setState({ palette: true })}><Command size={16} /></button>
-      <button type="button" className="icon" data-testid="day" aria-label={day ? tr('Passer en mode nuit', 'Night mode') : tr('Passer en mode jour', 'Day mode')} aria-pressed={day} onClick={toggleDay}>{day ? <Moon size={16} /> : <Sun size={16} />}</button>
-      <button type="button" className="icon" data-testid="settings" aria-label={tr('Réglages', 'Settings')} onClick={() => openSettings()}><Gear size={16} /></button>
+      <div className="top-icons">
+        <button type="button" className="icon" aria-label={tr('Fenêtre des visuels', 'Visuals window')} title={tr('Fenêtre des visuels', 'Visuals window')} onClick={() => void openVisuals()}><MonitorPlay size={16} /></button>
+        <button type="button" className="icon" aria-label={tr('Palette de commandes', 'Command palette')} title={`${tr('Chercher une commande', 'Find a command')} (Ctrl K)`} onClick={() => useOverlay.setState({ palette: true })}><Command size={16} /></button>
+        <button type="button" className="icon" data-testid="day" aria-label={day ? tr('Passer en mode nuit', 'Night mode') : tr('Passer en mode jour', 'Day mode')} title={day ? tr('Mode nuit', 'Night mode') : tr('Mode jour', 'Day mode')} aria-pressed={day} onClick={toggleDay}>{day ? <Moon size={16} /> : <Sun size={16} />}</button>
+        <button type="button" className="icon" data-testid="settings" aria-label={tr('Réglages', 'Settings')} title={tr('Réglages', 'Settings')} onClick={() => openSettings()}><Gear size={16} /></button>
+      </div>
     </header>
   );
 }

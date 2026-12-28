@@ -1,4 +1,4 @@
-import { AudioLines, ChevronDown, ChevronRight, Folder, FolderPlus, History, ListMusic, Pause, Play, Search, SlidersHorizontal, Sparkles, Star, Wand2, Wrench, X } from 'lucide-react';
+import { AudioLines, ChevronDown, ChevronRight, CircleHelp, Clock, Disc3, FileQuestion, Folder, FolderPlus, HeartPulse, ListMusic, Pause, Play, Search, Server, SlidersHorizontal, Sparkles, Star, Wand2, Wrench, X, type LucideIcon } from 'lucide-react';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { importFiles } from '../lib/actions';
 import { name as camName, parse } from '../lib/camelot';
@@ -9,17 +9,17 @@ import { useAsync, useDebounced } from '../lib/hooks';
 import { num, tr } from '../lib/i18n';
 import { askColor, confirm, fail, menuUnder, openMenu, openModal, prompt, type MenuItem } from '../lib/overlay';
 import { setPrefs, usePrefs } from '../lib/prefs';
-import { freeDeck, load, onEvent, preview, run, useApp, useStore } from '../lib/store';
+import { freeDeck, load, onEvent, preview, run, useApp, useSettings, useStore } from '../lib/store';
 import { newCrate, removeTracks, trackMenu } from '../lib/trackMenu';
 import { call } from '../lib/transport';
 import type { Crate, Page, Query, Rule, SortKey, Track } from '../lib/types';
 import { Btn, cx, Empty } from '../ui/controls';
 import { KeyChip } from './Deck';
 import { SmartCrate } from './SmartCrate';
+import { Albums, HealthView, MiniWave, SearchHelp, ServerView, Thumb, type HealthId } from './LibraryViews';
 import { DuplicatesView, ExportCrate, HistoryView, ImportCollection, OrganizeView, RelocateView } from './LibraryTools';
 import { TrackEditor } from './TrackEditor';
 
-const ROW = 27;
 const PAGE = 200;
 
 interface Column {
@@ -50,13 +50,14 @@ function Stars({ t }: { t: Track }) {
 }
 
 export const COLUMNS = (): Column[] => [
-  { id: 'title', label: tr('Titre', 'Title'), width: 'minmax(150px,3fr)', sort: 'title', cell: (t) => t.title },
-  { id: 'artist', label: tr('Artiste', 'Artist'), width: 'minmax(110px,2fr)', sort: 'artist', cell: (t) => t.artist },
-  { id: 'bpm', label: 'BPM', width: '58px', sort: 'bpm', num: true, cell: (t) => bpm(t.bpm) },
-  { id: 'key', label: tr('Tonalité', 'Key'), width: '62px', sort: 'key', cell: (t) => (t.camelot ? <KeyChip camelot={t.camelot} /> : '') },
-  { id: 'energy', label: tr('Énergie', 'Energy'), width: '70px', sort: 'energy', cell: (t) => <Bar v={t.energy} max={10} /> },
-  { id: 'duration', label: tr('Durée', 'Time'), width: '54px', sort: 'duration', num: true, cell: (t) => time(t.duration) },
-  { id: 'genre', label: 'Genre', width: 'minmax(80px,1fr)', sort: 'genre', cell: (t) => t.genre },
+  { id: 'title', label: tr('Titre', 'Title'), width: 'minmax(120px,3fr)', sort: 'title', cell: (t) => t.title },
+  { id: 'artist', label: tr('Artiste', 'Artist'), width: 'minmax(90px,2fr)', sort: 'artist', cell: (t) => t.artist },
+  { id: 'wave', label: tr('Forme d’onde', 'Waveform'), width: 'minmax(60px,1.5fr)', cell: (t) => <MiniWave t={t} /> },
+  { id: 'bpm', label: 'BPM', width: '52px', sort: 'bpm', num: true, cell: (t) => bpm(t.bpm) },
+  { id: 'key', label: tr('Tonalité', 'Key'), width: '58px', sort: 'key', cell: (t) => (t.camelot ? <KeyChip camelot={t.camelot} /> : '') },
+  { id: 'energy', label: tr('Énergie', 'Energy'), width: '58px', sort: 'energy', cell: (t) => <Bar v={t.energy} max={10} /> },
+  { id: 'duration', label: tr('Durée', 'Time'), width: '48px', sort: 'duration', num: true, cell: (t) => time(t.duration) },
+  { id: 'genre', label: 'Genre', width: 'minmax(70px,1fr)', sort: 'genre', cell: (t) => t.genre },
   { id: 'rating', label: tr('Note', 'Rating'), width: '78px', sort: 'rating', cell: (t) => <Stars t={t} /> },
   { id: 'tags', label: tr('Étiquettes', 'Tags'), width: 'minmax(80px,1fr)', cell: (t) => t.tags.map((x) => <span className="tag" key={x}>{x}</span>) },
   { id: 'album', label: 'Album', width: 'minmax(90px,1.4fr)', sort: 'album', cell: (t) => t.album },
@@ -74,13 +75,31 @@ export const COLUMNS = (): Column[] => [
 
 const cond = (field: string, op: string, value?: unknown, value2?: unknown): Rule => ({ type: 'cond', field, op, value, value2 }) as Rule;
 
+interface Virtual {
+  id: string;
+  label: string;
+  rule: Rule;
+  icon: LucideIcon;
+}
 /** Dossiers toujours présents, calculés à la demande. */
-const VIRTUAL = () => [
-  { id: 'recent', label: tr('Ajoutés ces 30 derniers jours', 'Added in the last 30 days'), rule: cond('addedDays', 'lte', 30) },
-  { id: 'never', label: tr('Jamais joués', 'Never played'), rule: cond('playCount', 'is', 0) },
-  { id: 'raw', label: tr('Non analysés', 'Not analyzed'), rule: cond('analyzed', 'is', false) },
-  { id: 'missing', label: tr('Fichiers introuvables', 'Missing files'), rule: cond('missing', 'is', true) },
+const VIRTUAL = (): Virtual[] => [
+  { id: 'recent', label: tr('Ajoutés récemment', 'Recently added'), rule: cond('addedDays', 'lte', 30), icon: Clock },
+  { id: 'never', label: tr('Jamais joués', 'Never played'), rule: cond('playCount', 'is', 0), icon: Sparkles },
 ];
+/** Listes ouvertes depuis la page Santé : elles n'encombrent pas la colonne de gauche. */
+const HEALTH = (): (Virtual & { id: HealthId })[] => [
+  { id: 'raw', label: tr('Non analysés', 'Not analyzed'), rule: cond('analyzed', 'is', false), icon: AudioLines },
+  { id: 'missing', label: tr('Fichiers introuvables', 'Missing files'), rule: cond('missing', 'is', true), icon: FileQuestion },
+  { id: 'noArtist', label: tr('Sans artiste', 'Without artist'), rule: cond('artist', 'isEmpty'), icon: FileQuestion },
+  { id: 'noGenre', label: tr('Sans genre', 'Without genre'), rule: cond('genre', 'isEmpty'), icon: FileQuestion },
+  { id: 'noYear', label: tr('Sans année', 'Without year'), rule: cond('year', 'isEmpty'), icon: FileQuestion },
+  { id: 'noKey', label: tr('Sans tonalité', 'Without key'), rule: { type: 'group', join: 'and', rules: [cond('key', 'isEmpty'), cond('analyzed', 'is', true)] }, icon: FileQuestion },
+  {
+    id: 'lowQuality', label: tr('Sous 192 kb/s', 'Under 192 kb/s'), icon: FileQuestion,
+    rule: { type: 'group', join: 'and', rules: [cond('bitrate', 'gt', 0), cond('bitrate', 'lt', 192), { type: 'group', join: 'not', rules: ['wav', 'flac', 'aiff'].map((c) => cond('codec', 'is', c)) }] },
+  },
+];
+const virtual = (id: string) => [...VIRTUAL(), ...HEALTH()].find((v) => v.id === id);
 
 interface Filters {
   bpm: [string, string];
@@ -98,7 +117,7 @@ const range = (field: string, [a, b]: [string, string]): Rule[] => {
 
 const trackOn = (d: number) => useStore.getState().app?.decks[d]?.track;
 
-type Place = { kind: 'all' } | { kind: 'crate'; id: number } | { kind: 'virtual'; id: string };
+type Place = { kind: 'all' } | { kind: 'albums' } | { kind: 'server' } | { kind: 'album'; name: string } | { kind: 'crate'; id: number } | { kind: 'virtual'; id: string };
 
 export function useCrates(): Crate[] {
   const n = useStore((s) => s.library);
@@ -158,6 +177,12 @@ function CrateRow({ c, all, depth, place, go }: { c: Crate; all: Crate[]; depth:
   );
 }
 
+/** Entrée fixe de la colonne de gauche. */
+function Fixed({ to, icon: Icon, label, place, go }: { to: Place; icon: LucideIcon; label: string; place: Place; go: (p: Place) => void }) {
+  const on = JSON.stringify(to) === JSON.stringify(place) || (to.kind === 'albums' && place.kind === 'album');
+  return <div className={cx('crate', on && 'on')} role="treeitem" aria-selected={on} onClick={() => go(to)}><Icon size={14} /><span className="grow">{label}</span></div>;
+}
+
 const Row = memo(function Row({ t, cols, grid, selected, deckNo, now, onDown, onOpen, onMenu, top, crate, index }: {
   t: Track; cols: Column[]; grid: string; selected: boolean; deckNo: number; now: boolean; top: number; crate: number | null; index: number;
   onDown: (e: React.PointerEvent, t: Track, i: number) => void; onOpen: (t: Track) => void; onMenu: (e: React.MouseEvent, t: Track, i: number) => void;
@@ -180,13 +205,16 @@ const Row = memo(function Row({ t, cols, grid, selected, deckNo, now, onDown, on
       onDoubleClick={() => onOpen(t)} onContextMenu={(e) => onMenu(e, t, index)}
     >
       <span className="td first">
-        <button type="button" tabIndex={-1} className="icon tiny play" aria-label={tr('Pré-écouter', 'Preview')} onPointerDown={(e) => e.stopPropagation()} onClick={(e) => {
-          e.stopPropagation();
-          void preview(t.id, t.duration * 0.3);
-        }}>{now ? <Pause size={11} fill="currentColor" /> : <Play size={11} fill="currentColor" />}</button>
-        {deckNo >= 0 && <b className="on-deck">{deckNo + 1}</b>}
+        <span className="thumb">
+          <Thumb id={t.id} />
+          {deckNo >= 0 && <b title={tr(`Sur le deck ${deckNo + 1}`, `On deck ${deckNo + 1}`)}>{deckNo + 1}</b>}
+          <button type="button" tabIndex={-1} className={cx('play', now && 'now')} aria-label={tr('Pré-écouter', 'Preview')} title={tr('Pré-écouter au casque', 'Preview in headphones')} onPointerDown={(e) => e.stopPropagation()} onClick={(e) => {
+            e.stopPropagation();
+            void preview(t.id, t.duration * 0.3);
+          }}>{now ? <Pause size={12} fill="currentColor" strokeWidth={0} /> : <Play size={12} fill="currentColor" strokeWidth={0} />}</button>
+        </span>
       </span>
-      {cols.map((c) => <span key={c.id} className={cx('td', c.num && 'num')} role="cell">{c.cell(t)}</span>)}
+      {cols.map((c) => <span key={c.id} className={cx('td', c.id === 'title' && 'title', c.num && 'num')} role="cell">{c.cell(t)}</span>)}
     </div>
   );
 });
@@ -196,6 +224,8 @@ export function Library({ prep }: { prep?: boolean }) {
   const version = useStore((s) => s.library);
   const [place, setPlace] = useState<Place>({ kind: 'all' });
   const [text, setText] = useState('');
+  const ROW = usePrefs((s) => s.dense) ? 26 : 34;
+  const server = useSettings((s) => s.server.kind !== 'off');
   const [filters, setFilters] = useState<Filters>(NONE);
   const [showFilters, setShowFilters] = useState(false);
   const sort = usePrefs((s) => s.sort);
@@ -210,8 +240,10 @@ export function Library({ prep }: { prep?: boolean }) {
     // La langue et la notation changent le contenu des cellules, sans changer la liste.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [colIds, lang, notation]);
-  const grid = `42px ${cols.map((c) => c.width).join(' ')}`;
+  const grid = `36px ${cols.map((c) => c.width).join(' ')}`;
   const q = useDebounced(text, 120);
+  // Un serveur distant n'a pas à recevoir une question par lettre tapée.
+  const slow = useDebounced(text.trim(), 450);
   const crate = place.kind === 'crate' ? crates.find((c) => c.id === place.id) ?? null : null;
   const ordered = !!crate && !crate.rules && manual;
 
@@ -219,9 +251,10 @@ export function Library({ prep }: { prep?: boolean }) {
     const rules: Rule[] = [...range('bpm', filters.bpm), ...range('energy', filters.energy)];
     if (parse(filters.key)) rules.push(cond('key', 'compatible', filters.key));
     if (place.kind === 'virtual') {
-      const v = VIRTUAL().find((x) => x.id === place.id);
+      const v = virtual(place.id);
       if (v) rules.push(v.rule);
     }
+    if (place.kind === 'album') rules.push(cond('album', 'is', place.name));
     return {
       text: q, crateId: place.kind === 'crate' ? place.id : null, recursive: true, sort: ordered ? 'position' : sort, desc: ordered ? false : desc,
       rule: rules.length ? { type: 'group', join: 'and', rules } : null,
@@ -281,7 +314,7 @@ export function Library({ prep }: { prep?: boolean }) {
     const y = i * ROW;
     if (y < el.scrollTop) el.scrollTop = y;
     else if (y + ROW > el.scrollTop + el.clientHeight) el.scrollTop = y + ROW - el.clientHeight;
-  }, []);
+  }, [ROW]);
   const moveBy = useCallback((n: number) => {
     const i = clamp(cursor.current + n, 0, Math.max(0, data.total - 1));
     const t = at(i);
@@ -294,7 +327,7 @@ export function Library({ prep }: { prep?: boolean }) {
 
   const [pane, setPane] = useState<'tree' | 'list'>('list');
   const flat = useMemo(() => {
-    const out: Place[] = [{ kind: 'all' }, ...VIRTUAL().map((v): Place => ({ kind: 'virtual', id: v.id }))];
+    const out: Place[] = [{ kind: 'all' }, { kind: 'albums' }, ...VIRTUAL().map((v): Place => ({ kind: 'virtual', id: v.id }))];
     const walk = (p: number | null) => crates.filter((c) => c.parentId === p).forEach((c) => {
       out.push({ kind: 'crate', id: c.id });
       walk(c.id);
@@ -412,12 +445,21 @@ export function Library({ prep }: { prep?: boolean }) {
     );
   }
   const analyzed = useApp((a) => a.analysis.pending + a.analysis.running);
+  const health = () => openModal('health', <HealthView onPick={(id) => {
+    setText('');
+    setFilters(NONE);
+    go({ kind: 'virtual', id });
+  }} />);
+  const songs = place.kind !== 'albums' && place.kind !== 'server';
+  // Un album ou une liste de la page Santé n'est pas dans la colonne de gauche : on dit où l'on est, et comment en sortir.
+  const inside = place.kind === 'album' ? place.name : place.kind === 'virtual' ? HEALTH().find((v) => v.id === place.id)?.label : undefined;
   const tools = (): MenuItem[] => [
     { label: tr('Ajouter des fichiers…', 'Add files…'), run: () => void importFiles(false) },
     { label: tr('Ajouter un dossier…', 'Add a folder…'), run: () => void importFiles(true) },
-    { label: tr('Importer rekordbox, Traktor, Serato, M3U…', 'Import rekordbox, Traktor, Serato, M3U…'), run: () => openModal('import', <ImportCollection />) },
+    { label: tr('Reprendre un autre logiciel DJ…', 'Bring over another DJ app…'), run: () => openModal('import', <ImportCollection />) },
     { sep: true, label: '' },
     { label: tr('Analyser tout ce qui ne l’est pas', 'Analyze everything new'), disabled: analyzed > 0, run: () => void run({ op: 'analyzeAll' }) },
+    { label: tr('Santé de la bibliothèque…', 'Library health…'), run: health },
     { label: tr('Chercher les doublons…', 'Find duplicates…'), run: () => openModal('dup', <DuplicatesView />) },
     { label: tr('Ranger les fichiers…', 'Organize files…'), run: () => openModal('organize', <OrganizeView ids={selected.map((t) => t.id)} />) },
     { label: tr('Retrouver les fichiers déplacés…', 'Relocate missing files…'), run: () => openModal('relocate', <RelocateView />) },
@@ -427,19 +469,19 @@ export function Library({ prep }: { prep?: boolean }) {
   ];
 
   return (
-    <section className={cx('library', prep && 'prep')} aria-label={tr('Bibliothèque', 'Library')} data-files="library">
+    <section className={cx('library', prep && 'prep')} style={{ '--row': `${ROW}px` } as React.CSSProperties} aria-label={tr('Bibliothèque', 'Library')} data-files="library">
       <aside className={cx('tree', pane === 'tree' && 'active')}>
         <div className="tree-list" role="tree">
-          <div className={cx('crate', place.kind === 'all' && 'on')} role="treeitem" aria-selected={place.kind === 'all'} onClick={() => go({ kind: 'all' })}><AudioLines size={13} /><span className="grow">{tr('Toute la musique', 'All music')}</span></div>
-          {VIRTUAL().map((v) => (
-            <div key={v.id} className={cx('crate dim', place.kind === 'virtual' && place.id === v.id && 'on')} role="treeitem" aria-selected={place.kind === 'virtual' && place.id === v.id} onClick={() => go({ kind: 'virtual', id: v.id })}><History size={13} /><span className="grow">{v.label}</span></div>
-          ))}
+          <Fixed to={{ kind: 'all' }} icon={AudioLines} label={tr('Toute la musique', 'All music')} place={place} go={go} />
+          <Fixed to={{ kind: 'albums' }} icon={Disc3} label="Albums" place={place} go={go} />
+          {VIRTUAL().map((v) => <Fixed key={v.id} to={{ kind: 'virtual', id: v.id }} icon={v.icon} label={v.label} place={place} go={go} />)}
+          {server && <Fixed to={{ kind: 'server' }} icon={Server} label={tr('Mon serveur', 'My server')} place={place} go={go} />}
           <h3>Playlists</h3>
           {crates.filter((c) => c.parentId === null).map((c) => <CrateRow key={c.id} c={c} all={crates} depth={0} place={place} go={go} />)}
           {!crates.length && <p className="hint">{tr('Créez une playlist ou une playlist intelligente ci-dessous.', 'Create a playlist or a smart playlist below.')}</p>}
         </div>
         <div className="tree-foot">
-          <Btn small onClick={() => void newCrate(null)}><FolderPlus size={12} /> Playlist</Btn>
+          <Btn small onClick={() => void newCrate(null)}><FolderPlus size={13} /> Playlist</Btn>
           <Btn small data-testid="new-smart" onClick={() => openModal('smart', <SmartCrate crate={null} parent={null} />)}><Wand2 size={12} /> {tr('Intelligente', 'Smart')}</Btn>
         </div>
       </aside>
@@ -447,7 +489,7 @@ export function Library({ prep }: { prep?: boolean }) {
         <div className="list-bar">
           <label className="search">
             <Search size={14} />
-            <input data-search type="search" value={text} placeholder={tr('Titre, artiste, album, étiquette', 'Title, artist, album, tag')} aria-label={tr('Rechercher', 'Search')} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => {
+            <input data-search type="search" value={text} placeholder={place.kind === 'server' ? tr('Chercher sur le serveur', 'Search the server') : place.kind === 'albums' ? tr('Chercher un album', 'Find an album') : tr('Titre, artiste, bpm:120-126, clé:~8A', 'Title, artist, bpm:120-126, key:~8A')} aria-label={tr('Rechercher', 'Search')} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => {
               if (e.key === 'ArrowDown') {
                 e.preventDefault();
                 e.currentTarget.blur();
@@ -458,20 +500,28 @@ export function Library({ prep }: { prep?: boolean }) {
                 e.currentTarget.blur();
               }
             }} />
-            {text && <button type="button" className="icon tiny" aria-label={tr('Effacer', 'Clear')} onClick={() => setText('')}><X size={12} /></button>}
+            {text ? <button type="button" className="icon tiny" aria-label={tr('Effacer', 'Clear')} onClick={() => setText('')}><X size={12} /></button>
+              : songs && <button type="button" className="icon tiny" aria-label={tr('Aide à la recherche', 'Search help')} title={tr('Chercher par tempo, tonalité, année…', 'Search by tempo, key, year…')} onClick={() => openModal('search', <SearchHelp onTry={setText} />)}><CircleHelp size={13} /></button>}
           </label>
-          <Btn small on={showFilters || active} onClick={() => setShowFilters(!showFilters)}><SlidersHorizontal size={12} /> {tr('Filtres', 'Filters')}</Btn>
+          {inside !== undefined && <button type="button" className="chip on" title={tr('Revenir', 'Go back')} onClick={() => go({ kind: place.kind === 'album' ? 'albums' : 'all' })}>{inside} <X size={11} /></button>}
+          {songs && <><Btn small on={showFilters || active} onClick={() => setShowFilters(!showFilters)}><SlidersHorizontal size={12} /> {tr('Filtres', 'Filters')}</Btn>
           <Btn small title={tr('Tempo et tonalité compatibles avec le deck qui joue', 'Tempo and key that fit the playing deck')} onClick={() => {
             const m = matchKey();
             if (!m.key && !m.bpm[0]) return;
             setShowFilters(true);
             setFilters({ ...filters, ...m });
-          }}><Sparkles size={12} /> {tr('Compatible', 'Match')}</Btn>
+          }}><Sparkles size={12} /> {tr('Compatible', 'Match')}</Btn></>}
           <span className="grow" />
-          <span className="count" data-testid="track-count">{tr(`${num(data.total)} morceaux`, `${num(data.total)} tracks`)}{data.secs > 0 && ` · ${duration(data.secs)}`}</span>
+          <button type="button" className="icon" aria-label={tr('Santé de la bibliothèque', 'Library health')} title={tr('Santé de la bibliothèque', 'Library health')} onClick={health}><HeartPulse size={15} /></button>
+          {songs && <span className="count" data-testid="track-count">{tr(`${num(data.total)} morceaux`, `${num(data.total)} tracks`)}{data.secs > 0 && `, ${duration(data.secs)}`}</span>}
           <Btn small data-testid="library-tools" onClick={(e) => menuUnder(e.currentTarget, tools())}><Wrench size={12} /> {tr('Outils', 'Tools')} <ChevronDown size={11} /></Btn>
         </div>
-        {showFilters && (
+        {place.kind === 'albums' && <Albums text={q} onOpen={(name) => {
+          setText('');
+          go({ kind: 'album', name });
+        }} />}
+        {place.kind === 'server' && <ServerView text={slow} />}
+        {songs && showFilters && (
           <div className="filters">
             {([['bpm', 'BPM'], ['energy', tr('Énergie', 'Energy')]] as const).map(([k, l]) => (
               <label key={k}>{l}
@@ -488,7 +538,8 @@ export function Library({ prep }: { prep?: boolean }) {
             {active && <Btn small onClick={() => setFilters(NONE)}>{tr('Tout effacer', 'Clear all')}</Btn>}
           </div>
         )}
-        <div className="thead" role="row" style={{ gridTemplateColumns: grid }} onContextMenu={(e) => openMenu(e, COLUMNS().map((c) => ({
+        {/* La liste reste en place derrière les albums : on la retrouve là où on l'avait laissée. */}
+        <div hidden={!songs} className="thead" role="row" style={{ gridTemplateColumns: grid }} onContextMenu={(e) => openMenu(e, COLUMNS().map((c) => ({
           label: c.label, checked: colIds.includes(c.id),
           run: () => setPrefs({ columns: colIds.includes(c.id) ? (colIds.length > 1 ? colIds.filter((x) => x !== c.id) : colIds) : [...colIds, c.id] }),
         })))}>
@@ -499,7 +550,7 @@ export function Library({ prep }: { prep?: boolean }) {
             </button>
           ))}
         </div>
-        <div ref={box} className={cx('tbody', pane === 'list' && 'active')} role="grid" aria-rowcount={data.total} onScroll={(e) => setView({ top: e.currentTarget.scrollTop, h: e.currentTarget.clientHeight })}
+        <div ref={box} hidden={!songs} className={cx('tbody', pane === 'list' && 'active')} role="grid" aria-rowcount={data.total} onScroll={(e) => setView({ top: e.currentTarget.scrollTop, h: e.currentTarget.clientHeight })}
           onKeyDown={(e) => {
             if (e.key === 'Delete' && selected.length) {
               if (crate && !crate.rules) void run({ op: 'crateRemove', id: crate.id, tracks: selected.map((t) => t.id) });

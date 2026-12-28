@@ -2,18 +2,19 @@ import { useState } from 'react';
 import { deck, useDeck } from '../lib/engine';
 import { db, eqGain, eqKnob, linToDb, percent } from '../lib/format';
 import { tr } from '../lib/i18n';
+import { STEMS } from '../lib/names';
 import { run, useApp } from '../lib/store';
 import { STEM_COLORS, useDeckStyle } from '../lib/theme';
 import type { BusId, StemFx } from '../lib/types';
 import { openSettings } from '../lib/actions';
 import { Btn, Empty, Fader, Knob, Seg, Select, cx } from '../ui/controls';
-import { DeckFoot, Pads, useDeckDrop } from './Deck';
+import { DeckFoot, KeyChip, Pads, useDeckDrop } from './Deck';
 import { SamplerDock } from './Sampler';
 import { WaveStrip } from './Waves';
 import { FxRack } from './Fx';
 import { Crossfader } from './Mixer';
 
-export const STEMS = () => [tr('Voix', 'Vocals'), tr('Batterie', 'Drums'), tr('Basse', 'Bass'), tr('Mélodie', 'Melody'), tr('Autre', 'Other')];
+export { STEMS };
 
 /** Vue Pads : deux grandes grilles et le sampler, pour jouer au doigt ou à l'écran tactile. */
 export function PadsView() {
@@ -37,10 +38,11 @@ function BigPads({ d }: { d: number }) {
   const style = useDeckStyle(d);
   const t = useApp((a) => a.decks[d]?.track);
   const fader = useDeck(d, (s) => s.fader);
+  const semis = useDeck(d, (s) => Math.round(s.keyShift));
   const drop = useDeckDrop(d);
   return (
     <section ref={drop} className="panel big-pads" style={style} data-files={`deck:${d}`}>
-      <header><b className="deck-no">{d + 1}</b><span className="grow"><strong>{t?.title ?? tr('Aucun morceau', 'No track')}</strong><small>{t?.artist}</small></span></header>
+      <header><b className="deck-no">{d + 1}</b><span className="grow"><strong>{t?.title ?? tr('Aucun morceau', 'No track')}</strong><small>{t?.artist}</small></span><KeyChip camelot={t?.camelot ?? null} semis={semis} /></header>
       <div className="big-row">
         <Pads d={d} big />
         <Fader value={fader} ticks={10} label={`Volume ${d + 1}`} format={percent} onChange={(value) => deck(d, { t: 'fader', value })} />

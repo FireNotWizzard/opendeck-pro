@@ -1,0 +1,192 @@
+/* --- Formes d'onde -------------------------------------------------------- */
+.waves { display: grid; gap: 2px; border-radius: var(--r); overflow: hidden; }
+.wave { position: relative; height: 84px; background: var(--panel); overflow: hidden; cursor: grab; touch-action: none; }
+.wave:active { cursor: grabbing; }
+.wave canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.wave-tag { position: absolute; left: 10px; top: 9px; }
+.wave-note { position: absolute; inset: 0; display: grid; place-items: center; color: var(--dim); pointer-events: none; }
+.view-four .wave { height: 48px; }
+.view-four main { grid-template-rows: max-content auto minmax(140px, 1fr); overflow-y: auto; }
+.waves-v main { grid-template-columns: 300px 1fr; grid-template-rows: minmax(346px, 1fr) minmax(150px, var(--dock)); }
+.waves-v main.single { grid-template-columns: 1fr; }
+.waves-v main.tall { grid-template-rows: auto minmax(0, 1fr); }
+.waves-v .waves { grid-row: 1 / 3; grid-auto-flow: column; grid-auto-columns: 1fr; }
+.waves-v .wave { height: 100%; }
+.waves-v.view-four main { grid-template-columns: 380px 1fr; grid-template-rows: auto minmax(140px, 1fr); }
+.laptop .wave { height: 68px; }
+.laptop.waves-v .wave { height: 100%; }
+/* Portables en 1366 × 768 : la place va à la bibliothèque. */
+@media (max-height: 800px) {
+  .app:not(.waves-v) .wave { height: 54px; }
+  .app.view-four:not(.waves-v) .wave { height: 36px; }
+  .wave-tag { top: 6px; }
+  .tbody > .empty { align-content: start; gap: 2px; padding: 8px; }
+}
+
+/* --- Decks ---------------------------------------------------------------- */
+.decks { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: var(--gap); }
+.side { display: grid; gap: var(--gap); align-content: stretch; min-width: 0; }
+.deck { container: deck / inline-size; background: var(--panel); border-radius: var(--r); padding: 12px 14px 14px; display: flex; flex-direction: column; gap: 10px; min-width: 0; position: relative; }
+.deck-no { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 7px; background: var(--deck); color: var(--on-text); font: 600 13px/1 var(--font); flex: none; }
+.wave-tag .deck-no { width: 20px; height: 20px; border-radius: 6px; font-size: 11.5px; }
+.deck-head { display: flex; align-items: center; gap: 12px; height: 40px; }
+.deck-art { display: none; width: 40px; height: 40px; border-radius: 7px; background: center / cover; flex: none; }
+.deck.flat .deck-art { display: block; }
+.deck-title { flex: 1; min-width: 0; display: grid; }
+.deck-title strong { font: 600 15px/1.3 var(--font); letter-spacing: -0.01em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.deck-title span { color: var(--dim); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.deck-title .stem-state { display: inline-flex; align-items: center; gap: 5px; }
+.deck-num { display: grid; justify-items: end; flex: none; }
+.deck-num b, .deck-num .key, .deck-num .clock { font: 600 19px/1.15 var(--font); letter-spacing: -0.025em; }
+.deck-num > span:not(.key) { font-size: 11px; line-height: 1.4; color: var(--dim); }
+.deck-num .clock { min-width: 74px; text-align: right; }
+.clock [data-end] { color: var(--bad); }
+.key { font-weight: 600; color: var(--dim); }
+.overview { position: relative; height: 34px; cursor: pointer; touch-action: none; border-radius: 6px; overflow: hidden; flex: none; }
+.overview canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.deck-body { display: flex; gap: 14px; min-height: 0; flex: 1; }
+.deck.mirror .deck-body { flex-direction: row-reverse; }
+.deck-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 7px; }
+
+.platter { position: relative; width: 148px; height: 148px; align-self: center; flex: none; cursor: grab; touch-action: none; border-radius: 50%; }
+@container deck (min-width: 640px) { .platter { width: 196px; height: 196px; } }
+.platter:active { cursor: grabbing; }
+.platter > svg { position: absolute; inset: 0; overflow: visible; }
+.ring-bg, .ring { fill: none; stroke-width: 1.8; stroke: var(--key-2); }
+.ring { stroke: var(--deck); stroke-linecap: round; }
+.disc { position: absolute; inset: 9px; border-radius: 50%; transform: rotate(var(--turn, 0deg)); overflow: hidden; background: repeating-radial-gradient(circle, #1c1e23 0 1px, #15171b 1px 4px); }
+[data-theme='day'] .disc { background: repeating-radial-gradient(circle, #2c2f36 0 1px, #23262c 1px 4px); }
+.disc-art { position: absolute; inset: 0; background: center / cover; }
+.disc-label { position: absolute; inset: 33%; border-radius: 50%; background: var(--deck); }
+.disc i { position: absolute; left: 50%; top: 5px; width: 3px; height: 17%; margin-left: -1.5px; border-radius: 3px; background: #fff; box-shadow: 0 0 0 1px rgb(0 0 0 / 0.35); }
+.platter::after { content: ''; position: absolute; inset: calc(50% - 5px); border-radius: 50%; background: var(--panel); box-shadow: 0 0 0 1px rgb(0 0 0 / 0.25); pointer-events: none; }
+/* Deck étroit : le plateau s'efface en premier, rien d'autre ne disparaît. */
+@container deck (max-width: 505px) { .platter { display: none; } .deck-art { display: block; } }
+@container deck (max-width: 430px) { .deck-num.opt { display: none; } }
+
+.tools, .grid-tools { display: flex; gap: 6px; align-items: center; }
+.tools .btn, .deck-foot .btn.small { padding: 2px 8px; }
+.group { display: inline-flex; align-items: center; background: var(--key); border-radius: var(--r-key); }
+.group > .btn, .group > .stepper { background: none; }
+.group > .btn { min-width: 26px; }
+.group > .btn:hover:not(:disabled) { background: var(--key-2); }
+.group > .btn.on { background: color-mix(in oklab, var(--deck) 28%, var(--key)); }
+.grid-tools { flex-wrap: wrap; }
+
+.pads-box { flex: 1; display: flex; flex-direction: column; gap: 6px; min-height: 96px; }
+.pad-modes { display: flex; align-items: center; gap: 2px; }
+.pad-modes button { font-weight: 500; font-size: 12px; line-height: 1; color: var(--dim); padding: 5px 7px; border-radius: 6px; white-space: nowrap; transition: color var(--ease); }
+.pad-modes button:hover { color: var(--text); }
+.pad-modes button.on { color: var(--text); background: var(--key); }
+.pad-modes svg { vertical-align: -2px; }
+.pads { flex: 1; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: minmax(34px, 1fr); gap: 5px; }
+.pad { flex-direction: column; gap: 1px; padding: 2px 8px; min-height: 0; touch-action: none; overflow: visible; background: var(--key); border-radius: 8px; align-items: flex-start; text-align: left; transition: none; }
+.pad b { font: 500 12.5px/1.2 var(--font); max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.pad small { font-size: 10.5px; line-height: 1.2; color: var(--dim); }
+.pad.empty { background: var(--panel-2); color: var(--dim); }
+.pad.empty:hover:not(:disabled) { background: var(--key); }
+/* Repère posé : teinte franche au bord, fond teinté ; il se remplit quand on le joue. */
+.pad[data-filled] { background: color-mix(in oklab, var(--pad) 26%, var(--panel)); color: var(--text); box-shadow: inset 3px 0 0 var(--pad); padding-left: 11px; }
+.pad[data-filled] small { color: color-mix(in oklab, var(--pad) 45%, var(--soft)); }
+.pad[data-filled]:hover:not(:disabled) { background: color-mix(in oklab, var(--pad) 38%, var(--panel)); }
+.pad:active:not(:disabled), .pad.on { background: var(--pad, var(--deck)) !important; color: #0a0b0d; filter: none; }
+.pad.on small, .pad:active small { color: rgb(0 0 0 / 0.65) !important; }
+.pad.off { background: var(--panel-2) !important; color: var(--dim); box-shadow: inset 3px 0 0 var(--key-2); }
+.pad.off small { color: var(--dim) !important; }
+
+.stem-strip { display: flex; gap: 4px; }
+.stem-strip > .btn { width: 100%; color: var(--dim); background: var(--panel-2); }
+.stem-key { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: center; gap: 6px; font-weight: 500; font-size: 12px; line-height: 1; min-height: 26px; padding: 0 5px; border-radius: var(--r-key); background: color-mix(in oklab, var(--stem) 22%, var(--panel)); color: var(--text); white-space: nowrap; overflow: hidden; transition: background var(--ease), color var(--ease); }
+.stem-key::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--stem); flex: none; }
+.stem-key:hover { background: color-mix(in oklab, var(--stem) 34%, var(--panel)); }
+.stem-key.off { background: var(--panel-2); color: var(--dim); }
+.stem-key.off::before { background: var(--key-2); }
+
+.tempo { width: 34px; display: flex; flex-direction: column; align-items: center; gap: 5px; flex: none; }
+.tempo .fader { flex: 1; --capw: 32px; width: 34px; }
+.range { font-size: 11px; color: var(--dim); padding: 1px 4px; border-radius: 4px; }
+.range:hover { color: var(--text); background: var(--key); }
+.bend { display: flex; }
+.bend .btn { width: 18px; min-height: 22px; padding: 0; background: none; font-size: 14px; }
+.bend .btn:hover { background: var(--key); }
+
+.deck-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.deck.mirror .deck-foot { flex-direction: row-reverse; }
+.transport { display: flex; gap: 6px; }
+.transport .btn { height: 42px; min-width: 64px; border-radius: 10px; font: 600 13px/1 var(--font); letter-spacing: 0.01em; }
+.transport .play-btn { min-width: 84px; background: var(--text); color: var(--bg); }
+.transport .play-btn:hover:not(:disabled) { background: var(--soft); }
+.transport .play-btn.on { background: var(--deck); color: var(--on-text); }
+.play-btn.idle { background: var(--key) !important; color: var(--dim) !important; }
+.cue-btn:active:not(:disabled) { background: var(--warn); color: #0b0c0e; filter: none; }
+.sync-btn { position: relative; }
+.sync-btn:has(.phase[data-live]) { padding-bottom: 9px; }
+.sync-btn.wait { color: var(--dim); animation: breathe 1.4s ease-in-out infinite; }
+.foot-tools { display: flex; align-items: center; gap: 4px; }
+/* Écart avec le deck meneur : un point qui glisse sous le mot SYNC. */
+.phase { position: absolute; left: 50%; bottom: 6px; width: 44px; height: 2px; margin-left: -22px; border-radius: 2px; background: color-mix(in oklab, currentColor 22%, transparent); opacity: 0; transition: opacity 0.2s; }
+.phase[data-live] { opacity: 1; }
+.phase i { position: absolute; left: 50%; top: -1px; width: 4px; height: 4px; margin-left: -2px; border-radius: 50%; background: var(--warn); }
+.phase[data-ok] i { background: var(--ok); }
+.sync-btn.on .phase i { background: currentColor; }
+/* Deck très étroit : les boutons se serrent, et ce qui part reste dans le menu « … ». */
+@container deck (max-width: 400px) {
+  .tools { gap: 4px; }
+  .tools .btn { padding: 2px 5px; }
+  .group > .btn { min-width: 22px; }
+  .tools .reloop, .foot-tools .slip, .foot-tools .match { display: none; }
+  .pad-modes [role='tab']:nth-child(n + 3):not(.on) { display: none; }
+  .pad-modes button { padding: 5px 6px; }
+  .transport { gap: 4px; }
+  .transport .btn { padding: 4px 8px; min-width: 46px; }
+  .stem-strip { display: none; }
+}
+@container deck (max-width: 470px) { .transport .btn { min-width: 52px; } .transport .play-btn { min-width: 60px; } }
+
+.deck.compact { gap: 6px; padding: 9px 12px 10px; }
+.deck.compact .overview { height: 22px; }
+.deck.compact .pads { grid-auto-rows: minmax(26px, 1fr); }
+.deck.compact .pads-box { min-height: 82px; }
+.deck.compact .pad small { display: none; }
+.deck.compact .transport .btn { height: 30px; min-height: 0; min-width: 52px; border-radius: 8px; }
+.deck.compact .deck-head { height: 36px; }
+
+/* Grande bibliothèque : un deck par ligne. */
+.minis { display: grid; grid-template-columns: 1fr 1fr; gap: var(--gap); min-width: 0; }
+.mini { display: flex; align-items: center; gap: 12px; background: var(--panel); border-radius: var(--r); padding: 8px 12px; min-width: 0; }
+.mini .deck-title { flex: 0 1 180px; }
+.mini .overview { flex: 1; min-width: 60px; }
+.mini .transport .btn { height: 32px; min-height: 0; min-width: 44px; padding: 0 10px; border-radius: 8px; }
+
+/* --- Table de mixage ------------------------------------------------------ */
+.mixer { background: var(--panel); border-radius: var(--r); padding: 12px 8px 8px; display: flex; flex-direction: column; gap: 8px; min-height: 0; }
+.strips { display: flex; flex: 1; min-height: 0; }
+.strip { display: flex; gap: 8px; padding: 0 10px; }
+/* La table se resserre avant les decks. */
+@media (max-width: 1240px) { .strip { padding: 0 4px; gap: 4px; } .cross { gap: 6px; padding: 0 4px; } }
+@media (max-width: 1640px) { .waves-v .strip { padding: 0 4px; gap: 4px; } .waves-v .cross { gap: 6px; padding: 0 4px; } }
+.strip-knobs { display: flex; flex-direction: column; align-items: center; justify-content: space-between; width: 46px; }
+.strip-side { display: flex; flex-direction: column; align-items: center; gap: 8px; width: 48px; }
+.strip.master { order: 9; border-inline: 1px solid var(--line); }
+.mixer:not(.four) .strip:nth-child(1), .mixer.four .strip:nth-child(-n + 2) { order: 1; }
+.mixer:not(.four) .strip:nth-child(2), .mixer.four .strip:nth-child(n + 3):not(.master) { order: 10; }
+.mixer:not(.four) .strip:nth-child(1) { flex-direction: row-reverse; }
+.strip-side > .btn { width: 100%; }
+.strip-fader { flex: 1; display: flex; gap: 6px; min-height: 60px; }
+.assign button { padding: 5px 6px; font-size: 11px; }
+.master-meters { flex: 1; display: flex; gap: 3px; min-height: 30px; }
+.master-meters .meter { width: 6px; }
+.lufs { font-size: 10.5px; line-height: 1.3; color: var(--dim); text-align: center; border-radius: 5px; padding: 1px 4px; }
+.lufs:hover { background: var(--key); }
+.lufs b { font: 600 14px/1.2 var(--font); color: var(--text); display: block; }
+.lufs i { font-style: normal; display: block; opacity: 0.5; }
+.lufs i.on { color: var(--warn); opacity: 1; }
+.cross { display: flex; align-items: center; gap: 10px; padding: 0 10px; }
+.cross > .fader { flex: 1; }
+.cross-opts { display: flex; gap: 4px; }
+.cross-opts .seg button { padding: 4px 6px; }
+.cross-opts svg { display: block; }
+.mixer.four .strip { flex-direction: column; align-items: center; padding: 0 5px; gap: 6px; }
+.mixer.four .strip-knobs { gap: 6px; }
+.mixer.four .strip-side { flex: 1; }
+.mixer.four .knob svg { width: 32px; height: 32px; }

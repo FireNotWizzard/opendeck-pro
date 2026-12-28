@@ -2,7 +2,7 @@ import { FolderPlus, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { actions, LAYOUTS, registerSettings, type SettingsPage } from '../lib/actions';
 import { deck, useDeck, useEngine } from '../lib/engine';
-import { bytes, db, duration, fileName, percent, time } from '../lib/format';
+import { bytes, db, fileName, percent, time } from '../lib/format';
 import { useAsync } from '../lib/hooks';
 import { num, tr } from '../lib/i18n';
 import { rank } from '../lib/search';
@@ -14,6 +14,8 @@ import { call } from '../lib/transport';
 import type { CrossSide, DeviceInfo, DvsMode, InSource, Mk2Config, OutSource, Settings } from '../lib/types';
 import { Btn, Fader, Field, Row, Seg, Select, Switch, cx } from '../ui/controls';
 import { Modal } from '../ui/overlays';
+import { Secret } from '../ui/Secret';
+import { PhonePage, ServerSection } from './Connected';
 import { useCrates } from './Library';
 import { MidiPage } from './Midi';
 import { Logo } from '../ui/Logo';
@@ -32,7 +34,8 @@ const PAGES = (): { v: SettingsPage; label: string; body: () => React.ReactNode 
   { v: 'midi', label: 'MIDI Learn', body: MidiPage },
   { v: 'dvs', label: tr('Vinyle timecode', 'Timecode vinyl'), body: DvsPage },
   { v: 'record', label: tr('Enregistrer, diffuser', 'Record, broadcast'), body: RecordPage },
-  { v: 'sync', label: tr('Cloud et Wi-Fi', 'Cloud and Wi-Fi'), body: SyncPage },
+  { v: 'phone', label: tr('Téléphone', 'Phone'), body: PhonePage },
+  { v: 'sync', label: tr('Sauvegarde en ligne', 'Online backup'), body: SyncPage },
   { v: 'dmx', label: tr('Lumières', 'Lighting'), body: DmxPage },
   { v: 'about', label: tr('À propos', 'About'), body: AboutPage },
 ];
@@ -173,6 +176,8 @@ function LookPage() {
         setPrefs({ colors: n });
       })}><i style={{ background: c }} />{i + 1}</button>)}</Row>
       <Row label={tr('Vue au démarrage', 'View')}><Select label={tr('Vue', 'View')} value={p.layout} options={LAYOUTS.map((l) => ({ v: l.id, label: tr(l.fr, l.en) }))} onChange={(layout) => setPrefs({ layout })} /></Row>
+      <Row label={tr('Decks', 'Decks')}><Switch on={p.platter} onChange={(platter) => setPrefs({ platter })} label={tr('Platine et pochette', 'Platter and cover')} /><Switch on={p.syncKey} onChange={(syncKey) => setPrefs({ syncKey })} label={tr('Le Sync accorde aussi la tonalité', 'Sync also matches the key')} /></Row>
+      <Row label={tr('Bibliothèque', 'Library')}><Switch on={p.dense} onChange={(dense) => setPrefs({ dense })} label={tr('Lignes serrées', 'Compact rows')} /></Row>
       <Row label={tr('Formes d’onde', 'Waveforms')}><Switch on={p.vertical} onChange={(vertical) => setPrefs({ vertical })} label={tr('Verticales', 'Vertical')} /><Switch on={p.bands} onChange={(bands) => setPrefs({ bands })} label={tr('Bandes superposées', 'Overlaid bands')} /><Switch on={p.eqWave} onChange={(eqWave) => setPrefs({ eqWave })} label={tr('Suivent l’égaliseur', 'Follow the EQ')} /></Row>
       <Row label={tr('Tonalité', 'Key notation')}><Seg<'camelot' | 'musical'> label={tr('Tonalité', 'Key')} value={p.keyNotation} options={[{ v: 'camelot', label: '8A' }, { v: 'musical', label: tr('La m', 'Am') }]} onChange={(keyNotation) => setPrefs({ keyNotation })} /></Row>
       <Row label={tr('Mode Laptop', 'Laptop mode')} hint={tr('Affiche la touche du clavier sur chaque bouton : pour mixer sans contrôleur.', 'Shows the keyboard key on every button, to mix without a controller.')}><Switch on={p.laptop} onChange={(laptop) => setPrefs({ laptop })} label={tr('Actif', 'On')} /></Row>
@@ -249,6 +254,7 @@ function LibraryPage() {
       <Row label={tr('Rangement automatique', 'Auto-organize')} hint={tr('Déplace les nouveaux fichiers des dossiers surveillés. Chaque lot peut être annulé.', 'Moves new files from watched folders. Every batch can be undone.')}><Switch on={l.organizeNew} disabled={!l.organizeRoot} onChange={(organizeNew) => set({ organizeNew })} label={tr('Actif', 'On')} /></Row>
       <Row label={tr('Sauvegardes gardées', 'Backups kept')} hint={tr('La base est copiée au démarrage, les plus anciennes sont retirées.', 'The database is copied at startup, oldest copies are removed.')}><Field type="number" min={1} max={60} width={70} label={tr('Sauvegardes', 'Backups')} value={l.backups} onCommit={(v) => int(v, 1, 60, (backups) => set({ backups }))} /><Btn small onClick={() => void call<string>({ op: 'backup' }).then((p) => toast('success', tr(`Sauvegarde créée : ${fileName(p)}`, `Backup created: ${fileName(p)}`))).catch(fail)}>{tr('Sauvegarder maintenant', 'Back up now')}</Btn></Row>
       <Row label={tr('Historique gardé', 'History kept')}><Field type="number" min={1} max={5000} width={80} label={tr('Soirées', 'Sessions')} value={l.sessions} onCommit={(v) => int(v, 1, 5000, (sessions) => set({ sessions }))} /> {tr('soirées', 'sessions')}</Row>
+      <ServerSection />
     </>
   );
 }
@@ -391,24 +397,6 @@ function DvsPage() {
   );
 }
 
-/** Saisie d'un secret : jamais relu, seulement remplacé ou effacé. */
-function Secret({ name, label }: { name: 'broadcast' | 'cloud' | 'cloud-secret-key' | 'cloud-passphrase'; label: string }) {
-  const [set, reload] = useAsync(() => call<Record<string, boolean>>({ op: 'secrets' }), []);
-  const [v, setV] = useState('');
-  const save = (value: string) => call<boolean>({ op: 'secretSet', name, value }).then((kept) => {
-    setV('');
-    reload();
-    if (!kept) toast('warning', tr('Trousseau du système indisponible : le mot de passe sera oublié à la fermeture.', 'System keychain unavailable: the password will be forgotten on exit.'));
-  }).catch(fail);
-  return (
-    <Row label={label} hint={tr('Gardé dans le trousseau du système', 'Kept in the system keychain')}>
-      <input className="field" type="password" autoComplete="off" aria-label={label} placeholder={set?.[name] ? '••••••••' : ''} value={v} onChange={(e) => setV(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && v && void save(v)} />
-      <Btn small disabled={!v} onClick={() => void save(v)}>{tr('Enregistrer', 'Save')}</Btn>
-      {set?.[name] && <Btn small onClick={() => void save('')}>{tr('Effacer', 'Clear')}</Btn>}
-    </Row>
-  );
-}
-
 function RecordPage() {
   const [r, set] = useSection('record');
   const [b, setB] = useSection('broadcast');
@@ -439,8 +427,6 @@ function RecordPage() {
 
 function SyncPage() {
   const [c, set] = useSection('cloud');
-  const [p, setP] = useSection('portal');
-  const portal = useApp((a) => a.portal);
   const crates = useCrates();
   const [snaps, setSnaps] = useState<string[] | null>(null);
   const [sel, setSel] = useState<number[]>([]);
@@ -454,14 +440,7 @@ function SyncPage() {
   const f = (k: 'url' | 'user' | 'bucket' | 'region' | 'prefix', label: string, w = 260) => <Row label={label}><Field label={label} width={w} value={c[k]} onCommit={(v) => set({ [k]: v.trim() })} /></Row>;
   return (
     <>
-      <h3>{tr('Envoyer des morceaux depuis un téléphone', 'Send tracks from a phone')}</h3>
-      <p className="lead">{tr('Ouvre une page sur votre réseau local, protégée par une adresse secrète qui expire. Fermée par défaut.', 'Opens a page on your local network, protected by a secret address that expires. Off by default.')}</p>
-      {portal ? (
-        <div className="portal"><img src={portal.qr.startsWith('data:') ? portal.qr : `data:image/svg+xml;utf8,${encodeURIComponent(portal.qr)}`} alt={tr('Code QR de la page', 'QR code of the page')} /><div><p className="path">{portal.url}</p><p>{tr(`${portal.received} fichiers reçus, fermeture dans ${duration(portal.secondsLeft)}`, `${portal.received} files received, closes in ${duration(portal.secondsLeft)}`)}</p><Btn onClick={() => void run({ op: 'portalClose' })}>{tr('Fermer', 'Close')}</Btn></div></div>
-      ) : (
-        <Row label={tr('Portail Wi-Fi', 'Wi-Fi portal')}><Field type="number" min={1} max={240} width={70} label={tr('Durée', 'Duration')} value={p.minutes} onCommit={(v) => int(v, 1, 240, (minutes) => setP({ minutes }))} /> min, <Field type="number" min={1} max={100000} width={80} label={tr('Taille maximale', 'Maximum size')} value={p.maxMb} onCommit={(v) => int(v, 1, 100_000, (maxMb) => setP({ maxMb }))} /> {tr('Mo par fichier', 'MB per file')}<Btn data-testid="portal-open" onClick={() => void run({ op: 'portalOpen' })}>{tr('Ouvrir', 'Open')}</Btn></Row>
-      )}
-      <h3>{tr('Synchronisation', 'Sync')}</h3>
+      <p className="lead">{tr('Garde une copie de votre bibliothèque ailleurs, et la retrouve sur un autre ordinateur.', 'Keeps a copy of your library elsewhere, and brings it to another computer.')}</p>
       <Row label={tr('Où', 'Where')}><Select<Settings['cloud']['kind']> label={tr('Où', 'Where')} value={c.kind} options={[{ v: 'off', label: tr('Désactivée', 'Off') }, { v: 'folder', label: tr('Dossier (Nextcloud, Dropbox, disque…)', 'Folder (Nextcloud, Dropbox, drive…)') }, { v: 'webdav', label: 'WebDAV' }, { v: 's3', label: 'S3' }]} onChange={(kind) => set({ kind })} /></Row>
       {c.kind === 'folder' && <Row label={tr('Dossier', 'Folder')}><span className="path grow">{c.folder ?? tr('non choisi', 'not set')}</span><Btn small onClick={() => void folder(tr('Dossier de synchronisation', 'Sync folder')).then((x) => (x ? set({ folder: x }) : null))}>{tr('Choisir', 'Choose')}</Btn></Row>}
       {c.kind === 'webdav' && <>{f('url', tr('Adresse', 'URL'), 340)}{f('user', tr('Utilisateur', 'User'))}<Secret name="cloud" label={tr('Mot de passe', 'Password')} /></>}
@@ -477,8 +456,8 @@ function SyncPage() {
           </div>
           {snaps && <ul className="plays">{snaps.map((s) => <li key={s}><span className="grow">{s}</span><Btn small onClick={() => void confirm(tr('Restaurer cette version ?', 'Restore this version?'), tr('Elle remplacera la bibliothèque au prochain démarrage. L’actuelle est sauvegardée avant.', 'It will replace the library at next start. The current one is backed up first.'), tr('Restaurer', 'Restore')).then((ok) => (ok ? go({ op: 'cloudRestore', name: s }, () => tr('Prêt : redémarrez OpenDeck Pro.', 'Ready: restart OpenDeck Pro.')) : null))}>{tr('Restaurer', 'Restore')}</Btn></li>)}{!snaps.length && <li>{tr('Aucune version en ligne.', 'No version online.')}</li>}</ul>}
           <h3>{tr('Fichiers musicaux', 'Music files')}</h3>
-          <div className="checks">{crates.map((k) => <label className="check" key={k.id}><input type="checkbox" checked={sel.includes(k.id)} onChange={(e) => setSel(e.target.checked ? [...sel, k.id] : sel.filter((x) => x !== k.id))} />{k.name} <small>{k.count}</small></label>)}{!crates.length && <small>{tr('Créez une crate pour choisir quoi envoyer.', 'Create a crate to choose what to send.')}</small>}</div>
-          <div className="line"><Btn disabled={!sel.length} onClick={() => void go<{ sent: number; kept: number }>({ op: 'cloudPushFiles', crates: sel }, (r) => tr(`${r.sent} morceaux envoyés, ${r.kept} déjà en ligne`, `${r.sent} tracks sent, ${r.kept} already online`))}>{tr('Envoyer ces crates', 'Send these crates')}</Btn><Btn onClick={() => void go<{ received: number; rejected: number }>({ op: 'cloudPullFiles' }, (r) => tr(`${r.received} morceaux reçus${r.rejected ? `, ${r.rejected} refusés` : ''}`, `${r.received} tracks received${r.rejected ? `, ${r.rejected} rejected` : ''}`))}>{tr('Récupérer ce qui manque', 'Get what is missing')}</Btn></div>
+          <div className="checks">{crates.map((k) => <label className="check" key={k.id}><input type="checkbox" checked={sel.includes(k.id)} onChange={(e) => setSel(e.target.checked ? [...sel, k.id] : sel.filter((x) => x !== k.id))} />{k.name} <small>{k.count}</small></label>)}{!crates.length && <small>{tr('Créez une playlist pour choisir quoi envoyer.', 'Create a playlist to choose what to send.')}</small>}</div>
+          <div className="line"><Btn disabled={!sel.length} onClick={() => void go<{ sent: number; kept: number }>({ op: 'cloudPushFiles', crates: sel }, (r) => tr(`${r.sent} morceaux envoyés, ${r.kept} déjà en ligne`, `${r.sent} tracks sent, ${r.kept} already online`))}>{tr('Envoyer ces playlists', 'Send these playlists')}</Btn><Btn onClick={() => void go<{ received: number; rejected: number }>({ op: 'cloudPullFiles' }, (r) => tr(`${r.received} morceaux reçus${r.rejected ? `, ${r.rejected} refusés` : ''}`, `${r.received} tracks received${r.rejected ? `, ${r.rejected} rejected` : ''}`))}>{tr('Récupérer ce qui manque', 'Get what is missing')}</Btn></div>
         </>
       )}
     </>
@@ -516,7 +495,7 @@ function AboutPage() {
       <p className="lead">{tr('Logiciel libre sous licence MIT. Tout se passe sur votre ordinateur : pas de compte, pas d’abonnement, aucune donnée envoyée.', 'Free software under the MIT licence. Everything happens on your computer: no account, no subscription, no data sent.')}</p>
       <dl><dt>{tr('Moteur', 'Engine')}</dt><dd>{num(rate / 1000, 1)} kHz, 32 bits {tr('flottants', 'float')}</dd><dt>{tr('Effets', 'Effects')}</dt><dd>{n}</dd><dt>FFmpeg</dt><dd>{catalog().ffmpeg ? tr('présent', 'found') : tr('absent : MP3 en sortie et vidéo indisponibles', 'missing: MP3 output and video unavailable')}</dd><dt>{tr('Contrôleurs', 'Controllers')}</dt><dd>{catalog().hardware ? tr('USB et MIDI', 'USB and MIDI') : tr('simulateur seulement', 'simulator only')}</dd></dl>
       <h3>{tr('Composants', 'Components')}</h3>
-      <p className="lead">Signalsmith Stretch (MIT), Symphonia (MPL-2.0), ONNX Runtime (MIT), SQLite, Tauri, cpal, midir, hidapi, React, Lucide, Barlow (OFL).</p>
+      <p className="lead">Signalsmith Stretch (MIT), Symphonia (MPL-2.0), ONNX Runtime (MIT), SQLite, Tauri, cpal, midir, hidapi, React, Lucide (ISC), Geist (OFL-1.1).</p>
       <p className="hint">{tr('Serato, Traktor, rekordbox, VirtualDJ et Hercules sont des marques de leurs propriétaires. OpenDeck Pro n’est lié à aucun d’eux.', 'Serato, Traktor, rekordbox, VirtualDJ and Hercules are trademarks of their owners. OpenDeck Pro is not affiliated with any of them.')}</p>
     </>
   );

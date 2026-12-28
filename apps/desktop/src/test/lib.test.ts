@@ -34,6 +34,7 @@ describe('format', () => {
     expect(beats(0.03125)).toBe('1/32');
     expect(beats(16)).toBe('16');
     expect(duration(3 * 3600 + 5 * 60)).toBe('3 h 05');
+    expect(duration(8 * 3600 - 10)).toBe('8 h 00');
     expect(fileName('C:\\Musique\\a.mp3')).toBe('a.mp3');
     expect(fileName('/m/a.mp3')).toBe('a.mp3');
   });

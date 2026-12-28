@@ -17,8 +17,8 @@ export function time(sec: number, tenths = false): string {
 }
 
 export function duration(sec: number): string {
-  const h = Math.floor(sec / 3600);
-  const m = Math.round((sec % 3600) / 60);
+  const all = Math.round(sec / 60);
+  const [h, m] = [Math.floor(all / 60), all % 60];
   return h ? tr(`${h} h ${String(m).padStart(2, '0')}`, `${h} h ${String(m).padStart(2, '0')} m`) : `${m} min`;
 }
 

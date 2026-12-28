@@ -1,31 +1,82 @@
 import { useEffect, useState } from 'react';
 import { blob } from './transport';
 
-const cache = new Map<number, Promise<string | null>>();
+type Url = Promise<string | null>;
 
-/** Pochette en URL locale ; les plus anciennes sont libérées. */
-export function blobUrl(id: number): Promise<string | null> {
-  const hit = cache.get(id);
-  if (hit) return hit;
-  const p = blob({ blob: 'cover', id }).then((b) => (b ? URL.createObjectURL(new Blob([b])) : null)).catch(() => null);
-  cache.set(id, p);
-  if (cache.size > 200) {
-    const [old, url] = cache.entries().next().value ?? [];
-    if (old !== undefined) cache.delete(old);
-    void url?.then((u) => u && URL.revokeObjectURL(u));
+/** Cache d'URL locales ; les plus anciennes sont libérées. */
+function keeper(max: number, make: (id: number) => Url) {
+  const cache = new Map<number, Url>();
+  return (id: number): Url => {
+    const hit = cache.get(id);
+    if (hit) return hit;
+    const p = make(id).catch(() => null);
+    cache.set(id, p);
+    if (cache.size > max) {
+      const [old, url] = cache.entries().next().value ?? [];
+      if (old !== undefined) cache.delete(old);
+      void url?.then((u) => u && URL.revokeObjectURL(u));
+    }
+    return p;
+  };
+}
+const file = async (id: number) => {
+  const b = await blob({ blob: 'cover', id });
+  return b && new Blob([b]);
+};
+
+export const blobUrl = keeper(60, async (id) => {
+  const b = await file(id);
+  return b && URL.createObjectURL(b);
+});
+
+/** Au plus quatre lectures à la fois : un défilement rapide ne doit pas faire la queue devant les decks. */
+const MAX = 4;
+let running = 0;
+const line: (() => void)[] = [];
+async function turn<T>(f: () => Promise<T>): Promise<T> {
+  if (running >= MAX) await new Promise<void>((ok) => line.push(ok));
+  running++;
+  try {
+    return await f();
+  } finally {
+    running--;
+    line.shift()?.();
   }
-  return p;
 }
 
-export function useCover(id: number | null): string | null {
+/** Vignette : une pochette de 3000 pixels par ligne de liste remplirait la mémoire. */
+const sized = (px: number, max: number) => keeper(max, (id) => turn(async () => {
+  const b = await file(id);
+  if (!b) return null;
+  const full = await createImageBitmap(b);
+  const k = Math.min(1, px / Math.min(full.width, full.height));
+  const c = document.createElement('canvas');
+  [c.width, c.height] = [Math.max(1, Math.round(full.width * k)), Math.max(1, Math.round(full.height * k))];
+  const g = c.getContext('2d');
+  if (!g) return null;
+  g.imageSmoothingQuality = 'high';
+  g.drawImage(full, 0, 0, c.width, c.height);
+  full.close();
+  const small = await new Promise<Blob | null>((ok) => c.toBlob(ok, 'image/jpeg', 0.85));
+  return small && URL.createObjectURL(small);
+}));
+const thumbUrl = sized(64, 600);
+const cardUrl = sized(300, 200);
+
+function useUrl(id: number | null, get: (id: number) => Url, wait: number): string | null {
   const [v, setV] = useState<{ id: number; url: string | null } | null>(null);
   useEffect(() => {
     if (id === null) return;
     let live = true;
-    void blobUrl(id).then((url) => live && setV({ id, url }));
+    const t = setTimeout(() => void get(id).then((url) => live && setV({ id, url })), wait);
     return () => {
       live = false;
+      clearTimeout(t);
     };
-  }, [id]);
+  }, [id, get, wait]);
   return v && v.id === id ? v.url : null;
 }
+export const useCover = (id: number | null) => useUrl(id, blobUrl, 0);
+/** Un court délai : une ligne qui ne fait que passer pendant le défilement ne lit rien. */
+export const useThumb = (id: number | null) => useUrl(id, thumbUrl, 60);
+export const useCard = (id: number | null) => useUrl(id, cardUrl, 60);

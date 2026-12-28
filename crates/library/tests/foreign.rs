@@ -308,7 +308,7 @@ fn tag_fixes_apply_and_undo() {
     let d = tempfile::tempdir().unwrap();
     let l = Library::in_memory().unwrap();
     let s = |v: &str| Some(v.to_string());
-    let mut add = |file: &str, artist: &str, title: &str, genre: &str, album: &str| {
+    let add = |file: &str, artist: &str, title: &str, genre: &str, album: &str| {
         let p = wav(d.path(), file);
         tags::write(
             &p,

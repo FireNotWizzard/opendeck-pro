@@ -33,3 +33,13 @@ export function relation(a: Cam, b: Cam): Relation {
 export const hue = (c: Cam) => ((c.n - 1) * 30 + 170) % 360;
 export const keyColor = (c: Cam | null, day = false) =>
   c ? `oklch(${day ? 0.5 : c.minor ? 0.72 : 0.82} ${c.minor ? 0.13 : 0.15} ${hue(c)})` : 'var(--dim)';
+
+/** Plus petite transposition, en demi-tons, qui rend `mine` compatible avec `ref` ; 0 si elle l'est déjà. */
+export function matchShift(mine: Cam, ref: Cam): number {
+  const good = (s: number, r: Relation[]) => r.includes(relation(ref, shift(mine, s)));
+  for (const s of [0, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5, 6]) if (good(s, s ? ['same', 'relative', 'next'] : ['same', 'relative', 'next', 'boost'])) return s;
+  return 0;
+}
+
+/** Tonique en classe de hauteur : 0 = do, 9 = la. */
+export const tonic = (c: Cam) => ((((c.minor ? 9 : 0) + (c.n - 8) * 7) % 12) + 12) % 12;

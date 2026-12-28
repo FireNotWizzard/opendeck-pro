@@ -9,7 +9,7 @@ import { num, tr } from '../lib/i18n';
 import { confirm, fail, menuUnder, openMenu, pick, prompt, toast, type MenuItem } from '../lib/overlay';
 import { usePrefs } from '../lib/prefs';
 import { job, run, useApp, useStore } from '../lib/store';
-import { SECTION_COLORS, useDeckPaint } from '../lib/theme';
+import { CANVAS_FONT, SECTION_COLORS, useDeckPaint } from '../lib/theme';
 import {
   PARAMS, clipEnd, clipLen, emptyAutomation, getCurve, projectLen, setCurve, snapTo, split, trimStart, valueAt, type ParamId,
 } from '../lib/timeline';
@@ -247,7 +247,7 @@ export function TimelineView({ children }: { children: React.ReactNode }) {
     const ink = day ? '20,22,26' : '255,255,255';
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.clearRect(0, 0, cv.width, cv.height);
-    g.font = `500 ${11 * dpr}px "Barlow Condensed", sans-serif`;
+    g.font = `400 ${10.5 * dpr}px ${CANVAS_FONT}`;
     g.textBaseline = 'middle';
     const step = [1, 2, 5, 10, 15, 30, 60, 120, 300, 600].find((s) => s * pps > 62) ?? 1200;
     for (let t = Math.floor(x0 / pps / step) * step; t * pps < x0 + cv.clientWidth; t += step) {

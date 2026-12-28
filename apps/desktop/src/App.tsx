@@ -1,17 +1,19 @@
 import { useEffect, type CSSProperties } from 'react';
+import { Maximize2, Minimize2 } from 'lucide-react';
 import { DOCKS } from './lib/actions';
 import { listenFiles } from './lib/files';
 import { clamp } from './lib/format';
 import { setLang, tr } from './lib/i18n';
-import { installKeys } from './lib/keys';
+import { installKeys, keyLabel, keyOf } from './lib/keys';
 import { prefs, setPrefs, usePrefs } from './lib/prefs';
 import { setDecks, useApp, useStore } from './lib/store';
 import { cx } from './ui/controls';
 import { Overlays } from './ui/overlays';
 import { AssistantDock } from './views/Assistant';
-import { DeckPanel } from './views/Deck';
+import { DeckPanel, MiniDeck } from './views/Deck';
 import { DiagnosticsView } from './views/Diagnostics';
 import { FxDock } from './views/Fx';
+import { JamDock } from './views/Jam';
 import { Library } from './views/Library';
 import { MicDock } from './views/Mic';
 import { Mixer } from './views/Mixer';
@@ -29,18 +31,21 @@ function resize(e: React.PointerEvent): void {
   const [y, h] = [e.clientY, prefs().dockHeight];
   const el = e.currentTarget;
   el.setPointerCapture(e.pointerId);
-  const move = (m: Event) => setPrefs({ dockHeight: clamp(h + y - (m as PointerEvent).clientY, 160, window.innerHeight * 0.7) });
+  const move = (m: Event) => setPrefs({ dockHeight: clamp(h + y - (m as PointerEvent).clientY, 180, window.innerHeight * 0.7) });
   el.addEventListener('pointermove', move);
   el.addEventListener('pointerup', () => el.removeEventListener('pointermove', move), { once: true });
 }
 
 function Dock() {
   const dock = usePrefs((s) => s.dock);
+  const tall = usePrefs((s) => s.tall);
   const lib = dock === 'library';
+  const size = tall ? tr('Réafficher les platines', 'Show the decks again') : tr('Agrandir ce panneau', 'Enlarge this panel');
   return (
     <div className="dock">
       <nav className="dock-tabs" role="tablist" aria-label={tr('Panneaux', 'Panels')} onPointerDown={resize}>
         {DOCKS.map((d) => <button type="button" role="tab" aria-selected={dock === d.id} className={cx(dock === d.id && 'on')} key={d.id} onClick={() => setPrefs({ dock: d.id })}>{tr(d.fr, d.en)}</button>)}
+        <button type="button" className={cx('icon', tall && 'on')} aria-label={size} aria-pressed={tall} title={`${size} (${keyLabel(keyOf('tall'))})`} onClick={() => setPrefs({ tall: !tall })}>{tall ? <Minimize2 size={14} /> : <Maximize2 size={14} />}</button>
       </nav>
       <div className="dock-body">
         {/* Toujours montée : le contrôleur parcourt la liste même quand un autre panneau est ouvert. */}
@@ -48,6 +53,7 @@ function Dock() {
         {dock === 'fx' && <FxDock />}
         {dock === 'sampler' && <SamplerDock />}
         {dock === 'pattern' && <PatternDock />}
+        {dock === 'jam' && <JamDock />}
         {dock === 'assistant' && <AssistantDock />}
         {dock === 'mic' && <MicDock />}
       </div>
@@ -56,6 +62,16 @@ function Dock() {
 }
 
 function Decks({ four }: { four: boolean }) {
+  const tall = usePrefs((s) => s.tall);
+  if (tall) {
+    return (
+      <main className="tall">
+        <div className="waves">{(four ? [2, 0, 1, 3] : [0, 1]).map((d) => <WaveStrip key={d} d={d} />)}</div>
+        <div className="minis">{(four ? [0, 1, 2, 3] : [0, 1]).map((d) => <MiniDeck key={d} d={d} />)}</div>
+        <Dock />
+      </main>
+    );
+  }
   return (
     <main>
       <div className="waves">{(four ? [2, 0, 1, 3] : [0, 1]).map((d) => <WaveStrip key={d} d={d} />)}</div>
