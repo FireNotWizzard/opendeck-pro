@@ -1,6 +1,6 @@
 //! `opendeck-cli` : tout ce qui se fait sans fenêtre, utilisable depuis cron ou systemd.
 
-mod mk2;
+mod controller;
 mod serve;
 
 use std::path::{Path, PathBuf};
@@ -117,10 +117,10 @@ enum Cmd {
     },
     /// Rapport de diagnostic anonymisé, avec autotest du moteur.
     Diag,
-    /// Console Hercules Mk2 : simulateur et contrôle du vrai boîtier.
-    Mk2 {
+    /// Contrôleurs : ce qu'ils envoient, modèles reconnus, contrôleur virtuel.
+    Controller {
         #[command(subcommand)]
-        cmd: mk2::Cmd,
+        cmd: controller::Cmd,
     },
     /// Sert l'application à un navigateur de cet ordinateur.
     Serve {
@@ -419,7 +419,7 @@ fn run(c: Cli) -> Res {
             app.shutdown();
             println!("{:#}", d?);
         }
-        Cmd::Mk2 { cmd } => mk2::run(cmd, &p, &out)?,
+        Cmd::Controller { cmd } => controller::run(cmd, &p, &out)?,
         Cmd::Serve { port, web, r#virtual: v } => {
             let app = App::start(p.clone(), Options { virtual_audio: v, volatile_secrets: v, batch: false })?;
             let r = serve::run(app.clone(), port, web);

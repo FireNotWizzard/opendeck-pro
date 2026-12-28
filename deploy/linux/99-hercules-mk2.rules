@@ -1,6 +1,0 @@
-# Hercules DJ Console Mk2 : accès HID sans être root, pour l'utilisateur assis devant la machine.
-# Installation : sudo ./install-udev.sh
-SUBSYSTEM=="hidraw", ATTRS{idVendor}=="06f8", ATTRS{idProduct}=="b100", TAG+="uaccess", MODE="0660", GROUP="plugdev"
-SUBSYSTEM=="hidraw", ATTRS{idVendor}=="06f8", ATTRS{idProduct}=="b000", TAG+="uaccess", MODE="0660", GROUP="plugdev"
-SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="06f8", ATTR{idProduct}=="b100", TAG+="uaccess", MODE="0660", GROUP="plugdev"
-SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="06f8", ATTR{idProduct}=="b000", TAG+="uaccess", MODE="0660", GROUP="plugdev"

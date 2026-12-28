@@ -91,5 +91,5 @@ echo
 status || { echo "Il manque des éléments ci-dessus." >&2; exit 1; }
 echo
 echo "Prêt. Lancez ./scripts/dev.sh"
-[ "$(uname -s)" = Linux ] && echo "Contrôleur Hercules Mk2 : ./deploy/linux/install-udev.sh"
+[ "$(uname -s)" = Linux ] && echo "Contrôleur USB sans MIDI : ./deploy/linux/install-udev.sh"
 exit 0

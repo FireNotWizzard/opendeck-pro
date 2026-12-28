@@ -1,0 +1,25 @@
+# Contrôleurs DJ lus directement en USB, sans MIDI : accès pour l'utilisateur assis devant la machine, sans être root.
+# Seuls des fabricants de matériel DJ et musical sont listés : aucun clavier, aucune souris, aucune clé de sécurité.
+# Un autre fabricant : sudo ./install-udev.sh --add 1234:5678 (numéro donné par `lsusb`).
+# Le numéro 69 compte : `uaccess` n'a d'effet que si la règle passe avant 73-seat-late.rules.
+SUBSYSTEM!="hidraw", GOTO="opendeck_end"
+# Hercules, Native Instruments, Pioneer, AlphaTheta (Pioneer DJ), Numark et Denon DJ, Denon
+ATTRS{idVendor}=="06f8", TAG+="uaccess", MODE="0660", GROUP="plugdev"
+ATTRS{idVendor}=="17cc", TAG+="uaccess", MODE="0660", GROUP="plugdev"
+ATTRS{idVendor}=="08e4", TAG+="uaccess", MODE="0660", GROUP="plugdev"
+ATTRS{idVendor}=="2b73", TAG+="uaccess", MODE="0660", GROUP="plugdev"
+ATTRS{idVendor}=="15e4", TAG+="uaccess", MODE="0660", GROUP="plugdev"
+ATTRS{idVendor}=="154e", TAG+="uaccess", MODE="0660", GROUP="plugdev"
+# Reloop, Roland, Rane, Allen & Heath, Gemini, Stanton
+ATTRS{idVendor}=="200c", TAG+="uaccess", MODE="0660", GROUP="plugdev"
+ATTRS{idVendor}=="0582", TAG+="uaccess", MODE="0660", GROUP="plugdev"
+ATTRS{idVendor}=="13e5", TAG+="uaccess", MODE="0660", GROUP="plugdev"
+ATTRS{idVendor}=="22f0", TAG+="uaccess", MODE="0660", GROUP="plugdev"
+ATTRS{idVendor}=="23c7", TAG+="uaccess", MODE="0660", GROUP="plugdev"
+ATTRS{idVendor}=="103d", TAG+="uaccess", MODE="0660", GROUP="plugdev"
+# Akai, Novation, Behringer, M-Audio
+ATTRS{idVendor}=="09e8", TAG+="uaccess", MODE="0660", GROUP="plugdev"
+ATTRS{idVendor}=="1235", TAG+="uaccess", MODE="0660", GROUP="plugdev"
+ATTRS{idVendor}=="1397", TAG+="uaccess", MODE="0660", GROUP="plugdev"
+ATTRS{idVendor}=="0763", TAG+="uaccess", MODE="0660", GROUP="plugdev"
+LABEL="opendeck_end"

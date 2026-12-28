@@ -1,4 +1,4 @@
-//! Console Hercules Mk2 depuis le terminal : jouer un scénario simulé, écouter le vrai boîtier.
+//! Contrôleurs depuis le terminal : écouter ce qui est branché, jouer un scénario sur le contrôleur virtuel.
 
 use std::collections::HashMap;
 use std::sync::atomic::Ordering;
@@ -15,9 +15,11 @@ use crate::{Out, Res, STOP, text};
 
 #[derive(Subcommand)]
 pub enum Cmd {
-    /// Liste les commandes du boîtier et leurs identifiants.
+    /// Liste les modèles reconnus sans réglage.
+    Models,
+    /// Liste les commandes du contrôleur virtuel et leurs identifiants.
     Controls,
-    /// Joue des gestes sur le boîtier simulé et montre l'état du moteur après chacun.
+    /// Joue des gestes sur le contrôleur virtuel et montre l'état du moteur après chacun.
     ///
     /// Gestes : `a.play` (appui bref), `a.cue+` (enfonce), `a.cue-` (relâche), `crossfader=0` (0 à 255),
     /// `a.jog~-20` (crans), `@500` (attend 500 ms), `load:0:12` (charge le morceau 12 sur le deck 1).
@@ -28,7 +30,7 @@ pub enum Cmd {
         #[arg(long)]
         midi: bool,
     },
-    /// Affiche ce que le vrai boîtier envoie (Ctrl+C pour arrêter).
+    /// Affiche ce que les contrôleurs branchés envoient, et ce que l'application en comprend (Ctrl+C pour arrêter).
     Monitor {
         /// S'arrête tout seul après ce délai, en secondes.
         #[arg(long)]
@@ -176,7 +178,7 @@ fn monitor(seconds: Option<u64>) -> Res {
     })
     .map_err(text)?;
     hub.send(HubCmd::Monitor(true));
-    println!("Manipulez le boîtier. Ctrl+C pour arrêter.");
+    println!("Manipulez le contrôleur. Ctrl+C pour arrêter.");
     let end = seconds.map(|s| Instant::now() + Duration::from_secs(s));
     while !STOP.load(Ordering::Relaxed) && end.is_none_or(|e| Instant::now() < e) {
         std::thread::sleep(Duration::from_millis(50));
@@ -186,6 +188,12 @@ fn monitor(seconds: Option<u64>) -> Res {
 
 pub fn run(c: Cmd, p: &Paths, out: &Out) -> Res {
     match c {
+        Cmd::Models => {
+            let v = opendeck_hardware::builtin::recognised();
+            let rows: Vec<Value> = v.iter().map(|(maker, name)| json!({ "maker": maker, "name": name })).collect();
+            out.show(&json!(rows), || v.iter().map(|(m, n)| format!("{m} {n}")).collect::<Vec<_>>().join("\n"));
+            Ok(())
+        }
         Cmd::Controls => {
             let v: Vec<Value> = layout().controls.iter().map(|c| json!({ "id": c.id, "kind": c.kind })).collect();
             out.show(&json!(v), || {

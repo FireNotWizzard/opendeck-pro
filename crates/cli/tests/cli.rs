@@ -85,11 +85,19 @@ fn batch_workflow() {
     let d: Value = serde_json::from_str(&ok(cli(&data).arg("diag").output().unwrap())).unwrap();
     assert_eq!(d["selfTest"]["finite"], true);
 
-    let s = js(cli(&data).args(["mk2", "simulate", "load:0:1", "a.play", "crossfader=128", "crossfader=0", "a.pfl"]));
+    let s = js(cli(&data).args([
+        "controller",
+        "simulate",
+        "load:0:1",
+        "a.play",
+        "crossfader=128",
+        "crossfader=0",
+        "a.pfl",
+    ]));
     let changes = s["steps"].to_string();
     assert!(changes.contains("decks[1].playing = true") && changes.contains("decks[1].pfl = true"), "{changes}");
     assert!((s["state"]["crossfader"].as_f64().unwrap() + 1.0).abs() < 1e-3);
-    assert!(!cli(&data).args(["mk2", "simulate", "z.nope"]).output().unwrap().status.success());
+    assert!(!cli(&data).args(["controller", "simulate", "z.nope"]).output().unwrap().status.success());
 }
 
 struct Server(Child);

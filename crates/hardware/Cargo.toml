@@ -1,6 +1,6 @@
 [package]
 name = "opendeck-hardware"
-description = "Contrôleurs DJ : Hercules DJ Console Mk2 (HID et MIDI), MIDI Learn, scripts isolés, simulateur"
+description = "Contrôleurs DJ en MIDI et en USB : profils fournis, apprentissage, import Mixxx, scripts isolés, simulateur"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
