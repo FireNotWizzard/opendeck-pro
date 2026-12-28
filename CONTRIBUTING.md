@@ -9,7 +9,8 @@ Documentation et interface en **français** (l'interface existe aussi en anglais
   aucun appel système bloquant. Le test `crates/audio-engine/tests/realtime.rs` compte les `malloc/free`, C++ compris.
 - **SQL toujours paramétré**, chemins de fichiers toujours validés (`opendeck_library::paths`), sous-processus
   lancés avec des arguments typés, un délai maximal et jamais via un shell.
-- **Zéro télémétrie**. Aucun appel réseau sans action explicite de l'utilisateur.
+- **Zéro télémétrie**. Aucun appel réseau sans action explicite de l'utilisateur. La recherche de mise à jour ne part
+  qu'après son accord, demandé une fois.
 - Secrets (Icecast, WebDAV, S3) dans le trousseau du système uniquement, jamais dans les journaux ni en base.
 - Pas de binaire audio, de modèle ONNX ni de secret dans Git.
 - Dire honnêtement ce qui n'a pas été testé sur du vrai matériel (`docs/VALIDATION_REPORT.md`).
@@ -32,3 +33,6 @@ Lancer un seul test : `cargo test -p opendeck-engine --test engine -- smart_sync
 - Commandes moteur : énumérations serde `Copy` de `crates/audio-engine/src/commands.rs`. Tout ajout doit être
   reflété dans `apps/desktop/src/lib/types.ts` et couvert par un test.
 - Mettre à jour `PROGRESS.md` à chaque jalon.
+- Le sujet d'un commit `feat:`, `fix:`, `perf:` ou `sec:` devient une ligne des nouveautés affichées dans l'application :
+  l'écrire pour un DJ, pas pour un développeur.
+- Tout changement de l'application fusionné dans `main` publie une version. Ne fusionner que ce qui est prêt.

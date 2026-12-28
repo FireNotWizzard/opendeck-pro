@@ -46,7 +46,7 @@ React ──► lib/engine.ts ──┬── Tauri : invoke("call"), un canal p
 ```
 
 ## Permissions de la fenêtre
-La WebView n'a que cinq commandes, pas d'accès aux fichiers, au réseau ni au shell. Les fichiers sont lus par Rust à partir
+La WebView n'a que sept commandes, pas d'accès aux fichiers, au réseau ni au shell. Les fichiers sont lus par Rust à partir
 de chemins choisis dans la boîte de dialogue du système. La fenêtre des visuels ne peut que lire.
 
 ## Fabrication

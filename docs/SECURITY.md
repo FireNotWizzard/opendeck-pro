@@ -15,19 +15,23 @@ ticket public. Joignez la version, le système et, si possible, un fichier qui r
 | Chemin malveillant (`../`, lien symbolique, nom réservé Windows) | Tout chemin d'écriture passe par `opendeck_library::paths` | `crates/library/src/paths.rs`, `crates/audio-engine/src/recorder.rs` |
 | Injection SQL | Requêtes préparées seulement, champs des playlists intelligentes pris dans une liste fermée | `crates/library/tests` |
 | Injection de commande | FFmpeg est lancé sans shell, avec une liste d'arguments, un délai maximal, une mémoire bornée et `file` et `pipe` comme seuls protocoles | `crates/audio-engine/src/decode.rs` |
-| Interface compromise | Cinq commandes exposées, pas d'accès au disque ni au shell, prototypes figés, fenêtre des visuels en lecture seule | `apps/desktop/src-tauri/capabilities`, `src/main.rs` |
+| Interface compromise | Sept commandes exposées, pas d'accès au disque ni au shell, prototypes figés, fenêtre des visuels en lecture seule | `apps/desktop/src-tauri/capabilities`, `src/main.rs` |
 | Script de contrôleur hostile | Rhai sans fichier, réseau ni horloge, nombre d'opérations borné | `crates/hardware/tests` |
 | Site web qui vise le serveur de développement | Écoute sur `127.0.0.1`, en-têtes `Host` et `Origin` vérifiés | `apps/desktop/e2e/hardware.spec.ts` |
 | Appareil du réseau local | Portail fermé par défaut, adresse à 144 bits aléatoires, expiration, taille plafonnée, contenu vérifié | `crates/app-core/tests/network.rs` |
 | Modèle ou moteur IA altéré | Téléchargement en HTTPS, SHA-256 inscrit dans le code et vérifié avant usage | `crates/stems/tests` |
+| Fausse mise à jour | Paquet signé (Ed25519) avec une clé absente du dépôt, vérifié avant installation, version signée elle aussi : impossible de faire passer une ancienne version pour une nouvelle | `src-tauri/src/update.rs`, `scripts/manifest.mjs` |
 | Fournisseur cloud curieux | Chiffrement avant l'envoi : Argon2id, puis ChaCha20-Poly1305 par blocs | `crates/app-core/tests/network.rs` |
 | Dépendance vulnérable | Versions verrouillées, `cargo audit`, `cargo deny`, `pnpm audit` à chaque envoi | `.github/workflows/ci.yml` |
 
 ## Connexions sortantes
-Aucune au démarrage, aucune en tâche de fond. Chacune suit un geste de votre part :
+Aucune sans votre accord. La recherche de mise à jour est la seule qui se répète : l'application la propose une fois, et
+elle se coupe dans *Réglages, À propos*. Les autres suivent un geste de votre part :
 
 | Geste | Destination |
 |---|---|
+| Accepter la recherche de mise à jour, puis à chaque démarrage | GitHub, qui voit une adresse IP comme pour toute page web. Ni identifiant, ni statistique |
+| Installer une mise à jour | GitHub |
 | Installer un modèle ou ONNX Runtime | GitHub, Hugging Face ou NuGet, ou le miroir de votre choix |
 | Diffuser en direct | Votre serveur Icecast ou Shoutcast |
 | Synchroniser | Votre serveur WebDAV ou S3 |
@@ -51,6 +55,7 @@ configuration audio et des mesures, rien d'autre. Relisez-le avant de l'envoyer 
 ## Limites connues
 - Les paquets ne sont **pas signés** par un certificat payant : Windows et macOS affichent un avertissement. Vérifiez la
   somme SHA-256 publiée avec chaque version.
+- Les mises à jour, elles, sont signées. Mais la toute première installation ne peut se vérifier que par cette somme.
 - L'analyse des dépendances signale des paquets « non maintenus » apportés par Tauri et `keyring`, sans faille connue.
 - Aucun audit externe n'a été fait.
 

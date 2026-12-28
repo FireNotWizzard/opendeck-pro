@@ -31,6 +31,9 @@ Prenez le paquet de votre système dans
 Les avertissements de Windows et de macOS viennent de l'absence de certificat payant. Comparez la somme avec
 `SHA256SUMS` pour vérifier que le fichier est intact.
 
+Ensuite, l'application **se met à jour d'un clic** : elle prévient quand une version plus récente existe, si vous
+l'acceptez.
+
 **FFmpeg** est facultatif : il sert à l'export MP3, à la vidéo et aux formats rares.
 
 ## Premiers pas
