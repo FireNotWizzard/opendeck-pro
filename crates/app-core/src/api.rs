@@ -11,6 +11,7 @@ use opendeck_analyzer::queue::Priority;
 use opendeck_engine::commands::EngineCmd;
 use opendeck_engine::encode::AudioFormat;
 use opendeck_engine::fx::{PRESETS, param_names};
+use opendeck_engine::jam::PATCHES;
 use opendeck_engine::pattern::{PATTERNS, STEPS, TRACKS};
 use opendeck_engine::synth::DRUM_NAMES;
 use opendeck_engine::timeline::{Project, TransitionStyle};
@@ -780,7 +781,7 @@ impl App {
             .iter()
             .map(|p| json!({ "id": p.id, "name": p.name, "category": p.category, "setup": p.setup, "params": param_names(p.setup.kind) }))
             .collect();
-        json!({ "fx": fx, "drums": DRUM_NAMES, "pattern": { "tracks": TRACKS, "steps": STEPS, "count": PATTERNS },
+        json!({ "fx": fx, "drums": DRUM_NAMES, "synths": PATCHES.map(|p| p.name), "pattern": { "tracks": TRACKS, "steps": STEPS, "count": PATTERNS },
             "mk2": layout(), "ffmpeg": opendeck_engine::decode::ffmpeg_path().is_some(),
             "hardware": cfg!(feature = "hardware"), "paths": { "recordings": self.paths.recordings(), "music": self.paths.music } })
     }

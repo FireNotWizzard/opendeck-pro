@@ -771,7 +771,7 @@ mod tests {
                     stems: None,
                     gain_db: 0.0,
                     cue_sec: 0.0,
-                    hotcues: [None; 8],
+                    hotcues: [None; crate::NUM_HOTCUES],
                 },
             );
             h.deck(0, DeckCmd::Play);

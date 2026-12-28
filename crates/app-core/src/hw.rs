@@ -291,7 +291,11 @@ impl App {
         let slots = self.decks.lock();
         let m = self.mirror.lock();
         for (i, d) in st.decks.iter().enumerate() {
-            let hot = slots[i].cues.iter().filter(|c| c.kind == CueKind::Hot).fold(0u8, |a, c| a | 1u8 << (c.idx & 7));
+            let hot = slots[i]
+                .cues
+                .iter()
+                .filter(|c| c.kind == CueKind::Hot && c.idx < 8)
+                .fold(0u8, |a, c| a | 1u8 << (c.idx & 7));
             v.decks[i] = DeckView {
                 loaded: d.load_id > 0,
                 playing: d.playing,
