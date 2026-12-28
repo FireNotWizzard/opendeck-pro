@@ -10,8 +10,11 @@ use std::time::{Duration, Instant};
 use hidapi::HidApi;
 use midir::{Ignore, MidiInput, MidiInputConnection, MidiOutput, MidiOutputConnection};
 
-use crate::hub::{DeviceStatus, In};
+use crate::hub::{DeviceStatus, HidInfo, In, Link};
+use crate::mapping::UsbId;
 use crate::mk2::layout;
+
+type Wanted = Arc<Mutex<Vec<UsbId>>>;
 
 /// Recherche de contrôleurs. Tous les accès passent par un seul fil, qui vit autant que le processus :
 /// sur macOS, le gestionnaire HID et le client CoreMIDI restent attachés à la boucle d'événements du
@@ -20,10 +23,13 @@ pub struct Scanner {
     id: u64,
     now: Arc<AtomicBool>,
     ctl: Sender<Ctl>,
+    /// Appareils sans MIDI que les profils de l'utilisateur demandent d'ouvrir.
+    wanted: Wanted,
 }
 
 enum Ctl {
-    Add { id: u64, tx: Sender<In>, now: Arc<AtomicBool> },
+    Add { id: u64, tx: Sender<In>, now: Arc<AtomicBool>, wanted: Wanted },
+    List { reply: Sender<Vec<HidInfo>> },
     Remove { id: u64, done: Sender<()> },
 }
 
@@ -58,8 +64,11 @@ fn serve(rx: &Receiver<Ctl>) {
             rx.recv_timeout(Duration::from_millis(50))
         };
         match msg {
-            Ok(Ctl::Add { id, tx, now }) => {
-                let (hid, midi) = (HidScan::new(tx.clone()), MidiScan::new(tx));
+            Ok(Ctl::List { reply }) => {
+                let _ = reply.send(list_hid());
+            }
+            Ok(Ctl::Add { id, tx, now, wanted }) => {
+                let (hid, midi) = (HidScan::new(tx.clone(), wanted), MidiScan::new(tx));
                 watches.push(Watch { id, now, last: Instant::now(), hid, midi });
             }
             Ok(Ctl::Remove { id, done }) => {
@@ -83,9 +92,19 @@ impl Scanner {
     pub fn start(tx: Sender<In>) -> std::io::Result<Self> {
         static NEXT: AtomicU64 = AtomicU64::new(1);
         let (id, now) = (NEXT.fetch_add(1, Ordering::Relaxed), Arc::new(AtomicBool::new(true)));
-        let ctl = service()?;
-        ctl.send(Ctl::Add { id, tx, now: now.clone() }).map_err(std::io::Error::other)?;
-        Ok(Self { id, now, ctl })
+        let (ctl, wanted) = (service()?, Wanted::default());
+        ctl.send(Ctl::Add { id, tx, now: now.clone(), wanted: wanted.clone() }).map_err(std::io::Error::other)?;
+        Ok(Self { id, now, ctl, wanted })
+    }
+
+    pub fn want(&self, ids: Vec<UsbId>) {
+        *self.wanted.lock().unwrap_or_else(PoisonError::into_inner) = ids;
+        self.rescan();
+    }
+
+    /// Appareils HID branchés, hors claviers, souris et clés de sécurité.
+    pub fn list(&self, reply: Sender<Vec<HidInfo>>) {
+        let _ = self.ctl.send(Ctl::List { reply });
     }
 
     pub fn rescan(&self) {
@@ -103,8 +122,62 @@ impl Drop for Scanner {
     }
 }
 
+/// Saisie et sécurité : jamais ouverts, jamais proposés, même si un profil importé les nomme.
+fn private(d: &hidapi::DeviceInfo) -> bool {
+    matches!((d.usage_page(), d.usage()), (0x01, 0x02 | 0x06 | 0x07) | (0x0D, _) | (0xF1D0, _))
+}
+
+fn hid_name(d: &hidapi::DeviceInfo) -> String {
+    let clean = |s: Option<&str>| s.unwrap_or("").trim().to_string();
+    let (maker, product) = (clean(d.manufacturer_string()), clean(d.product_string()));
+    if product.is_empty() {
+        format!("USB {:04x}:{:04x}", d.vendor_id(), d.product_id())
+    } else if maker.is_empty() || product.to_lowercase().starts_with(&maker.to_lowercase()) {
+        product
+    } else {
+        format!("{maker} {product}")
+    }
+}
+
+/// Parcours complet, seulement quand l'utilisateur le demande.
+fn list_hid() -> Vec<HidInfo> {
+    HidApi::disable_device_discovery();
+    let Ok(mut api) = HidApi::new() else { return vec![] };
+    if api.add_devices(0, 0).is_err() {
+        return vec![];
+    }
+    let id = |d: &hidapi::DeviceInfo| UsbId { vendor: d.vendor_id(), product: d.product_id() };
+    // Un récepteur sans fil regroupe souvent souris et clavier sous le même identifiant : on l'écarte en entier.
+    let hidden: Vec<UsbId> = api.device_list().filter(|d| private(d)).map(id).collect();
+    let mut v: Vec<HidInfo> = vec![];
+    for d in api.device_list() {
+        let usb = id(d);
+        if usb.vendor > 0 && !hidden.contains(&usb) && !v.iter().any(|x| x.usb == usb) {
+            v.push(HidInfo { usb, name: hid_name(d) });
+        }
+    }
+    v.sort_by(|a, b| a.name.cmp(&b.name));
+    v
+}
+
+/// Vrai si le descripteur de l'appareil numérote ses rapports : leur premier octet n'est alors pas une donnée.
+fn numbered(desc: &[u8]) -> bool {
+    let mut i = 0;
+    while let Some(b) = desc.get(i) {
+        if b & 0xFC == 0x84 {
+            return true;
+        }
+        i += match b {
+            0xFE => 3 + desc.get(i + 1).copied().unwrap_or(0) as usize,
+            _ => 1 + [0, 1, 2, 4][(b & 3) as usize],
+        };
+    }
+    false
+}
+
 struct HidScan {
     tx: Sender<In>,
+    wanted: Wanted,
     api: Option<HidApi>,
     /// Appareils ouverts : le drapeau passe à faux quand la lecture s'arrête, ou pour l'arrêter.
     open: HashMap<String, (Arc<AtomicBool>, JoinHandle<()>)>,
@@ -121,33 +194,41 @@ impl Drop for HidScan {
 }
 
 impl HidScan {
-    fn new(tx: Sender<In>) -> Self {
-        // Seul le fabricant du Mk2 est énuméré ensuite (`scan`).
+    fn new(tx: Sender<In>, wanted: Wanted) -> Self {
+        // Seuls les contrôleurs connus ou demandés sont énumérés ensuite (`scan`).
         HidApi::disable_device_discovery();
         let api = HidApi::new().map_err(|e| tracing::warn!(error = %e, "HID indisponible")).ok();
-        Self { tx, api, open: HashMap::new() }
+        Self { tx, wanted, api, open: HashMap::new() }
     }
 
     fn scan(&mut self) {
         let Some(api) = &mut self.api else { return };
         let l = layout();
-        // Un seul fabricant est interrogé : on n'ouvre jamais claviers ni clés de sécurité.
-        if api.reset_devices().is_err() || api.add_devices(l.usb.vendor, 0).is_err() {
+        let driver = |u: &UsbId| u.vendor == l.usb.vendor && l.usb.products.contains(&u.product);
+        let mut ids: Vec<UsbId> = l.usb.products.iter().map(|p| UsbId { vendor: l.usb.vendor, product: *p }).collect();
+        ids.extend(self.wanted.lock().unwrap_or_else(PoisonError::into_inner).iter().filter(|u| !driver(u)));
+        // Chaque appareil est nommé : on n'ouvre jamais claviers ni clés de sécurité.
+        if api.reset_devices().is_err() {
             return;
         }
+        for u in &ids {
+            let _ = api.add_devices(u.vendor, u.product);
+        }
         self.open.retain(|_, (alive, _)| alive.load(Ordering::Acquire));
-        let found: Vec<_> = api.device_list().filter(|d| l.usb.products.contains(&d.product_id())).cloned().collect();
+        let found: Vec<_> = api.device_list().filter(|d| !private(d)).cloned().collect();
         for d in found {
             let key = format!("hid:{}", d.path().to_string_lossy());
             if self.open.contains_key(&key) {
                 continue;
             }
+            let usb = UsbId { vendor: d.vendor_id(), product: d.product_id() };
+            let own = driver(&usb);
             let mut status = DeviceStatus {
-                name: l.name.clone(),
+                name: if own { l.name.clone() } else { hid_name(&d) },
                 transport: "hid".into(),
                 connected: true,
-                profile: None,
-                problem: None,
+                usb: (!own).then_some(usb),
+                ..DeviceStatus::default()
             };
             match d.open_device(api) {
                 Ok(dev) => {
@@ -155,11 +236,16 @@ impl HidScan {
                     let (otx, orx) = channel::<Vec<u8>>();
                     let (tx, a, k) = (self.tx.clone(), alive.clone(), key.clone());
                     let spawned = std::thread::Builder::new()
-                        .name("odp-mk2-hid".into())
+                        .name("odp-hid".into())
                         .spawn(move || hid_loop(&dev, &k, &tx, &orx, &a));
                     if let Ok(thread) = spawned {
                         self.open.insert(key.clone(), (alive, thread));
-                        let _ = self.tx.send(In::Opened { key, status, out: otx, mk2_hid: true });
+                        let _ = self.tx.send(In::Opened {
+                            key,
+                            status,
+                            out: otx,
+                            link: if own { Link::Driver } else { Link::Hid },
+                        });
                     }
                 }
                 Err(e) => {
@@ -177,17 +263,21 @@ impl HidScan {
 }
 
 fn hid_loop(dev: &hidapi::HidDevice, key: &str, tx: &Sender<In>, out: &Receiver<Vec<u8>>, alive: &AtomicBool) {
-    let mut buf = [0u8; 64];
+    let mut buf = [0u8; 1_024];
+    let numbered = {
+        let mut desc = [0u8; 4_096];
+        dev.get_report_descriptor(&mut desc).is_ok_and(|n| numbered(&desc[..n.min(4_096)]))
+    };
     while alive.load(Ordering::Acquire) {
         while let Ok(f) = out.try_recv() {
             if let Err(e) = dev.write(&f) {
-                tracing::debug!(error = %e, "voyants Mk2 non transmis");
+                tracing::debug!(error = %e, "voyants non transmis");
             }
         }
         match dev.read_timeout(&mut buf, 4) {
             Ok(0) => {}
             Ok(n) => {
-                if tx.send(In::Hid { key: key.into(), data: buf[..n].to_vec() }).is_err() {
+                if tx.send(In::Hid { key: key.into(), data: buf[..n].to_vec(), numbered }).is_err() {
                     break;
                 }
             }
@@ -250,8 +340,7 @@ impl MidiScan {
                 name: name.clone(),
                 transport: "midi".into(),
                 connected: true,
-                profile: None,
-                problem: None,
+                ..DeviceStatus::default()
             };
             match conn {
                 Ok(c) => {
@@ -261,7 +350,7 @@ impl MidiScan {
                         let _ =
                             std::thread::Builder::new().name("odp-midi-out".into()).spawn(move || midi_out(out, &orx));
                     }
-                    let _ = self.tx.send(In::Opened { key: k, status, out: otx, mk2_hid: false });
+                    let _ = self.tx.send(In::Opened { key: k, status, out: otx, link: Link::Midi });
                 }
                 Err(e) => {
                     status.connected = false;
@@ -303,6 +392,14 @@ fn midi_out(mut c: MidiOutputConnection, rx: &Receiver<Vec<u8>>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn report_numbers_are_read_from_the_descriptor() {
+        // Page fabricant, un rapport numéroté 1 ; puis le même sans numéro, avec 0x85 comme simple donnée.
+        assert!(numbered(&[0x06, 0x00, 0xFF, 0x09, 0x01, 0xA1, 0x01, 0x85, 0x01, 0x75, 0x08, 0xC0]));
+        assert!(!numbered(&[0x06, 0x85, 0xFF, 0x09, 0x85, 0xA1, 0x01, 0x75, 0x08, 0xC0]));
+        assert!(!numbered(&[]));
+    }
 
     /// Plusieurs recherches qui démarrent et s'arrêtent depuis des fils différents : sur macOS, c'est ce qui
     /// arrêtait brutalement le processus quand chacune avait son propre fil.

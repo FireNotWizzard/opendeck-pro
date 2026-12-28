@@ -19,6 +19,7 @@ tracing.workspace = true
 rhai = { version = "1.27", default-features = false, features = ["std", "sync", "no_module", "no_custom_syntax", "no_time", "serde"] }
 hidapi = { version = "2.6", optional = true }
 midir = { version = "0.11", optional = true }
+quick-xml = "0.43"
 
 [lints]
 workspace = true

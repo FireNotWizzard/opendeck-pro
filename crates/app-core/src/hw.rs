@@ -5,7 +5,7 @@ use std::sync::Arc;
 use opendeck_engine::commands::{BusId, DeckCmd, EngineCmd, FxCmd, MixerCmd, PatternCmd, SamplerCmd, SyncMode};
 use opendeck_engine::shared::EngineState;
 use opendeck_hardware::action::{Action, ActionEvent, AppView, DeckView, Value};
-use opendeck_hardware::hub::{DeviceStatus, Hub, HubCmd, HwEvent, SimTransport};
+use opendeck_hardware::hub::{DeviceStatus, Hub, HubCmd, HwEvent, SimTransport, Support};
 use opendeck_hardware::mk2::ButtonMode;
 use opendeck_library::model::CueKind;
 use serde::Serialize;
@@ -66,6 +66,8 @@ impl App {
                     for x in d.iter().filter(|x| !old.iter().any(|o| o == *x)) {
                         match &x.problem {
                             Some(p) => app.toast(Level::Warning, format!("{} : {p}", x.name)),
+                            // L'interface propose elle-même de le configurer.
+                            None if x.support == Support::None => {}
                             None => {
                                 app.toast(Level::Success, format!("{} {}", x.name, app.tr("connecté", "connected")))
                             }
@@ -73,10 +75,12 @@ impl App {
                     }
                     app.touch();
                 }
-                HwEvent::Learned(l) => {
+                HwEvent::Learned(d, l) => {
                     app.hw.lock().learning = false;
                     let j = |v: serde_json::Result<serde_json::Value>| v.unwrap_or_default();
                     app.bus.emit(&Event::Learned {
+                        device: d.name,
+                        usb: d.usb.map(String::from),
                         source: j(serde_json::to_value(l.source)),
                         kind: j(serde_json::to_value(l.kind)),
                     });
@@ -108,7 +112,7 @@ impl App {
         {
             let mut h = self.hw.lock();
             match &c {
-                HubCmd::Learn(on) => h.learning = *on,
+                HubCmd::Learn(need) => h.learning = need.is_some(),
                 HubCmd::Monitor(on) => h.monitor = *on,
                 HubCmd::Simulator(t) => h.simulator = *t,
                 _ => {}
@@ -301,6 +305,8 @@ impl App {
                 keylock: d.keylock,
                 hotcues: hot,
                 loop_active: d.loop_active,
+                quantize: d.quantize,
+                slip: d.slip,
                 fx: m.fx[i].iter().enumerate().fold(0, |a, (k, f)| a | u8::from(f.on) << k),
                 kills: d.eq_kill,
                 pfl: d.pfl,

@@ -3860,6 +3860,7 @@ version = "0.1.0"
 dependencies = [
  "hidapi",
  "midir",
+ "quick-xml 0.43.0",
  "rhai",
  "serde",
  "serde_json",

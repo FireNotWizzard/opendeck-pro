@@ -1,4 +1,4 @@
-//! Profils MIDI déclaratifs : sources, courbes, encodeurs, reprise en douceur, voyants.
+//! Profils déclaratifs, MIDI ou USB : sources, courbes, encodeurs, reprise en douceur, voyants.
 
 use std::collections::HashMap;
 
@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::action::{Action, ActionEvent, AppView, Value};
 
-/// Origine d'un message MIDI, indépendante de sa valeur.
+/// Origine d'un geste, indépendante de sa valeur : message MIDI ou champ d'un rapport USB HID.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum Source {
@@ -26,6 +26,32 @@ pub enum Source {
     PitchBend {
         channel: u8,
     },
+    /// Contrôleur sans MIDI : champ de `size` bits, poids faible en premier, à partir du bit `bit` du rapport.
+    /// `max` est la butée haute d'une commande absolue, 0 pour un bouton ou un compteur.
+    Hid {
+        report: u8,
+        bit: u16,
+        size: u8,
+        #[serde(default)]
+        max: u32,
+    },
+}
+
+/// Valeur d'un champ HID ; `None` s'il dépasse du rapport reçu.
+pub fn hid_field(data: &[u8], bit: u16, size: u8) -> Option<u32> {
+    let (from, size) = (bit as usize, size as usize);
+    if size == 0 || size > 32 || from + size > data.len() * 8 {
+        return None;
+    }
+    let raw = data[from / 8..(from + size).div_ceil(8)].iter().rev().fold(0u64, |a, b| a << 8 | *b as u64);
+    Some((raw >> (from % 8) & ((1u64 << size) - 1)) as u32)
+}
+
+/// Avance d'un compteur sans fin de `size` bits, en passant par zéro au plus court.
+pub fn hid_ticks(old: u32, new: u32, size: u8) -> i32 {
+    let span = 1i64 << size.min(32);
+    let d = (new as i64 - old as i64).rem_euclid(span);
+    (if d >= span / 2 { d - span } else { d }) as i32
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -157,6 +183,9 @@ pub struct Profile {
     pub name: String,
     /// Fragments de nom de port MIDI qui activent ce profil.
     pub ports: Vec<String>,
+    /// Contrôleur USB sans MIDI, `fabricant:produit` en hexadécimal. Seuls les appareils nommés ici sont ouverts.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub usb: Option<UsbId>,
     pub shift: Option<SourceOpt>,
     pub bindings: Vec<Binding>,
     pub leds: Vec<Led>,
@@ -165,6 +194,30 @@ pub struct Profile {
 }
 
 pub type SourceOpt = Source;
+
+/// Identifiant USB, écrit `17cc:1720` dans les profils.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(try_from = "String", into = "String")]
+pub struct UsbId {
+    pub vendor: u16,
+    pub product: u16,
+}
+
+impl TryFrom<String> for UsbId {
+    type Error = String;
+    fn try_from(s: String) -> Result<Self, String> {
+        let hex = |x: &str| u16::from_str_radix(x, 16).ok().filter(|n| *n > 0);
+        s.split_once(':')
+            .and_then(|(v, p)| Some(Self { vendor: hex(v)?, product: hex(p)? }))
+            .ok_or_else(|| format!("identifiant USB invalide : {s}"))
+    }
+}
+
+impl From<UsbId> for String {
+    fn from(u: UsbId) -> Self {
+        format!("{:04x}:{:04x}", u.vendor, u.product)
+    }
+}
 
 impl Profile {
     /// Lit un profil JSON externe en bornant sa taille et ses valeurs.
@@ -181,6 +234,11 @@ impl Profile {
                 && !(step.is_finite() && step.abs() <= 100.0)
             {
                 return Err("pas d'encodeur invalide".into());
+            }
+            if let Source::Hid { size, .. } = b.source
+                && !(1..=32).contains(&size)
+            {
+                return Err("champ USB invalide".into());
             }
         }
         if let Some(s) = &p.script {
@@ -277,7 +335,12 @@ pub struct Mapper {
     shift: bool,
     lit: HashMap<usize, bool>,
     script: Option<crate::script::Script>,
+    /// Dernière position transmise de chaque commande HID absolue.
+    settled: HashMap<usize, f32>,
 }
+
+/// Bruit d'un potentiomètre HID au repos, en fraction de la course.
+const HID_NOISE: f32 = 0.002;
 
 impl Mapper {
     pub fn new(profile: Profile) -> Self {
@@ -296,7 +359,57 @@ impl Mapper {
             shift: false,
             lit: HashMap::new(),
             script,
+            settled: HashMap::new(),
         }
+    }
+
+    /// Rapport d'un contrôleur sans MIDI : seuls les champs qui diffèrent du précédent, `old`, produisent une action.
+    pub fn hid(&mut self, report: u8, data: &[u8], old: Option<&[u8]>, view: &AppView) -> Vec<ActionEvent> {
+        let mut out = vec![];
+        let read = |s: Source| match s {
+            Source::Hid { report: r, bit, size, max } if r == report => {
+                let now = hid_field(data, bit, size)?;
+                Some((now, old.and_then(|o| hid_field(o, bit, size)), size, max))
+            }
+            _ => None,
+        };
+        if let Some((now, ..)) = self.profile.shift.and_then(&read) {
+            self.shift = now > 0;
+        }
+        for (i, b) in self.profile.bindings.iter().enumerate() {
+            let Some((now, was, size, max)) = read(b.source) else { continue };
+            if b.shift.is_some_and(|s| s != self.shift) {
+                continue;
+            }
+            match b.kind {
+                // Le premier rapport donne l'état de repos : il ne vaut pas un appui.
+                Kind::Button { invert } => {
+                    if was.is_some_and(|w| (w > 0) != (now > 0)) {
+                        out.push(ActionEvent::button(b.action, (now > 0) != invert));
+                    }
+                }
+                Kind::Absolute { curve, invert, soft_takeover } => {
+                    let top = if max > 0 { max } else { ((1u64 << size) - 1) as u32 };
+                    let x = (now as f32 / top as f32).min(1.0);
+                    let still = self.settled.get(&i).is_some_and(|s| (s - x).abs() < HID_NOISE && x > 0.0 && x < 1.0);
+                    if was == Some(now) || still {
+                        continue;
+                    }
+                    self.settled.insert(i, x);
+                    let v = curve.apply(if invert { 1.0 - x } else { x });
+                    if self.takeover.entry(i).or_default().feed(v, view.current(b.action).filter(|_| soft_takeover)) {
+                        out.push(ActionEvent::new(b.action, Value::Abs(v)));
+                    }
+                }
+                Kind::Relative { step, .. } => {
+                    let t = was.map_or(0, |w| hid_ticks(w, now, size));
+                    if t != 0 {
+                        out.push(ActionEvent::new(b.action, Value::Rel(t as f32 * step)));
+                    }
+                }
+            }
+        }
+        out
     }
 
     pub fn midi(&mut self, m: MidiMsg, view: &AppView) -> Vec<ActionEvent> {
@@ -368,6 +481,10 @@ impl Mapper {
     pub fn leds(&mut self, view: &AppView) -> Vec<[u8; 3]> {
         let mut out = vec![];
         for (i, l) in self.profile.leds.iter().enumerate() {
+            // Les voyants d'un contrôleur sans MIDI dépendent de chaque modèle : rien à envoyer.
+            if matches!(l.target, Source::Hid { .. }) {
+                continue;
+            }
             let on = is_lit(l.action, view);
             if self.lit.insert(i, on) == Some(on) {
                 continue;
@@ -379,6 +496,7 @@ impl Mapper {
                     [0xB0 | (channel & 15), number & 0x7F, v]
                 }
                 Source::PitchBend { channel } => [0xE0 | (channel & 15), 0, v],
+                Source::Hid { .. } => continue,
             });
         }
         out
@@ -398,7 +516,12 @@ pub fn is_lit(a: Action, v: &AppView) -> bool {
         Action::Sync { deck } => d(deck).sync,
         Action::Keylock { deck } => d(deck).keylock,
         Action::Hotcue { deck, index } => d(deck).hotcues >> index.min(7) & 1 == 1,
-        Action::LoopToggle { deck } | Action::LoopAuto { deck, .. } => d(deck).loop_active,
+        Action::Quantize { deck } => d(deck).quantize,
+        Action::Slip { deck } => d(deck).slip,
+        Action::LoopToggle { deck }
+        | Action::LoopAuto { deck, .. }
+        | Action::LoopIn { deck }
+        | Action::LoopOut { deck } => d(deck).loop_active,
         Action::FxToggle { deck, slot } => d(deck).fx >> slot.min(7) & 1 == 1,
         Action::EqKill { deck, band } => d(deck).kills >> band.min(2) & 1 == 1,
         Action::Pfl { deck } => d(deck).pfl,

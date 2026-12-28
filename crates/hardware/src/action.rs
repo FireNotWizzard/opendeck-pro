@@ -214,6 +214,8 @@ pub struct DeckView {
     pub keylock: bool,
     pub hotcues: u8,
     pub loop_active: bool,
+    pub quantize: bool,
+    pub slip: bool,
     pub fx: u8,
     /// Bit 0 = grave, 1 = médium, 2 = aigu.
     pub kills: u8,

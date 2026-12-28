@@ -6,6 +6,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
+use std::time::Duration;
 
 use opendeck_analyzer::queue::Priority;
 use opendeck_engine::commands::EngineCmd;
@@ -14,9 +15,9 @@ use opendeck_engine::fx::{PRESETS, param_names};
 use opendeck_engine::pattern::{PATTERNS, STEPS, TRACKS};
 use opendeck_engine::synth::DRUM_NAMES;
 use opendeck_engine::timeline::{Project, TransitionStyle};
-use opendeck_hardware::Profile;
 use opendeck_hardware::hub::{HubCmd, SimTransport};
 use opendeck_hardware::mk2::{SimInput, layout};
+use opendeck_hardware::{Need, builtin, mixxx};
 use opendeck_library::interop::{TracklistFormat, TracklistRow, m3u, rekordbox, serato, tracklist, traktor};
 use opendeck_library::model::{Query, SortKey, Track};
 use opendeck_library::tags::{TagEdit, cover, write as write_tags};
@@ -374,6 +375,15 @@ pub enum Request {
     },
     HwLearn {
         on: bool,
+        /// Nature de commande attendue par la fonction choisie.
+        #[serde(default)]
+        need: Need,
+    },
+    /// Appareils USB sans MIDI, listés seulement à la demande.
+    HwUsb,
+    /// Profil appliqué à un contrôleur : celui de l'utilisateur, sinon celui fourni avec l'application.
+    HwProfile {
+        name: String,
     },
     HwMonitor {
         on: bool,
@@ -390,8 +400,12 @@ pub enum Request {
         input: SimInput,
     },
     HwRescan,
-    ProfileCheck {
-        json: String,
+    /// Lit un profil OpenDeck ou un fichier de contrôleur Mixxx, sans l'enregistrer.
+    ProfileRead {
+        #[serde(default)]
+        text: Option<String>,
+        #[serde(default)]
+        path: Option<PathBuf>,
     },
     Diagnostic,
     DiagnosticSave {
@@ -438,6 +452,20 @@ fn ok<T: Serialize>(v: T) -> Result<Value> {
 
 /// L'extension choisie dans la boîte de dialogue doit correspondre au format : on n'écrase jamais
 /// un fichier d'un autre type.
+fn read_profile(given: Option<String>, path: Option<PathBuf>) -> Result<mixxx::Imported> {
+    let content = match (given, path) {
+        (Some(t), _) => t,
+        (None, Some(p)) => {
+            if std::fs::metadata(&p).map_err(text)?.len() > 2_000_000 {
+                return Err("profil trop volumineux".into());
+            }
+            String::from_utf8_lossy(&std::fs::read(&p).map_err(text)?).into_owned()
+        }
+        (None, None) => return Err("aucun profil à lire".into()),
+    };
+    Ok(mixxx::read(&content)?)
+}
+
 fn with_ext(p: &Path, exts: &[&str]) -> Result<PathBuf> {
     if !p.is_absolute() {
         return Err("chemin absolu attendu".into());
@@ -716,7 +744,16 @@ impl App {
 
             R::AudioDevices => ok(crate::audio::list_devices()),
             R::DvsTimecode { path, minutes } => ok(self.write_timecode(with_ext(&path, &["wav"])?, minutes)?),
-            R::HwLearn { on } => self.hub_ok(HubCmd::Learn(on)),
+            R::HwLearn { on, need } => self.hub_ok(HubCmd::Learn(on.then_some(need))),
+            R::HwUsb => {
+                let answer = self.hub.lock().as_ref().map(|h| h.hid_devices());
+                ok(answer.and_then(|a| a.recv_timeout(Duration::from_secs(5)).ok()).unwrap_or_default())
+            }
+            R::HwProfile { name } => {
+                let own = self.settings.read().profiles.iter().find(|p| p.name == name).cloned();
+                let given = || builtin::models().iter().find(|m| m.profile.name == name).map(|m| m.profile.clone());
+                ok(own.or_else(given))
+            }
             R::HwMonitor { on, quiet } => {
                 self.hub_send(HubCmd::Quiet(on && quiet));
                 self.hub_ok(HubCmd::Monitor(on))
@@ -725,7 +762,7 @@ impl App {
             R::HwSimState => Ok(self.hw.lock().sim.clone()),
             R::HwSim { input } => self.hub_ok(HubCmd::Sim(input)),
             R::HwRescan => self.hub_ok(HubCmd::Rescan),
-            R::ProfileCheck { json } => ok(Profile::parse(&json)?),
+            R::ProfileRead { text, path } => ok(read_profile(text, path)?),
             R::Diagnostic => self.diagnostic(),
             R::DiagnosticSave { path } => {
                 let p = with_ext(&path, &["json"])?;
@@ -781,7 +818,7 @@ impl App {
             .map(|p| json!({ "id": p.id, "name": p.name, "category": p.category, "setup": p.setup, "params": param_names(p.setup.kind) }))
             .collect();
         json!({ "fx": fx, "drums": DRUM_NAMES, "pattern": { "tracks": TRACKS, "steps": STEPS, "count": PATTERNS },
-            "mk2": layout(), "ffmpeg": opendeck_engine::decode::ffmpeg_path().is_some(),
+            "mk2": layout(), "controllers": builtin::models(), "ffmpeg": opendeck_engine::decode::ffmpeg_path().is_some(),
             "hardware": cfg!(feature = "hardware"), "paths": { "recordings": self.paths.recordings(), "music": self.paths.music } })
     }
 

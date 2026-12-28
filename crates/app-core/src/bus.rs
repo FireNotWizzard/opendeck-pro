@@ -43,6 +43,9 @@ pub enum Event {
         value: f32,
     },
     Learned {
+        /// Nom de l'appareil manipulé, à enregistrer dans le profil.
+        device: String,
+        usb: Option<String>,
         source: Value,
         kind: Value,
     },

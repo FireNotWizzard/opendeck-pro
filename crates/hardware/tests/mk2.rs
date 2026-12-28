@@ -4,7 +4,7 @@ use std::collections::BTreeSet;
 use std::sync::mpsc::{Receiver, channel};
 use std::time::Duration;
 
-use opendeck_hardware::hub::SimTransport;
+use opendeck_hardware::hub::{SimTransport, Support};
 use opendeck_hardware::mapping::{Binding, Curve, Kind, Led, Mapper, MidiMsg, Source};
 use opendeck_hardware::mk2::*;
 use opendeck_hardware::*;
@@ -239,9 +239,7 @@ fn hub_drives_the_simulator_end_to_end() {
         .unwrap();
         hub.send(HubCmd::Simulator(Some(t)));
         let d = wait(&rx, |e| if let HwEvent::Devices(d) = e { Some(d) } else { None });
-        assert!(
-            d.iter().any(|d| d.transport == "simulator" && d.profile.as_deref() == Some("Hercules DJ Console Mk2"))
-        );
+        assert!(d.iter().any(|d| d.transport == "simulator" && d.support == Support::Driver));
         hub.send(HubCmd::Sim(SimInput::Button { id: "b.cue".into(), down: true }));
         let a = wait(&rx, |e| if let HwEvent::Action(a) = e { (a.value == Value::Press).then_some(a) } else { None });
         assert_eq!(a, p(Action::Cue { deck: 1 }));
@@ -273,6 +271,7 @@ fn hub_drives_the_simulator_end_to_end() {
 fn declarative_profiles_curves_shift_and_leds() {
     let cc = |n| Source::Cc { channel: 0, number: n };
     let prof = Profile {
+        usb: None,
         name: "Test".into(),
         ports: vec!["mini kontrol".into()],
         shift: Some(Source::Note { channel: 0, number: 99 }),
