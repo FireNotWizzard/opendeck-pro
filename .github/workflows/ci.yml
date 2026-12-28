@@ -1,12 +1,9 @@
 name: CI
 
 on:
-  push:
-    branches: [main]
-    paths-ignore: ['**.md', 'LICENSE']
   pull_request:
   workflow_dispatch:
-  # Appelé par la publication : rien n'est publié si un contrôle échoue.
+  # Appelé à chaque changement de main par la publication : rien n'est publié si un contrôle échoue.
   workflow_call:
 
 permissions:
@@ -14,7 +11,7 @@ permissions:
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   CARGO_TERM_COLOR: always
@@ -93,7 +90,7 @@ jobs:
       - uses: taiki-e/install-action@fa9a24974447b01f323a039fb99616ba813a2037 # v2.91.10
         with: { tool: 'cargo-audit,cargo-deny' }
       - run: cargo audit
-      - run: cargo deny --all-features check licenses bans sources
+      - run: cargo deny --all-features check
       - run: pnpm audit
       - name: Secrets dans l'historique
         run: |
@@ -101,11 +98,11 @@ jobs:
           "$(go env GOPATH)/bin/gitleaks" git --no-banner --redact
       - run: shellcheck scripts/*.sh .githooks/* deploy/linux/*.sh
 
-  # Les minutes Windows et macOS coûtent plus cher sur un dépôt privé : seulement sur les demandes
-  # de fusion, à la main, ou avant une publication.
+  # Gratuit sur un dépôt public. Sur un dépôt privé, les minutes Windows et macOS sont comptées et chères : seulement
+  # à la main ou avant une publication.
   systemes:
     name: Tests sur ${{ matrix.os }}
-    if: github.event_name != 'push' || startsWith(github.ref, 'refs/tags/')
+    if: github.event_name != 'pull_request' || !github.event.repository.private
     strategy:
       fail-fast: false
       matrix:

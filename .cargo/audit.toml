@@ -1,0 +1,7 @@
+# `cargo audit` lit Cargo.lock, qui cite aussi des dépendances facultatives jamais compilées. `cargo deny` contrôle, lui, ce
+# qui est vraiment dans les paquets.
+[advisories]
+ignore = [
+  # zbus 4, cité par une option de `keyring` que nous n'activons pas. Le zbus 5 compilé est corrigé.
+  "RUSTSEC-2026-0724",
+]
