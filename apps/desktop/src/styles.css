@@ -69,10 +69,7 @@ main.single { grid-template-rows: minmax(0, 1fr); }
 .fatal { height: 100%; display: grid; place-content: center; justify-items: start; gap: 12px; }
 
 .topbar { height: 40px; flex: none; display: flex; align-items: center; gap: 12px; padding: 0 8px; }
-.brand { display: flex; align-items: center; gap: 7px; font: 700 17px var(--cond); }
-.brand svg { width: 20px; fill: none; stroke: var(--deck-1); stroke-width: 1.8; }
-.brand path { stroke: var(--deck-2); stroke-linecap: round; }
-.brand .dot { fill: var(--text); stroke: none; }
+.brand { flex: none; display: flex; align-items: center; }
 .layouts { display: flex; gap: 1px; }
 .layouts button { white-space: nowrap; font: 600 14px var(--cond); color: var(--dim); padding: 5px 9px; border-radius: 5px; }
 .layouts button:hover { color: var(--text); }

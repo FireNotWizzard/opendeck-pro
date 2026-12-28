@@ -9,6 +9,7 @@ import { menuUnder, prompt, useOverlay, type MenuItem } from '../lib/overlay';
 import { setPrefs, usePrefs } from '../lib/prefs';
 import { patchSettings, run, useApp } from '../lib/store';
 import { cx } from '../ui/controls';
+import { Logo } from '../ui/Logo';
 import { Meter } from '../ui/Meter';
 
 function Clock() {
@@ -102,7 +103,7 @@ export function TopBar() {
   const day = usePrefs((s) => s.day);
   return (
     <header className="topbar">
-      <div className="brand" aria-label="OpenDeck Pro"><svg viewBox="0 0 20 20" aria-hidden><circle cx="10" cy="10" r="8.5" /><path d="M10 10 L16 4" /><circle cx="10" cy="10" r="2" className="dot" /></svg>OpenDeck</div>
+      <div className="brand"><Logo height={26} /></div>
       <nav className="layouts" aria-label={tr('Vues', 'Views')}>
         {LAYOUTS.map((l) => (
           <button type="button" key={l.id} aria-current={layout === l.id ? 'page' : undefined} className={cx(layout === l.id && 'on')} onClick={() => setPrefs({ layout: l.id })}>{tr(l.fr, l.en)}</button>
