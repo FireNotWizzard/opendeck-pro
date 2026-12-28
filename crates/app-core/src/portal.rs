@@ -1,4 +1,4 @@
-//! Portail de dépôt : le téléphone envoie des morceaux par le Wi-Fi, sans installer quoi que ce soit.
+//! Portail Wi-Fi : le téléphone envoie des morceaux ou pilote le mix, sans installer quoi que ce soit.
 //!
 //! Désactivé par défaut. Une fois ouvert il n'écoute que sur l'adresse locale, refuse toute adresse
 //! publique, exige un jeton aléatoire présent dans le QR code et se ferme tout seul.
@@ -26,6 +26,7 @@ use tokio::io::AsyncWriteExt;
 use crate::{App, Level, Result, text};
 
 const PAGE: &str = include_str!("portal.html");
+const REMOTE: &str = include_str!("remote.html");
 const MAX_PARALLEL: usize = 4;
 
 pub fn is_lan(ip: IpAddr) -> bool {
@@ -63,6 +64,9 @@ struct Shared {
     active: AtomicUsize,
     received: AtomicUsize,
     dir: PathBuf,
+    /// Télécommande autorisée. Sinon le portail ne sait que recevoir des fichiers.
+    remote: bool,
+    seen: Mutex<Option<Instant>>,
 }
 
 pub struct Portal {
@@ -80,6 +84,7 @@ impl Portal {
 
     pub fn view(&self) -> Value {
         json!({ "url": self.url, "qr": self.qr, "received": self.shared.received.load(Ordering::Relaxed),
+            "remote": self.shared.remote, "connected": self.shared.seen.lock().is_some_and(|t| t.elapsed() < Duration::from_secs(3)),
             "secondsLeft": self.shared.until.saturating_duration_since(Instant::now()).as_secs() })
     }
 }
@@ -119,6 +124,95 @@ async fn page(
     if let Err(r) = s.check(peer, &token) {
         return r;
     }
+    html(if s.remote { REMOTE } else { PAGE })
+}
+
+/// La télécommande renvoie vers l'envoi de morceaux par cette adresse.
+async fn send_page(
+    State(s): State<Arc<Shared>>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    Param(token): Param<String>,
+) -> Response {
+    match s.check(peer, &token) {
+        Ok(()) => html(PAGE),
+        Err(r) => r,
+    }
+}
+
+fn reply(r: Result<Value>) -> Response {
+    match r {
+        Ok(v) => ([(header::CONTENT_TYPE, "application/json"), (header::CACHE_CONTROL, "no-store")], v.to_string())
+            .into_response(),
+        Err(e) => deny(StatusCode::UNPROCESSABLE_ENTITY, &e),
+    }
+}
+
+impl Shared {
+    fn control(&self, peer: SocketAddr, token: &str) -> std::result::Result<Arc<App>, Response> {
+        self.check(peer, token)?;
+        let app = self.app.upgrade().filter(|_| self.remote);
+        app.ok_or_else(|| deny(StatusCode::NOT_FOUND, "introuvable"))
+    }
+}
+
+async fn remote_state(
+    State(s): State<Arc<Shared>>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    Param(token): Param<String>,
+) -> Response {
+    let app = match s.control(peer, &token) {
+        Ok(a) => a,
+        Err(r) => return r,
+    };
+    // L'interface affiche « téléphone connecté » : elle n'est prévenue qu'au changement.
+    if s.seen.lock().replace(Instant::now()).is_none_or(|t| t.elapsed() > Duration::from_secs(3)) {
+        app.touch();
+    }
+    reply(Ok(app.remote_state()))
+}
+
+#[derive(Deserialize)]
+struct Search {
+    #[serde(default)]
+    q: String,
+}
+
+async fn remote_search(
+    State(s): State<Arc<Shared>>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    Param(token): Param<String>,
+    Query(q): Query<Search>,
+) -> Response {
+    let app = match s.control(peer, &token) {
+        Ok(a) => a,
+        Err(r) => return r,
+    };
+    reply(tokio::task::spawn_blocking(move || app.remote_search(&q.q)).await.map_err(text).and_then(|r| r))
+}
+
+async fn remote_command(
+    State(s): State<Arc<Shared>>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    Param(token): Param<String>,
+    headers: HeaderMap,
+    body: axum::body::Bytes,
+) -> Response {
+    let app = match s.control(peer, &token) {
+        Ok(a) => a,
+        Err(r) => return r,
+    };
+    // Type imposé : un autre site ouvert sur le téléphone ne peut pas l'envoyer sans autorisation.
+    if headers.get(header::CONTENT_TYPE).is_none_or(|t| t != "application/json") || body.len() > 4_096 {
+        return deny(StatusCode::UNPROCESSABLE_ENTITY, "requête refusée");
+    }
+    let Ok(c) = serde_json::from_slice::<crate::remote::Remote>(&body) else {
+        return deny(StatusCode::UNPROCESSABLE_ENTITY, "action inconnue");
+    };
+    let done = tokio::task::spawn_blocking(move || app.remote_command(c)).await.map_err(text).and_then(|r| r);
+    reply(done.map(|()| Value::Null))
+}
+
+fn html(page: &'static str) -> Response {
     let h = [
         (header::CONTENT_TYPE, "text/html; charset=utf-8"),
         (
@@ -129,7 +223,7 @@ async fn page(
         (header::CACHE_CONTROL, "no-store"),
         (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
     ];
-    (h, PAGE).into_response()
+    (h, page).into_response()
 }
 
 #[derive(Deserialize)]
@@ -284,7 +378,7 @@ pub(crate) fn accept(tmp: &Path, dir: &Path, name: &str, max: u64) -> Result<Vec
 }
 
 impl App {
-    pub fn portal_open(self: &Arc<Self>, loopback: bool) -> Result<Value> {
+    pub fn portal_open(self: &Arc<Self>, loopback: bool, remote: bool) -> Result<Value> {
         let p = self.settings.read().portal;
         let dir = self.paths.inbox();
         std::fs::create_dir_all(&dir).map_err(text)?;
@@ -304,15 +398,21 @@ impl App {
         let shared = Arc::new(Shared {
             app: Arc::downgrade(self),
             token: token.clone(),
-            until: Instant::now() + Duration::from_secs(p.minutes as u64 * 60),
+            until: Instant::now()
+                + Duration::from_secs(if remote { p.remote_hours as u64 * 3_600 } else { p.minutes as u64 * 60 }),
             left: Mutex::new(p.max_mb << 20),
             active: AtomicUsize::new(0),
             received: AtomicUsize::new(0),
             dir,
+            remote,
+            seen: Mutex::new(None),
         });
         let router = Router::new()
             .route("/{token}/", get(page))
-            .route("/{token}/envoi", post(upload))
+            .route("/{token}/envoi", get(send_page).post(upload))
+            .route("/{token}/etat", get(remote_state))
+            .route("/{token}/recherche", get(remote_search))
+            .route("/{token}/commande", post(remote_command))
             .with_state(shared.clone())
             .into_make_service_with_connect_info::<SocketAddr>();
         runtime.spawn(async move {

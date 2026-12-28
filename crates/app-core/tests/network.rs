@@ -478,3 +478,160 @@ fn lights_follow_the_beat_over_artnet() {
     }
     assert_eq!(last, 0, "extinction finale");
 }
+
+fn post_json(url: &str, body: &Value) -> (u16, String) {
+    let a: ureq::Agent = ureq::Agent::config_builder().http_status_as_error(false).proxy(None).build().into();
+    let mut r = a.post(url).header("Content-Type", "application/json").send(body.to_string().as_bytes()).unwrap();
+    (r.status().as_u16(), r.body_mut().read_to_string().unwrap_or_default())
+}
+
+#[test]
+fn phone_remote_drives_the_mix_and_nothing_else() {
+    let r = Rig::new();
+    let m = r.path("m");
+    let ids = r.import(&[track(&m, "Nina - Premier.wav", 124.0, 20.0), track(&m, "Omar - Second.wav", 126.0, 20.0)]);
+    r.load(0, ids[0]);
+    // Le portail d'envoi seul ne donne aucun contrôle.
+    let url = r.call(json!({ "op": "portalOpen" }))["url"].as_str().unwrap().to_string();
+    assert_eq!(http("GET", &format!("{url}etat"), b"").0, 404);
+    assert_eq!(post_json(&format!("{url}commande"), &json!({ "do": "play", "deck": 0 })).0, 404);
+    let p = r.call(json!({ "op": "portalOpen", "remote": true }));
+    assert!(p["remote"] == true && p["connected"] == false && p["secondsLeft"].as_u64().unwrap() > 20_000);
+    let url = p["url"].as_str().unwrap().to_string();
+    assert!(http("GET", &url, b"").1.contains("Crossfader"));
+    assert!(http("GET", &format!("{url}envoi"), b"").1.contains("Envoyer des morceaux"));
+    let state = || -> Value { serde_json::from_str(&http("GET", &format!("{url}etat"), b"").1).unwrap() };
+    let send = |v: Value| post_json(&format!("{url}commande"), &v);
+    assert_eq!(state()["decks"][0]["title"], "Premier");
+    assert_eq!(r.state()["portal"]["connected"], true);
+    let found: Value = serde_json::from_str(&http("GET", &format!("{url}recherche?q=omar"), b"").1).unwrap();
+    assert!(found[0]["title"] == "Second" && found[0]["path"].is_null(), "aucun chemin ne sort : {found}");
+    assert_eq!(send(json!({ "do": "load", "deck": 1, "id": found[0]["id"] })).0, 200);
+    until("chargé depuis le téléphone", 10.0, || state()["decks"][1]["title"] == "Second" && r.deck(1).bpm > 0.0);
+    for c in [
+        json!({ "do": "play", "deck": 0 }),
+        json!({ "do": "sync", "deck": 1 }),
+        json!({ "do": "volume", "deck": 1, "value": 0.25 }),
+        json!({ "do": "kill", "deck": 1, "band": 0, "on": true }),
+        json!({ "do": "crossfader", "value": 1.0 }),
+        json!({ "do": "master", "db": 12.0 }),
+        json!({ "do": "loop", "deck": 0, "beats": 4.0 }),
+    ] {
+        assert_eq!(send(c.clone()).0, 200, "{c}");
+    }
+    until("commandes appliquées", 3.0, || {
+        let s = r.st();
+        s.decks[0].playing
+            && s.decks[0].loop_active
+            && s.decks[1].sync == 2
+            && s.decks[1].eq_kill == 1
+            && (s.decks[1].fader - 0.25).abs() < 0.01
+            && s.crossfader > 0.99
+            && s.master_db <= 0.0
+    });
+    // Deck en lecture : même protection que dans l'application.
+    assert_eq!(send(json!({ "do": "load", "deck": 0, "id": ids[1] })).0, 422);
+    for bad in [
+        json!({ "op": "settings", "patch": {} }),
+        json!({ "do": "play", "deck": 9 }),
+        json!({ "do": "tracksRemove", "ids": ids }),
+        json!({ "do": "volume", "deck": 0, "value": "x" }),
+        json!({ "do": "hotcue", "deck": 0, "index": 200 }),
+        json!({ "do": "play", "deck": 0, "shell": "rm" }),
+    ] {
+        assert_eq!(send(bad.clone()).0, 422, "{bad}");
+    }
+    // Un formulaire d'un autre site n'a pas le bon type de contenu.
+    assert_eq!(http("POST", &format!("{url}commande"), br#"{"do":"play","deck":0}"#).0, 422);
+    r.call(json!({ "op": "portalClose" }));
+}
+
+fn music_server(song: Vec<u8>) -> (u16, Arc<Mutex<Vec<String>>>) {
+    let log: Arc<Mutex<Vec<String>>> = Arc::default();
+    let l = log.clone();
+    let port = serve(move |mut s| {
+        let mut r = BufReader::new(s.try_clone().unwrap());
+        while let Some(q) = head(&mut r) {
+            let n: usize = q.headers.get("content-length").and_then(|v| v.parse().ok()).unwrap_or(0);
+            let mut body = vec![0u8; n];
+            let _ = r.read_exact(&mut body);
+            let target = q.line.split(' ').nth(1).unwrap().to_string();
+            l.lock().push(target.clone());
+            let arg = |k: &str| {
+                target
+                    .split(['?', '&'])
+                    .find_map(|p| p.strip_prefix(&format!("{k}=")))
+                    .map(unescape)
+                    .unwrap_or_default()
+            };
+            let auth = q.headers.get("authorization").cloned().unwrap_or_default();
+            // Empreinte de « secret » + sel, recalculée par le serveur comme le fait Navidrome.
+            let good = {
+                use md5::Digest as _;
+                let h = md5::Md5::digest(format!("secret{}", arg("s")).as_bytes());
+                arg("t") == h.iter().map(|b| format!("{b:02x}")).collect::<String>() && arg("u") == "dj"
+            };
+            let sub = |v: Value| (200, json!({ "subsonic-response": v }).to_string().into_bytes());
+            let songs = json!([{ "id": "s1", "title": "Lagon", "artist": "Zoé", "album": "Bleu", "year": 2020, "duration": 6, "suffix": "wav" },
+                               { "id": "faux", "title": "../../Piège", "artist": "X", "suffix": "mp3" }]);
+            let jelly = auth.contains("Token=\"jeton123\"");
+            let (code, out) = match target.split('?').next().unwrap() {
+                p if p.starts_with("/rest/") && !good => sub(json!({ "status": "failed", "error": { "code": 40, "message": "Wrong" } })),
+                "/rest/getAlbumList2.view" => sub(json!({ "status": "ok", "albumList2": { "album": [{ "id": "a1", "name": "Bleu", "artist": "Zoé", "songCount": 2 }] } })),
+                "/rest/search3.view" => sub(json!({ "status": "ok", "searchResult3": { "song": songs } })),
+                "/rest/getAlbum.view" => sub(json!({ "status": "ok", "album": { "song": songs } })),
+                "/rest/download.view" if arg("id") == "s1" => (200, song.clone()),
+                "/rest/download.view" => (200, b"<html>pas un mp3, vraiment pas du tout, et assez long pour le test</html>".to_vec()),
+                "/Users/AuthenticateByName" => match serde_json::from_slice::<Value>(&body).unwrap() {
+                    b if b["Username"] == "dj" && b["Pw"] == "secret" => {
+                        (200, json!({ "AccessToken": "jeton123", "User": { "Id": "u-1" } }).to_string().into_bytes())
+                    }
+                    _ => (401, vec![]),
+                },
+                "/Users/u-1/Items" if jelly && target.contains("MusicAlbum") => (200, json!({ "Items": [{ "Id": "al", "Name": "Vert", "AlbumArtist": "Ida" }] }).to_string().into_bytes()),
+                "/Users/u-1/Items" if jelly => (200, json!({ "Items": [{ "Id": "j1", "Name": "Forêt", "Artists": ["Ida", "Max"], "RunTimeTicks": 60_000_000i64, "MediaSources": [{ "Container": "wav", "Size": 9 }] }] }).to_string().into_bytes()),
+                "/Items/j1/Download" if jelly => (200, song.clone()),
+                _ => (404, vec![]),
+            };
+            let _ = write!(s, "HTTP/1.1 {code} x\r\nContent-Length: {}\r\n\r\n", out.len());
+            let _ = s.write_all(&out);
+        }
+    });
+    (port, log)
+}
+
+#[test]
+fn personal_music_server() {
+    let r = Rig::new();
+    let song = std::fs::read(track(&r.path("m"), "x.wav", 125.0, 6.0)).unwrap();
+    let (port, log) = music_server(song);
+    assert!(r.try_call(json!({ "op": "serverSearch", "text": "" })).is_err(), "aucun mot de passe");
+    let set = |kind: &str, url: String| {
+        r.call(json!({ "op": "settings", "patch": { "server": { "kind": kind, "url": url, "user": "dj" } } }))
+    };
+    r.call(json!({ "op": "secretSet", "name": "server", "value": "faux" }));
+    set("subsonic", format!("http://127.0.0.1:{port}/"));
+    assert!(r.try_call(json!({ "op": "serverSearch", "text": "" })).unwrap_err().contains("mot de passe"));
+    r.call(json!({ "op": "secretSet", "name": "server", "value": "secret" }));
+    let a = r.call(json!({ "op": "serverSearch", "text": "" }));
+    assert_eq!(a["albums"][0]["title"], "Bleu");
+    let t = r.call(json!({ "op": "serverAlbum", "id": "a1" }));
+    assert_eq!((t[0]["title"].as_str(), t[0]["format"].as_str()), (Some("Lagon"), Some("wav")));
+    let pick = |t: &Value| json!({ "id": t["id"], "title": t["title"], "artist": t["artist"], "format": t["format"] });
+    let done = r.job(r.call(json!({ "op": "serverFetch", "tracks": [pick(&t[0]), pick(&t[1])] }))).unwrap();
+    assert_eq!((done["received"].as_u64(), done["failed"].as_array().unwrap().len()), (Some(1), 1), "{done}");
+    assert!(r.path("app/music/Serveur/Zoé - Lagon.wav").is_file());
+    assert!(!log.lock().iter().any(|l| l.contains("secret")), "le mot de passe ne voyage pas");
+
+    set("jellyfin", format!("http://127.0.0.1:{port}"));
+    let f = r.call(json!({ "op": "serverSearch", "text": "forêt & co" }));
+    assert_eq!((f["tracks"][0]["artist"].as_str(), f["tracks"][0]["duration"].as_f64()), (Some("Ida, Max"), Some(6.0)));
+    r.job(r.call(json!({ "op": "serverFetch", "tracks": [pick(&f["tracks"][0])] }))).unwrap();
+    assert!(r.path("app/music/Serveur/Ida, Max - Forêt.wav").is_file());
+    let left = std::fs::read_dir(r.path("app/music/Serveur")).unwrap().flatten().count();
+    assert_eq!(left, 2, "aucun fichier temporaire oublié");
+    until("importés", 10.0, || r.call(json!({ "op": "facets" }))["stats"]["tracks"] == 2);
+    set("subsonic", "http://exemple.fr".into());
+    assert!(r.try_call(json!({ "op": "serverSearch", "text": "a" })).unwrap_err().contains("HTTPS"));
+    assert!(!r.state().to_string().contains("\"secret\""));
+}

@@ -159,4 +159,18 @@ CREATE TRIGGER tracks_au AFTER UPDATE OF title,artist,album,genre,label,remixer,
   VALUES (new.id,new.title,new.artist,new.album,new.genre,new.label,new.remixer,new.comment);
 END;
 "#,
+    // 2 : corrections d'étiquettes annulables
+    r#"
+CREATE TABLE tag_batches (id INTEGER PRIMARY KEY, created_at INTEGER NOT NULL, undone INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE tag_edits (
+  batch_id INTEGER NOT NULL REFERENCES tag_batches(id) ON DELETE CASCADE,
+  seq INTEGER NOT NULL,
+  track_id INTEGER NOT NULL REFERENCES tracks(id) ON DELETE CASCADE,
+  field TEXT NOT NULL CHECK (field IN ('title','artist','album','genre')),
+  before TEXT NOT NULL,
+  after TEXT NOT NULL,
+  PRIMARY KEY (batch_id, seq)
+) WITHOUT ROWID;
+CREATE INDEX tag_edits_track ON tag_edits(track_id);
+"#,
 ];

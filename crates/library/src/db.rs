@@ -16,6 +16,7 @@ use crate::error::{LibError, Result, reject};
 use crate::model::*;
 use crate::paths;
 use crate::schema::MIGRATIONS;
+use crate::search;
 use crate::smart::{self, Rule};
 use crate::tags::{self, Tags};
 use crate::validate::{self, clean_text};
@@ -229,17 +230,15 @@ impl Library {
             wh.push(sql);
             params.extend(p);
         }
-        let (fts, tags) = parse_text(&q.text);
-        if !fts.is_empty() {
+        let text = search::parse(&q.text);
+        if !text.fts.is_empty() {
             wh.push("t.id IN (SELECT rowid FROM tracks_fts WHERE tracks_fts MATCH ?)".into());
-            params.push(fts.into());
+            params.push(text.fts.into());
         }
-        for t in tags {
-            wh.push(
-                "EXISTS (SELECT 1 FROM track_tags tt JOIN tags g ON g.id=tt.tag_id WHERE tt.track_id=t.id AND g.name=? COLLATE NOCASE)"
-                    .into(),
-            );
-            params.push(t.into());
+        for r in &text.rules {
+            let (sql, p) = smart::compile(r)?;
+            wh.push(sql);
+            params.extend(p);
         }
         let manual = from.contains("crate_tracks");
         let sort = if q.sort == SortKey::Position && !manual { SortKey::AddedAt } else { q.sort };
@@ -902,23 +901,6 @@ impl Library {
 /// Clé de tri de la roue Camelot : 1A, 1B, 2A…
 pub(crate) fn camelot_order(k: Key) -> i64 {
     k.camelot_number() as i64 * 2 + i64::from(!k.is_minor())
-}
-
-/// Transforme une saisie libre en requête FTS5 sûre ; `#mot` filtre par étiquette.
-fn parse_text(s: &str) -> (String, Vec<String>) {
-    let mut fts = vec![];
-    let mut tags = vec![];
-    for w in s.split_whitespace().take(12) {
-        if let Some(t) = w.strip_prefix('#').filter(|t| !t.is_empty()) {
-            tags.push(t.to_string());
-            continue;
-        }
-        // Tout sauf lettres et chiffres devient séparateur : aucun opérateur FTS5 ne passe.
-        for part in w.split(|c: char| !c.is_alphanumeric()).filter(|p| !p.is_empty()) {
-            fts.push(format!("\"{part}\"*"));
-        }
-    }
-    (fts.join(" "), tags)
 }
 
 /// Date civile UTC à partir d'un horodatage Unix (algorithme de Howard Hinnant).

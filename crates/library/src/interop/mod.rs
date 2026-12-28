@@ -1,10 +1,16 @@
-//! Échanges avec les autres logiciels : rekordbox, Traktor, Serato, M3U8, CUE, tracklists, clé USB.
+//! Échanges avec les autres logiciels : rekordbox, Traktor, Serato, VirtualDJ, Mixxx, Engine DJ, M3U8,
+//! CUE, tracklists, clé USB.
 
+pub mod detect;
+pub mod engine_dj;
+mod foreign_db;
 pub mod m3u;
+pub mod mixxx;
 pub mod rekordbox;
 pub mod serato;
 pub mod traktor;
 pub mod usb;
+pub mod virtualdj;
 
 use std::path::PathBuf;
 
