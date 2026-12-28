@@ -188,9 +188,11 @@ fn deflate(b: &[u8]) -> Vec<u8> {
 #[test]
 fn engine_dj_database() {
     let d = tempfile::tempdir().unwrap();
-    let a = wav(&d.path().join("Musique"), "a.wav");
-    let b = wav(&d.path().join("Musique"), "b.wav");
-    let base = d.path().join("Engine Library/Database2");
+    // Engine DJ note des chemins relatifs à sa base : sans liens ni noms courts, `RUNNER~1` par exemple sous Windows.
+    let root = dunce::canonicalize(d.path()).unwrap();
+    let a = wav(&root.join("Musique"), "a.wav");
+    let b = wav(&root.join("Musique"), "b.wav");
+    let base = root.join("Engine Library").join("Database2");
     std::fs::create_dir_all(&base).unwrap();
     let db = base.join("m.db");
     let c = rusqlite::Connection::open(&db).unwrap();

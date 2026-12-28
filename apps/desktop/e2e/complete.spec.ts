@@ -124,6 +124,7 @@ test('téléphone : la télécommande pilote le deck, une adresse sans jeton est
 });
 
 test('serveur personnel : chercher puis récupérer un morceau', async ({ app, server }) => {
+  const before = (await server.tracks()).map((t) => t.id);
   const song = { id: 's1', title: 'Contre-jour', artist: 'Nora Vell', album: 'Rives', year: 2021, genre: 'House', duration: 12, size: 1, suffix: 'wav', isDir: false };
   const audio = readFileSync(server.songs[1]?.path ?? '');
   const asked: string[] = [];
@@ -158,6 +159,9 @@ test('serveur personnel : chercher puis récupérer un morceau', async ({ app, s
     await expect.poll(async () => (await server.tracks('Néon')).length).toBeGreaterThan(1);
     // Le mot de passe ne voyage jamais en clair.
     expect(asked.join('\n')).not.toContain('secret-de-test');
+    // Les parcours suivants partagent ce moteur : la copie s'appelle comme l'original et les gênerait.
+    const known = new Set(before);
+    await server.call('tracksRemove', { ids: (await server.tracks()).map((t) => t.id).filter((id) => !known.has(id)) });
   } finally {
     await server.call('settings', { patch: { server: { kind: 'off', url: '', user: '' } } });
     await server.call('secretSet', { name: 'server', value: '' });

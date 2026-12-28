@@ -82,7 +82,8 @@ export const test = base.extend<{ app: Page }, { server: Server }>({
   /** Page ouverte sur une application remise à zéro ; toute erreur de console ou violation de CSP fait échouer le test. */
   app: async ({ page, server }, use) => {
     for (const d of [0, 1, 2, 3]) {
-      await server.call('engine', { cmds: [{ target: 'deck', deck: d, cmd: { t: 'pause' } }] });
+      const reset = [{ t: 'pause' }, { t: 'setSync', mode: 'off' }, { t: 'setTempo', value: 0 }, { t: 'fader', value: 1 }, { t: 'cue', on: false }];
+      await server.call('engine', { cmds: reset.map((cmd) => ({ target: 'deck', deck: d, cmd })) });
       await expect.poll(async () => (await server.deck(d)).playing).toBe(false);
       await server.call('eject', { deck: d });
     }
