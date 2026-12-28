@@ -118,6 +118,8 @@ lance chacun d'eux, l'arrête brutalement et le relance (`scripts/try-packages.s
   rédigées. Sinon elles viennent des sujets des commits `feat:`, `fix:`, `perf:` et `sec:`.
 - **Ne publient rien** : les changements de documentation, de workflows ou de parcours Playwright.
 - **Plusieurs changements rapprochés** : celui en cours va au bout, les suivants sont regroupés dans une seule version.
+- **Pas de Mac libre chez GitHub** : le travail est annulé au bout de 15 minutes, et *Reprise* le relance seul, jusqu'à
+  onze fois. La publication sort simplement plus tard.
 - **Fabriquer sans publier** : lancez *Publication* à la main, pour un seul système si vous voulez.
 
 GitHub Actions est gratuit sur un dépôt public. Sur un dépôt privé, une publication coûte environ 1,40 $ des 12 $ offerts
