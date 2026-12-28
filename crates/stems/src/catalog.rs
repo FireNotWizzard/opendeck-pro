@@ -63,7 +63,7 @@ const OTHER: RemoteFile = mdx!("other", "7b67a1dcb5f232153528c59960b4c7bf8dc736b
 pub const CATALOG: &[ModelInfo] = &[
     ModelInfo {
         id: "lite",
-        name: "Lite (DSP)",
+        name: "Lite",
         description: "Immédiat, sans téléchargement. Qualité approximative, surtout sur les morceaux mono.",
         license: "MIT",
         kind: ModelKind::Lite,

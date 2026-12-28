@@ -1,6 +1,6 @@
 # Rapport de validation
 
-Version 0.1.0, 27 décembre 2026. Ce rapport sépare ce qui est prouvé par des tests automatiques de ce qui demande encore
+Version 0.1.0, 27 décembre 2026, complété le 28 pour la 0.2.0. Ce rapport sépare ce qui est prouvé par des tests automatiques de ce qui demande encore
 du vrai matériel. Rien n'y est supposé.
 
 ## En bref
@@ -10,7 +10,7 @@ du vrai matériel. Rien n'y est supposé.
 | Moteur audio, analyse, bibliothèque, réseau | **Prouvé** par des tests automatiques sous Linux |
 | Interface et application de bureau | **Prouvé** dans Chromium et dans la vraie fenêtre Tauri sous Linux |
 | Sortie audio réelle | **Prouvé** à travers JACK, avec une carte factice ; jamais entendu sur une enceinte |
-| Windows et macOS | **Prouvé** par les mêmes tests automatiques sur Windows Server 2025 et macOS 15 (Apple Silicon), avec une sortie audio virtuelle ; jamais essayé avec une vraie carte son |
+| Windows et macOS | **Prouvé** par les mêmes tests automatiques sur Windows Server 2025 et macOS 15 (Apple Silicon), avec une sortie audio virtuelle ; jamais essayé avec une vraie carte son. Les nouveautés de la 0.2.0 (interface, Jam, nouveaux imports, serveur, télécommande) n'ont tourné que sous Linux |
 | Contrôleurs | **Simulés** au niveau des octets USB et des messages MIDI ; aucun vrai appareil |
 | ASIO sous Windows | **Simulé** avec un pilote d'essai, sous Linux et sous Wine ; aucun vrai pilote |
 | Platines à timecode, carte graphique, vraies cartes multivoies | **Non essayé** |
@@ -26,7 +26,7 @@ Machine de mesure : conteneur Linux, 4 cœurs, sans carte son ni carte graphique
 | Quatre decks étirés, douze effets | 10 % d'un cœur en moyenne |
 | Endurance de 25 minutes : 4 decks, effets, enregistrement et analyse ensemble | 0 coupure, mémoire +0,4 Mo, charge 18 %, crête 65 %, alors que des compilations occupaient la machine |
 | Boucles à l'échantillon près, sans clic | `loops_are_sample_accurate_and_click_free` |
-| Synchro qui tient tempo et phase | `smart_sync_locks_tempo_and_phase_and_holds` |
+| Synchro : tempo, temps et mesure en un appui, temps tenus après un saut | `smart_sync_locks_tempo_and_phase_and_holds`, `synced_deck_stays_in_phase_after_any_jump`, `sync_shows_and_fixes_a_bar_offset` |
 | Le limiteur ne laisse rien dépasser | `never_exceeds_ceiling_even_on_brutal_input` |
 | LUFS conforme aux signaux de référence EBU Tech 3341 | `ebu_tech_3341_reference_tones` |
 | Tonalité verrouillée : hauteur juste et distorsion faible | `keylock_keeps_pitch_at_every_tempo`, `total_harmonic_distortion_is_low` |
@@ -59,6 +59,10 @@ renvoie. Le serveur est ensuite tué puis relancé : la lecture continue, et le 
   empreintes SHA-256 viennent des pages de leurs auteurs : si l'une est fausse, l'installation est refusée.
 - Imports et exports rekordbox, Traktor, Serato et M3U relus après écriture, à partir de fichiers construits d'après les
   formats documentés, pas de collections réelles.
+- Imports VirtualDJ, Mixxx et Engine DJ lus dans des bases fabriquées d'après leurs structures publiées. **Aucune
+  installation réelle de ces logiciels n'a été essayée** : une version récente peut avoir changé.
+- Serveur personnel : l'API Subsonic et celle de Jellyfin sont essayées contre des serveurs locaux écrits pour le test, pas
+  contre un vrai Navidrome ou Jellyfin.
 
 ### Sécurité
 - 86 450 fichiers audio et 489 676 listes déformés. Deux défauts trouvés et corrigés : une panique du lecteur WAV de
@@ -72,7 +76,8 @@ renvoie. Le serveur est ensuite tué puis relancé : la lecture continue, et le 
   dépendances indirectes de Tauri et de `keyring`.
 
 ### Interface
-- 41 tests unitaires et 19 parcours complets dans Chromium, contre le vrai moteur.
+- 47 tests unitaires et 25 parcours complets dans Chromium, contre le vrai moteur.
+- La télécommande est pilotée par un second navigateur à la taille d'un téléphone, jamais par un vrai téléphone.
 - Dans la vraie fenêtre Tauri, sous WebKitGTK : ouverture, lecture, visuels, second lancement, confirmation avant de
   fermer pendant un set, politique de sécurité effective.
 - La fluidité à 60 images par seconde n'a pas pu être mesurée : le conteneur dessine sans carte graphique.

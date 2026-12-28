@@ -1,5 +1,5 @@
 /* Message de mise à jour : à gauche, les avis courts occupent déjà le coin droit. */
-.update { position: fixed; left: 12px; bottom: 12px; z-index: 35; width: 340px; max-height: calc(100vh - 24px); display: flex; flex-direction: column; gap: 8px; padding: 14px 16px; background: var(--key); border-radius: 9px; box-shadow: var(--shadow); }
+.update { position: fixed; left: 16px; bottom: 16px; z-index: 35; width: 350px; max-height: calc(100vh - 24px); display: flex; flex-direction: column; gap: 8px; padding: 16px 18px; background: var(--key); border-radius: 12px; box-shadow: var(--shadow); }
 .update h2 { font-size: 18px; }
 .update p { color: var(--soft); }
 .update .actions { margin-top: 4px; }

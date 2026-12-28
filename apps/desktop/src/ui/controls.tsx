@@ -178,7 +178,7 @@ export function Knob(p: RangeProps & { size?: number; children?: ReactNode; clas
         <path className="track" d={arc(17, -SWEEP, SWEEP)} />
         {Math.abs(a - zero) > 0.02 && <path className="value" d={arc(17, zero, a)} />}
         <circle className="cap" cx="20" cy="20" r="12.5" />
-        <line className="hand" x1="20" y1="19" x2="20" y2="9" transform={`rotate(${(a * 180) / Math.PI} 20 20)`} />
+        <line className="hand" x1="20" y1="14.5" x2="20" y2="9.5" transform={`rotate(${(a * 180) / Math.PI} 20 20)`} />
       </svg>
       {children ?? <span className="knob-label">{label}</span>}
     </div>

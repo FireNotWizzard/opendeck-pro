@@ -33,3 +33,15 @@ export function relation(a: Cam, b: Cam): Relation {
 export const hue = (c: Cam) => ((c.n - 1) * 30 + 170) % 360;
 export const keyColor = (c: Cam | null, day = false) =>
   c ? `oklch(${day ? 0.5 : c.minor ? 0.72 : 0.82} ${c.minor ? 0.13 : 0.15} ${hue(c)})` : 'var(--dim)';
+
+/** Au plus un cran sur la roue, mineur ou majeur : six notes sur sept en commun, les mélodies se superposent. */
+export function blends(a: Cam, b: Cam): boolean {
+  const up = (b.n - a.n + 12) % 12;
+  return up <= 1 || up === 11;
+}
+
+/** Plus petite transposition, en demi-tons, qui accorde `mine` avec `ref`. Deux demi-tons suffisent toujours. */
+export const matchShift = (mine: Cam, ref: Cam): number => [0, 1, -1, 2, -2].find((s) => blends(ref, shift(mine, s))) ?? 0;
+
+/** Tonique en classe de hauteur : 0 = do, 9 = la. */
+export const tonic = (c: Cam) => ((((c.minor ? 9 : 0) + (c.n - 8) * 7) % 12) + 12) % 12;

@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use opendeck_engine::commands::{BusId, DeckCmd, EngineCmd, FxCmd, MixerCmd, PatternCmd, SamplerCmd, SyncMode};
+use opendeck_engine::commands::{BusId, DeckCmd, EngineCmd, FxCmd, MixerCmd, PatternCmd, SamplerCmd};
 use opendeck_engine::shared::EngineState;
 use opendeck_hardware::action::{Action, ActionEvent, AppView, DeckView, Value};
 use opendeck_hardware::hub::{DeviceStatus, Hub, HubCmd, HwEvent, SimTransport, Support};
@@ -218,8 +218,8 @@ impl App {
             // À partir d'ici : appuis simples.
             (A::Play { deck: d }, _) => deck(d, DeckCmd::TogglePlay),
             (A::Sync { deck: d }, _) => {
-                let on = st(d).sync == 0;
-                deck(d, DeckCmd::SetSync { mode: if on { SyncMode::Smart } else { SyncMode::Off } });
+                let mode = st(d).sync_press();
+                deck(d, DeckCmd::SetSync { mode });
             }
             (A::Leader { deck: d }, _) => deck(d, DeckCmd::SetLeader),
             (A::Keylock { deck: d }, _) => deck(d, DeckCmd::SetKeylock { on: !st(d).keylock }),
@@ -295,7 +295,11 @@ impl App {
         let slots = self.decks.lock();
         let m = self.mirror.lock();
         for (i, d) in st.decks.iter().enumerate() {
-            let hot = slots[i].cues.iter().filter(|c| c.kind == CueKind::Hot).fold(0u8, |a, c| a | 1u8 << (c.idx & 7));
+            let hot = slots[i]
+                .cues
+                .iter()
+                .filter(|c| c.kind == CueKind::Hot && c.idx < 8)
+                .fold(0u8, |a, c| a | 1u8 << (c.idx & 7));
             v.decks[i] = DeckView {
                 loaded: d.load_id > 0,
                 playing: d.playing,

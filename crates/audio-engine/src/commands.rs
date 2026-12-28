@@ -366,6 +366,9 @@ pub enum MixerCmd {
         bpm: f64,
     },
     ResetLoudness,
+    Metronome {
+        out: MetronomeOut,
+    },
     SamplerGain {
         db: f32,
     },
@@ -471,6 +474,42 @@ pub enum PatternCmd {
     TrackGain { track: u8, value: f32 },
 }
 
+/// Où le métronome s'entend.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub enum MetronomeOut {
+    #[default]
+    Off,
+    Phones,
+    Master,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub enum ArpMode {
+    #[default]
+    Off,
+    Up,
+    Down,
+    UpDown,
+    Random,
+}
+
+/// Synthétiseur Jam. Les notes sont des numéros MIDI.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "t", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum JamCmd {
+    NoteOn { note: u8, velocity: u8 },
+    NoteOff { note: u8 },
+    AllOff,
+    Patch { index: u8 },
+    Arp { mode: ArpMode, beats: f32 },
+    Gain { db: f32 },
+    Cutoff { value: f32 },
+    Release { value: f32 },
+    Echo { value: f32 },
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "target", rename_all = "camelCase")]
 pub enum EngineCmd {
@@ -479,6 +518,7 @@ pub enum EngineCmd {
     Fx { cmd: FxCmd },
     Sampler { cmd: SamplerCmd },
     Pattern { cmd: PatternCmd },
+    Jam { cmd: JamCmd },
 }
 
 impl EngineCmd {
@@ -500,6 +540,11 @@ impl From<FxCmd> for EngineCmd {
 impl From<SamplerCmd> for EngineCmd {
     fn from(cmd: SamplerCmd) -> Self {
         Self::Sampler { cmd }
+    }
+}
+impl From<JamCmd> for EngineCmd {
+    fn from(cmd: JamCmd) -> Self {
+        Self::Jam { cmd }
     }
 }
 impl From<PatternCmd> for EngineCmd {

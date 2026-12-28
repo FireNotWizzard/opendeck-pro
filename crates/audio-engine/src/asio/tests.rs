@@ -31,7 +31,7 @@ fn tone(h: &EngineHandle) {
         stems: None,
         gain_db: 0.0,
         cue_sec: 0.0,
-        hotcues: [None; 8],
+        hotcues: [None; crate::NUM_HOTCUES],
     };
     h.load(0, track);
     h.deck(0, DeckCmd::Fader { value: 1.0 });

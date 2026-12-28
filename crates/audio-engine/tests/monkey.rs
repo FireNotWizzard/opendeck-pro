@@ -153,7 +153,7 @@ fn fields(target: &str, tag: &str) -> BTreeMap<String, Field> {
 
 fn commands() -> Vec<(&'static str, String, BTreeMap<String, Field>)> {
     let mut all = Vec::new();
-    for target in ["deck", "mixer", "fx", "sampler", "pattern"] {
+    for target in ["deck", "mixer", "fx", "sampler", "pattern", "jam"] {
         let e = parse(target, &Map::from_iter([("t".into(), json!("?"))])).unwrap_err();
         for tag in quoted(&e).split_off(1) {
             let mut f = fields(target, &tag);
@@ -175,7 +175,7 @@ fn track(bpm: f64, secs: f64) -> LoadedTrack {
         stems: None,
         gain_db: 0.0,
         cue_sec: 0.0,
-        hotcues: [None; 8],
+        hotcues: [None; opendeck_engine::NUM_HOTCUES],
     }
 }
 

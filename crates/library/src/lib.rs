@@ -3,12 +3,14 @@
 pub mod db;
 pub mod duplicates;
 pub mod error;
+pub mod health;
 pub mod interop;
 pub mod model;
 pub mod organize;
 pub mod paths;
 pub mod scan;
 pub mod schema;
+pub mod search;
 pub mod smart;
 pub mod tags;
 pub mod validate;

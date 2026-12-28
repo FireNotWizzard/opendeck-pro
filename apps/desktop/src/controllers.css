@@ -1,38 +1,38 @@
 /* Contrôleurs : cartes, assistant et liste des commandes. */
-.hud-pad span { max-width: 130px; overflow: hidden; text-overflow: ellipsis; }
 
 .ctl-list { display: grid; gap: 8px; margin: 10px 0; }
-.ctl-card { background: var(--panel-2); border-radius: 8px; padding: 8px 14px; border-left: 3px solid var(--ok); }
-.ctl-card[data-state='none'] { border-left-color: var(--warn); }
-.ctl-card[data-state='bad'] { border-left-color: var(--bad); }
-.ctl-card b { font: 600 18px/1.2 var(--cond); display: block; }
+.ctl-card { background: var(--panel-2); border-radius: var(--r-key); padding: 10px 14px; --state: var(--ok); }
+.ctl-card[data-state='none'] { --state: var(--warn); }
+.ctl-card[data-state='bad'] { --state: var(--bad); }
+.ctl-card b { font: 600 15px/1.3 var(--font); display: flex; align-items: center; gap: 8px; }
+.ctl-card b::before { content: ''; flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--state); }
 .ctl-card small { display: block; font-size: 12px; }
 .ctl-sound { border-top: 1px solid var(--line); margin-top: 8px; padding-top: 8px; }
 .ctl-sound svg { color: var(--dim); flex: none; }
-.ctl-help { background: var(--panel-2); border-radius: 8px; padding: 12px 14px; margin: 4px 0 10px; max-width: none; }
+.ctl-help { background: var(--panel-2); border-radius: var(--r-key); padding: 12px 14px; margin: 4px 0 10px; max-width: none; }
 .ctl-models { display: grid; gap: 4px; }
 .ctl-models div { display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 12px; }
 .ctl-models b { color: var(--dim); font-weight: 400; }
 .ctl-models span { color: var(--soft); }
 .ctl-models + .hint { padding: 6px 0; }
 .tuning { margin-top: 14px; }
-.tuning summary { cursor: pointer; font: 600 14px/1.2 var(--cond); color: var(--soft); padding: 4px 0; }
+.tuning summary { cursor: pointer; font: 500 13px/1.2 var(--font); color: var(--soft); padding: 4px 0; }
 
 .guide-box { display: grid; gap: 14px; align-content: start; max-width: 720px; }
 .guide-box .line { margin: 0; }
-.guide-box h2 { font-size: 27px; line-height: 1.15; margin-top: 8px; text-wrap: balance; }
+.guide-box h2 { font-size: 22px; line-height: 1.2; margin-top: 8px; text-wrap: balance; }
 .guide-box .hint { padding: 0; font-size: 13px; color: var(--soft); }
 .guide-parts { display: flex; gap: 6px; flex-wrap: wrap; }
-.guide-parts button { position: relative; padding: 5px 2px 8px; margin-right: 8px; font: 600 14px var(--cond); color: var(--dim); min-width: 62px; text-align: left; }
+.guide-parts button { position: relative; padding: 5px 2px 8px; margin-right: 8px; font: 500 13px var(--font); color: var(--dim); min-width: 62px; text-align: left; }
 .guide-parts button::after { content: ''; position: absolute; inset: auto 0 0; height: 3px; border-radius: 2px; background: var(--key); }
 .guide-parts button i { position: absolute; left: 0; bottom: 0; height: 3px; border-radius: 2px; background: var(--ok); z-index: 1; transition: width 0.2s; }
 .guide-parts button[aria-current] { color: var(--text); }
-.guide-live { display: flex; align-items: center; gap: 10px; min-height: 64px; padding: 0 16px; border-radius: 8px; background: var(--bg); color: var(--soft); font-size: 15px; }
+.guide-live { display: flex; align-items: center; gap: 10px; min-height: 64px; padding: 0 16px; border-radius: var(--r-key); background: var(--bg); color: var(--soft); font-size: 15px; }
 .guide-live.ok { color: var(--ok); }
-.guide-live b { font: 600 28px var(--cond); color: var(--text); }
+.guide-live b { font: 600 22px var(--font); color: var(--text); }
 .guide-bar { flex: 1; height: 10px; border-radius: 5px; background: var(--key); overflow: hidden; }
 .guide-bar i { display: block; height: 100%; background: var(--ok); }
-.guide-note { display: flex; align-items: center; gap: 12px; padding: 9px 12px; border-radius: 7px; background: var(--panel-2); border-left: 3px solid var(--warn); }
+.guide-note { display: flex; align-items: center; gap: 12px; padding: 9px 12px; border-radius: 7px; background: var(--panel-2); color: var(--warn); }
 .guide-last { min-height: 18px; color: var(--soft); }
 .guide-last.bad { color: var(--warn); }
 .guide-box .actions { margin: 0; }

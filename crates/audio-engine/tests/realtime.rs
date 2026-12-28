@@ -97,7 +97,7 @@ fn track(bpm: f64) -> LoadedTrack {
         stems: None,
         gain_db: -3.0,
         cue_sec: 0.0,
-        hotcues: [None; 8],
+        hotcues: [None; opendeck_engine::NUM_HOTCUES],
     }
 }
 
@@ -154,6 +154,12 @@ fn no_allocation_in_the_audio_callback() {
         }
     }
     h.send(PatternCmd::Run { on: true });
+    h.send(MixerCmd::Metronome { out: MetronomeOut::Phones });
+    h.send(JamCmd::Arp { mode: ArpMode::UpDown, beats: 0.25 });
+    h.send(JamCmd::Echo { value: 0.6 });
+    for note in [48, 60, 63, 67] {
+        h.send(JamCmd::NoteOn { note, velocity: 100 });
+    }
     m.run(&mut e, &mut out, 0.5);
 
     // Tous les presets d'effets, tournant sur les decks et le master.

@@ -120,7 +120,7 @@ fn agent() -> ureq::Agent {
         .into()
 }
 
-fn enc(s: &str, slash: bool) -> String {
+pub(crate) fn enc(s: &str, slash: bool) -> String {
     s.bytes()
         .map(|b| match b {
             b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => (b as char).to_string(),
@@ -168,7 +168,7 @@ impl Remote for Folder {
     }
 }
 
-fn http_error(code: u16) -> String {
+pub(crate) fn http_error(code: u16) -> String {
     match code {
         401 | 403 => "accès refusé par le serveur : vérifiez l'identifiant et le mot de passe".into(),
         404 => "introuvable sur le serveur".into(),

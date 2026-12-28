@@ -1,6 +1,6 @@
-import { Disc3, Ellipsis, Headphones, Lock, Minus, Pause, Play, Plus, Waves as WavesIcon } from 'lucide-react';
+import { AudioLines, ChevronDown, Ellipsis, Headphones, Lock, LockOpen, Magnet, Minus, Pause, Play, Plus, Repeat, RotateCcw } from 'lucide-react';
 import { memo, useEffect, useRef, useState } from 'react';
-import { hotcue, toggleLoop } from '../lib/actions';
+import { hotcue, matchKey, openSettings, toggleLoop, toggleSync } from '../lib/actions';
 import { keyColor, musical, name as camName, parse, shift } from '../lib/camelot';
 import { useDrop } from '../lib/drag';
 import { deck, deckOf, engineState, headOf, sampler, useDeck, useEngine } from '../lib/engine';
@@ -9,25 +9,29 @@ import { useCanvasSize, useFrame } from '../lib/hooks';
 import { num, tr } from '../lib/i18n';
 import { askColor, menuUnder, openMenu, prompt, type MenuItem } from '../lib/overlay';
 import { prefs, setPrefs, usePrefs, type PadMode } from '../lib/prefs';
-import { useCover } from '../lib/cover';
-import { load, patchSettings, run, useApp, useSettings, useStore } from '../lib/store';
+import { useCover, useThumb } from '../lib/cover';
+import { appState, load, patchSettings, run, useApp, useSettings, useStore } from '../lib/store';
 import { SECTION_COLORS, STEM_COLORS, cueColor, useDeckPaint, useDeckStyle } from '../lib/theme';
 import { drawOverview } from '../lib/waveform';
-import { Btn, Fader, Hold, cx } from '../ui/controls';
+import { Btn, Fader, Hold, Seg, cx } from '../ui/controls';
+import { STEMS } from '../lib/names';
 import { GridTools, useWave } from './Waves';
 
+/** Les quatre modes de tous les jours, puis ceux du menu « Plus ». */
 export const PAD_MODES = (): { v: PadMode; label: string }[] => [
-  { v: 'cue', label: 'Cues' },
-  { v: 'loops', label: tr('Boucles', 'Loops') },
-  { v: 'auto', label: 'Auto' },
+  { v: 'cue', label: tr('Repères', 'Cues') },
+  { v: 'auto', label: tr('Boucles', 'Loops') },
   { v: 'roll', label: 'Roll' },
+  { v: 'stems', label: 'Stems' },
+  { v: 'loops', label: tr('Boucles gardées', 'Saved loops') },
   { v: 'slicer', label: 'Slicer' },
   { v: 'jump', label: tr('Sauts', 'Jumps') },
-  { v: 'pitch', label: 'Pitch' },
+  { v: 'pitch', label: tr('Mélodie', 'Pitch play') },
   { v: 'sampler', label: 'Sampler' },
 ];
+const MAIN_MODES = 4;
 const AUTO = [0.125, 0.25, 0.5, 1, 2, 4, 8, 16];
-const ROLLS = [1 / 32, 1 / 16, 0.125, 0.25, 0.5, 1, 2, 4];
+const ROLLS = [1 / 16, 0.125, 0.25, 0.5, 1, 2];
 const JUMPS = [-16, -8, -4, -1, 1, 4, 8, 16];
 export const STEPS = [1 / 32, 1 / 16, 1 / 8, 1 / 4, 1 / 2, 1, 2, 4, 8, 16, 32, 64];
 
@@ -74,11 +78,11 @@ export const Overview = memo(function Overview({ d }: { d: number }) {
     const h = c.height;
     for (const k of info.sections) {
       g.fillStyle = SECTION_COLORS[k.kind];
-      g.fillRect(x(k.start), h - 3 * r, Math.max(1, x(k.end) - x(k.start) - r), 3 * r);
+      g.fillRect(x(k.start), h - 2 * r, Math.max(1, x(k.end) - x(k.start) - 2 * r), 2 * r);
     }
     const pos = x(headOf(d));
-    g.fillStyle = day ? 'rgba(240,240,236,.62)' : 'rgba(12,13,15,.62)';
-    g.fillRect(0, 0, pos, h - 3 * r);
+    g.fillStyle = day ? 'rgba(251,251,252,.68)' : 'rgba(18,19,23,.68)';
+    g.fillRect(0, 0, pos, h - 2 * r);
     if (s.loopIn !== null && s.loopOut !== null) {
       g.fillStyle = s.loopActive ? prefs().colors[d as 0] : 'rgba(140,146,154,.6)';
       g.globalAlpha = 0.45;
@@ -88,15 +92,13 @@ export const Overview = memo(function Overview({ d }: { d: number }) {
     s.hotcues.forEach((q, i) => {
       if (!q) return;
       g.fillStyle = cueColor(info.cues.find((y) => y.kind === 'hot' && y.idx === i)?.color, i);
-      g.fillRect(x(q.sec) - r, 0, 2 * r, h);
+      g.fillRect(x(q.sec) - 0.75 * r, 0, 1.5 * r, h - 4 * r);
       g.beginPath();
-      g.moveTo(x(q.sec) - 4 * r, 0);
-      g.lineTo(x(q.sec) + 4 * r, 0);
-      g.lineTo(x(q.sec), 5 * r);
+      g.arc(x(q.sec), 3 * r, 3 * r, 0, Math.PI * 2);
       g.fill();
     });
-    g.fillStyle = day ? '#101215' : '#fff';
-    g.fillRect(pos - r, 0, 2 * r, h);
+    g.fillStyle = day ? '#14161a' : '#fff';
+    g.fillRect(pos - 0.75 * r, 0, 1.5 * r, h);
   });
   const seek = (e: React.PointerEvent) => {
     const r = e.currentTarget.getBoundingClientRect();
@@ -124,27 +126,20 @@ export const Overview = memo(function Overview({ d }: { d: number }) {
   );
 });
 
-/** Plateau : tourne à 33 tours, se scratche à la souris, montre la progression et le temps restant. */
+/** Plateau : la pochette tourne à 33 tours et se scratche à la souris ; l'anneau montre l'avancement. */
 const TURN = 60 / (100 / 3);
+const RING = 2 * Math.PI * 48.6;
 function Platter({ d }: { d: number }) {
   const ref = useRef<HTMLDivElement>(null);
   const ring = useRef<SVGCircleElement>(null);
-  const label = useRef<HTMLSpanElement>(null);
   const track = useApp((a) => a.decks[d]?.track ?? null);
   const cover = useCover(track?.id ?? null);
-  const remain = usePrefs((s) => s.remain);
   const hand = useRef<{ a: number; t: number } | null>(null);
   useFrame(() => {
     const s = deckOf(engineState(), d);
     const p = headOf(d);
     ref.current?.style.setProperty('--turn', `${(((p / TURN) % 1) * 360).toFixed(2)}deg`);
-    const left = s.duration - p;
-    ring.current?.setAttribute('stroke-dashoffset', String(s.duration > 0 ? 301.6 * (1 - clamp(p / s.duration, 0, 1)) : 301.6));
-    if (label.current) {
-      const t = track ? (remain ? `-${time(Math.max(0, left), true)}` : time(p, true)) : '--:--';
-      if (label.current.textContent !== t) label.current.textContent = t;
-      label.current.toggleAttribute('data-end', s.playing && left < 30 && left > 0);
-    }
+    ring.current?.setAttribute('stroke-dashoffset', String(s.duration > 0 ? RING * (1 - clamp(p / s.duration, 0, 1)) : RING));
   });
   const angle = (e: React.PointerEvent) => {
     const r = e.currentTarget.getBoundingClientRect();
@@ -155,39 +150,52 @@ function Platter({ d }: { d: number }) {
     hand.current = null;
   };
   return (
-    <div className="platter-box">
-      <div
-        ref={ref} className="platter" role="img" aria-label={tr('Plateau, à faire tourner pour scratcher', 'Platter, spin to scratch')}
-        onPointerDown={(e) => {
-          if (e.button !== 0 || !track) return;
-          e.currentTarget.setPointerCapture(e.pointerId);
-          hand.current = { a: angle(e), t: e.timeStamp };
-          deck(d, { t: 'scratchBegin' });
-        }}
-        onPointerMove={(e) => {
-          const h = hand.current;
-          if (!h) return;
-          const a = angle(e);
-          let da = a - h.a;
-          if (da > Math.PI) da -= Math.PI * 2;
-          if (da < -Math.PI) da += Math.PI * 2;
-          h.a = a;
-          deck(d, { t: 'scratchMove', sec: (da / (Math.PI * 2)) * TURN });
-        }}
-        onPointerUp={end} onPointerCancel={end}
-      >
-        <svg viewBox="0 0 100 100" aria-hidden>
-          <circle className="ring-bg" cx="50" cy="50" r="48" />
-          <circle ref={ring} className="ring" cx="50" cy="50" r="48" strokeDasharray="301.6" strokeDashoffset="301.6" transform="rotate(-90 50 50)" />
-        </svg>
-        <div className="disc">
-          <div className="disc-art" style={cover ? { backgroundImage: `url(${cover})` } : undefined}>{!cover && <Disc3 size={26} strokeWidth={1.2} />}</div>
-          <i />
-        </div>
+    <div
+      ref={ref} className="platter" role="img" aria-label={tr('Plateau, à faire tourner pour scratcher', 'Platter, spin to scratch')}
+      onPointerDown={(e) => {
+        if (e.button !== 0 || !track) return;
+        e.currentTarget.setPointerCapture(e.pointerId);
+        hand.current = { a: angle(e), t: e.timeStamp };
+        deck(d, { t: 'scratchBegin' });
+      }}
+      onPointerMove={(e) => {
+        const h = hand.current;
+        if (!h) return;
+        const a = angle(e);
+        let da = a - h.a;
+        if (da > Math.PI) da -= Math.PI * 2;
+        if (da < -Math.PI) da += Math.PI * 2;
+        h.a = a;
+        deck(d, { t: 'scratchMove', sec: (da / (Math.PI * 2)) * TURN });
+      }}
+      onPointerUp={end} onPointerCancel={end}
+    >
+      <svg viewBox="0 0 100 100" aria-hidden>
+        <circle className="ring-bg" cx="50" cy="50" r="48.6" />
+        {track && <circle ref={ring} className="ring" cx="50" cy="50" r="48.6" strokeDasharray={RING} strokeDashoffset={RING} transform="rotate(-90 50 50)" />}
+      </svg>
+      <div className="disc">
+        {cover ? <div className="disc-art" style={{ backgroundImage: `url(${cover})` }} /> : track && <div className="disc-label" />}
+        {track && <i />}
       </div>
-      <button type="button" className="clock" onClick={() => setPrefs({ remain: !remain })} title={remain ? tr('Temps restant', 'Time remaining') : tr('Temps écoulé', 'Time elapsed')}>
-        <span ref={label}>--:--</span>
-      </button>
+    </div>
+  );
+}
+
+/** Pochette de l'en-tête, visible quand le plateau ne l'est pas. */
+function DeckCover({ d }: { d: number }) {
+  const url = useThumb(useApp((a) => a.decks[d]?.track?.id ?? null));
+  return url && <span className="deck-art" style={{ backgroundImage: `url(${url})` }} />;
+}
+
+export function DeckTitle({ d }: { d: number }) {
+  const info = useApp((a) => a.decks[d]);
+  const t = info?.track;
+  const st = info?.stems;
+  return (
+    <div className="deck-title">
+      <strong title={t?.title}>{t ? t.title : info?.decoding ? tr('Chargement', 'Loading') : tr('Aucun morceau', 'No track')}</strong>
+      <span title={t?.artist}>{st?.state === 'working' ? <span className="stem-state"><i className="spin" /> {tr('Séparation', 'Separating')} {percent(st.progress)}</span> : t?.artist || (t ? tr('Artiste inconnu', 'Unknown artist') : tr('Glissez-en un depuis la bibliothèque', 'Drag one from the library'))}</span>
     </div>
   );
 }
@@ -198,6 +206,7 @@ function Header({ d }: { d: number }) {
   const tempo = useDeck(d, (s) => s.tempo);
   const semis = useDeck(d, (s) => s.keyShift);
   const leader = useDeck(d, (s) => s.leader);
+  const remain = usePrefs((s) => s.remain);
   const t = info?.track;
   const st = info?.stems;
   const menu = (): MenuItem[] => [
@@ -218,46 +227,70 @@ function Header({ d }: { d: number }) {
       <button type="button" className="deck-no" onClick={(e) => menuUnder(e.currentTarget, menu())} aria-label={tr(`Menu du deck ${d + 1}`, `Deck ${d + 1} menu`)}>
         {d + 1}
       </button>
-      <div className="deck-title">
-        <strong title={t?.title}>{t ? t.title : info?.decoding ? tr('Chargement', 'Loading') : tr('Aucun morceau', 'No track')}</strong>
-        <span title={t?.artist}>{t?.artist || (t ? tr('Artiste inconnu', 'Unknown artist') : tr('Glissez-en un depuis la bibliothèque', 'Drag one from the library'))}</span>
-      </div>
-      {st && st.state === 'working' && <span className="chip" title={st.model}>Stems {percent(st.progress)}</span>}
-      {st && st.state === 'ready' && <span className="chip on" title={`${st.model} · ${st.backend}`}>Stems</span>}
+      <DeckCover d={d} />
+      <DeckTitle d={d} />
       {st && st.state === 'failed' && <span className="chip bad" title={st.message ?? ''}>Stems</span>}
+      <div className="deck-num opt">
+        <DeckClock d={d} />
+        <span>{remain ? tr('restant', 'left') : tr('écoulé', 'elapsed')}</span>
+      </div>
       <div className="deck-num">
         <b data-testid={`bpm-${d}`}>{t ? bpm(live || t.bpm, 2) || '--' : '--'}</b>
         <span>{t && Math.abs(tempo - 1) > 1e-4 ? `${tempo > 1 ? '+' : ''}${num((tempo - 1) * 100, 1)} %` : 'BPM'}</span>
       </div>
       <div className="deck-num">
         <KeyChip camelot={t?.camelot ?? null} semis={Math.round(semis)} />
-        <span>{semis ? `${semis > 0 ? '+' : ''}${num(semis, 0)} ${tr('ton/2', 'st')}` : tr('Tonalité', 'Key')}</span>
+        <span>{semis ? `${semis > 0 ? '+' : ''}${num(semis, 0)} ${tr('ton/2', 'st')}` : tr('tonalité', 'key')}</span>
       </div>
     </header>
   );
 }
 
-function Transport({ d }: { d: number }) {
+/** Sous le mot SYNC : écart avec le deck qui mène. Point au centre, temps et mesures tombent ensemble. */
+function Phase({ d }: { d: number }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  const dot = useRef<HTMLElement>(null);
+  const shown = useRef(0);
+  useFrame(() => {
+    const p = deckOf(engineState(), d).phase;
+    ref.current?.toggleAttribute('data-live', p !== null);
+    if (p === null) return;
+    // L'écart fait le tour de la mesure : d'un bord à l'autre, le point saute au lieu de traverser.
+    shown.current = Math.abs(p - shown.current) > 2 ? p : shown.current + (p - shown.current) * 0.25;
+    ref.current?.toggleAttribute('data-ok', Math.abs(shown.current) < 0.02);
+    // Racine : les petits écarts, ceux qui comptent, se voient mieux.
+    const x = Math.sign(shown.current) * Math.sqrt(Math.min(1, Math.abs(shown.current) / 2)) * 20;
+    if (dot.current) dot.current.style.transform = `translateX(${x.toFixed(1)}px)`;
+  });
+  return <span ref={ref} className="phase" aria-hidden><i ref={dot} /></span>;
+}
+
+export function Transport({ d }: { d: number }) {
   const playing = useDeck(d, (s) => s.playing);
   const sync = useDeck(d, (s) => s.sync);
+  const syncKey = usePrefs((s) => s.syncKey);
   const id = `deck${d + 1}`;
-  // Le voyant de lecture clignote quand le morceau est chargé et à l'arrêt, comme sur une platine.
-  const ready = useApp((a) => !!a.decks[d]?.track);
+  const track = useApp((a) => a.decks[d]?.track ?? null);
+  // Sans grille, le calage attend la fin de l'analyse : on le montre plutôt que de laisser croire qu'il est fait.
+  const wait = sync > 0 && !!track && !track.bpm;
   return (
     <div className="transport">
       <Hold className="cue-btn" action={`${id}.cue`} title={tr('Maintenir pour écouter depuis le CUE', 'Hold to play from CUE')} onDown={() => deck(d, { t: 'cueDown' })} onUp={() => deck(d, { t: 'cueUp' })}>CUE</Hold>
-      <Btn className={cx('play-btn', ready && !playing && 'ready')} on={playing} action={`${id}.play`} aria-label={playing ? tr('Pause', 'Pause') : tr('Lecture', 'Play')} onClick={() => deck(d, { t: 'togglePlay' })}>
-        {playing ? <Pause size={20} fill="currentColor" /> : <Play size={20} fill="currentColor" />}
+      <Btn className={cx('play-btn solid', !track && 'idle')} on={playing} action={`${id}.play`} aria-label={playing ? tr('Pause', 'Pause') : tr('Lecture', 'Play')} onClick={() => deck(d, { t: 'togglePlay' })}>
+        {playing ? <Pause size={18} fill="currentColor" strokeWidth={0} /> : <Play size={18} fill="currentColor" strokeWidth={0} />}
       </Btn>
       <Btn
-        className="sync-btn" on={sync > 0} action={`${id}.sync`} title={sync === 1 ? tr('Sync tempo', 'Tempo sync') : tr('Sync tempo et phase. Clic droit : choisir le mode', 'Tempo and phase sync. Right click: mode')}
-        onClick={() => deck(d, { t: 'setSync', mode: sync ? 'off' : 'smart' })}
+        className={cx('sync-btn solid', wait && 'wait')} on={sync > 0} action={`${id}.sync`}
+        title={wait ? tr('Le calage se fera dès la fin de l’analyse', 'Will lock as soon as the analysis is done') : tr('Cale tempo, temps et mesure sur l’autre deck. Point au centre : c’est calé. Clic droit : options', 'Locks tempo, beat and bar to the other deck. Dot in the centre: locked. Right click: options')}
+        onClick={() => toggleSync(d)}
         onContextMenu={(e) => openMenu(e, [
-          { label: tr('Sans sync', 'No sync'), checked: sync === 0, run: () => deck(d, { t: 'setSync', mode: 'off' }) },
+          { label: tr('Caler tempo, temps et mesure', 'Lock tempo, beat and bar'), checked: sync === 2, run: () => deck(d, { t: 'setSync', mode: 'smart' }) },
           { label: tr('Tempo seul', 'Tempo only'), checked: sync === 1, run: () => deck(d, { t: 'setSync', mode: 'simple' }) },
-          { label: tr('Tempo, phase et mesure', 'Tempo, phase and bar'), checked: sync === 2, run: () => deck(d, { t: 'setSync', mode: 'smart' }) },
+          { label: tr('Sans Sync', 'No sync'), checked: sync === 0, run: () => deck(d, { t: 'setSync', mode: 'off' }) },
+          { sep: true, label: '' },
+          { label: tr('Le Sync accorde aussi la tonalité', 'Sync also matches the key'), checked: syncKey, run: () => setPrefs({ syncKey: !syncKey }) },
         ])}
-      >{sync === 1 ? 'TEMPO' : 'SYNC'}</Btn>
+      >{sync === 1 ? 'TEMPO' : 'SYNC'}<Phase d={d} /></Btn>
     </div>
   );
 }
@@ -273,48 +306,17 @@ function Stepper({ value, set, label }: { value: number; set: (v: number) => voi
   );
 }
 
-function Loops({ d }: { d: number }) {
-  const active = useDeck(d, (s) => s.loopActive);
-  const has = useDeck(d, (s) => s.loopIn !== null && s.loopOut !== null);
-  const loop = usePrefs((s) => s.loopBeats);
-  const jump = usePrefs((s) => s.jumpBeats);
-  const id = `deck${d + 1}`;
-  return (
-    <div className="loops">
-      <Btn small onClick={() => deck(d, { t: 'loopIn' })} title={tr('Début de boucle', 'Loop in')}>IN</Btn>
-      <Btn small onClick={() => deck(d, { t: 'loopOut' })} title={tr('Fin de boucle', 'Loop out')}>OUT</Btn>
-      <Btn small on={active} disabled={!has} onClick={() => deck(d, { t: 'loopToggle' })} title={tr('Reprendre ou quitter la boucle', 'Reloop or exit')}>{active ? tr('Sortir', 'Exit') : 'Reloop'}</Btn>
-      <Btn small on={active} action={`${id}.loop`} onClick={() => toggleLoop(d)} title={tr('Boucle automatique', 'Auto loop')}>{tr('Boucle', 'Loop')}</Btn>
-      <Stepper label={tr('Longueur de boucle, en temps', 'Loop length in beats')} value={loop} set={(v) => {
-        if (active) deck(d, { t: 'loopScale', factor: v / loop });
-        setPrefs({ loopBeats: v });
-      }} />
-      <span className="grow" />
-      <Btn small action={`${id}.jumpBack`} aria-label={tr('Saut arrière', 'Jump back')} onClick={() => deck(d, { t: 'beatJump', beats: -jump })}>◂</Btn>
-      <Stepper label={tr('Longueur de saut, en temps', 'Jump length in beats')} value={jump} set={(v) => setPrefs({ jumpBeats: v })} />
-      <Btn small action={`${id}.jumpFwd`} aria-label={tr('Saut avant', 'Jump forward')} onClick={() => deck(d, { t: 'beatJump', beats: jump })}>▸</Btn>
-    </div>
-  );
-}
-
-function Toggles({ d }: { d: number }) {
-  const [q, slip, rev, lock, flipRec, flipPlay, flipLen] = [
-    useDeck(d, (s) => s.quantize), useDeck(d, (s) => s.slip), useDeck(d, (s) => s.reverse), useDeck(d, (s) => s.keylock),
-    useDeck(d, (s) => s.flipRecording), useDeck(d, (s) => s.flipPlaying), useDeck(d, (s) => s.flipLen),
-  ];
-  const semis = useDeck(d, (s) => s.keyShift);
-  const dvs = useDeck(d, (s) => s.dvsMode);
-  const info = useApp((a) => a.decks[d]);
-  const [grid, setGrid] = useState(false);
-  const id = `deck${d + 1}`;
-  const flipMenu = (): MenuItem[] => [
-    { label: flipRec ? tr('Arrêter l’enregistrement', 'Stop recording') : tr('Enregistrer les sauts de cues', 'Record cue jumps'), run: () => deck(d, { t: 'flipRecord', on: !flipRec }) },
-    { label: tr('Rejouer', 'Play'), disabled: !flipLen, checked: flipPlay, run: () => deck(d, { t: 'flipPlay', on: !flipPlay, looped: false }) },
-    { label: tr('Rejouer en boucle', 'Play looped'), disabled: !flipLen, run: () => deck(d, { t: 'flipPlay', on: true, looped: true }) },
+function flipMenu(d: number): MenuItem[] {
+  const s = deckOf(engineState(), d);
+  const info = appState().decks[d];
+  return [
+    { label: s.flipRecording ? tr('Arrêter l’enregistrement', 'Stop recording') : tr('Enregistrer les sauts de repères', 'Record cue jumps'), run: () => deck(d, { t: 'flipRecord', on: !s.flipRecording }) },
+    { label: tr('Rejouer', 'Play'), disabled: !s.flipLen, checked: s.flipPlaying, run: () => deck(d, { t: 'flipPlay', on: !s.flipPlaying, looped: false }) },
+    { label: tr('Rejouer en boucle', 'Play looped'), disabled: !s.flipLen, run: () => deck(d, { t: 'flipPlay', on: true, looped: true }) },
     { label: tr('Enregistrer sous…', 'Save as…'), disabled: !info?.flipReady, run: () => {
       void prompt(tr('Nom de la séquence', 'Sequence name'), `Flip ${(info?.flips.length ?? 0) + 1}`).then((name) => (name ? run({ op: 'flipSave', deck: d, name }) : null));
     } },
-    { label: tr('Effacer', 'Clear'), disabled: !flipLen, run: () => deck(d, { t: 'flipClear' }) },
+    { label: tr('Effacer', 'Clear'), disabled: !s.flipLen, run: () => deck(d, { t: 'flipClear' }) },
     ...(info?.flips.length ? [{ sep: true, label: '' }] : []),
     ...(info?.flips ?? []).map((f): MenuItem => ({
       label: f.name, hint: `${f.jumps} ${tr('sauts', 'jumps')}`,
@@ -324,32 +326,76 @@ function Toggles({ d }: { d: number }) {
       ],
     })),
   ];
+}
+
+/** Boucles, sauts, et le menu des outils plus rares. */
+function Tools({ d }: { d: number }) {
+  const active = useDeck(d, (s) => s.loopActive);
+  const has = useDeck(d, (s) => s.loopIn !== null && s.loopOut !== null);
+  const loop = usePrefs((s) => s.loopBeats);
+  const jump = usePrefs((s) => s.jumpBeats);
+  const slip = useDeck(d, (s) => s.slip);
+  const [rec, flip, dvs, rev] = [useDeck(d, (s) => s.flipRecording), useDeck(d, (s) => s.flipPlaying), useDeck(d, (s) => s.dvsMode), useDeck(d, (s) => s.reverse)];
+  const [grid, setGrid] = useState(false);
+  const id = `deck${d + 1}`;
   return (
     <>
-      <div className="toggles">
-        <Btn small on={q} onClick={() => deck(d, { t: 'setQuantize', on: !q })} title={tr('Quantification : tout tombe sur le temps', 'Quantize: everything lands on the beat')}>Quantize</Btn>
-        <Btn small on={slip} onClick={() => deck(d, { t: 'setSlip', on: !slip })} title={tr('Slip : la lecture continue dessous pendant boucles et scratchs', 'Slip: playback carries on underneath loops and scratches')}>Slip</Btn>
-        <Btn small on={rev} onClick={() => deck(d, { t: 'setReverse', on: !rev })}>{tr('Inverse', 'Reverse')}</Btn>
-        <Hold small action={`${id}.censor`} onDown={() => deck(d, { t: 'censorBegin' })} onUp={() => deck(d, { t: 'censorEnd' })} title={tr('Maintenir : lecture inversée puis reprise au bon endroit', 'Hold: reverse, then resume where it would have been')}>{tr('Censure', 'Censor')}</Hold>
-        <span className="grow" />
-        <Btn small on={lock} onClick={() => deck(d, { t: 'setKeylock', on: !lock })} title={tr('Verrouiller la tonalité', 'Key lock')} aria-label={tr('Verrouiller la tonalité', 'Key lock')}><Lock size={11} /></Btn>
-        <span className="stepper" role="group" aria-label={tr('Transposer', 'Transpose')}>
-          <button type="button" aria-label={tr('Un demi-ton plus bas', 'Down a semitone')} onClick={() => deck(d, { t: 'setKeyShift', semitones: clamp(semis - 1, -12, 12) })}><Minus size={11} /></button>
-          <b>{semis > 0 ? `+${num(semis)}` : num(semis)}</b>
-          <button type="button" aria-label={tr('Un demi-ton plus haut', 'Up a semitone')} onClick={() => deck(d, { t: 'setKeyShift', semitones: clamp(semis + 1, -12, 12) })}><Plus size={11} /></button>
+      <div className="tools">
+        <span className="group">
+          <Btn small onClick={() => deck(d, { t: 'loopIn' })} title={tr('Début de boucle', 'Loop in')}>IN</Btn>
+          <Btn small onClick={() => deck(d, { t: 'loopOut' })} title={tr('Fin de boucle', 'Loop out')}>OUT</Btn>
+          <Btn small on={active} action={`${id}.loop`} aria-label={tr('Boucle', 'Loop')} onClick={() => toggleLoop(d)} title={tr('Boucle automatique', 'Auto loop')}><Repeat size={13} /></Btn>
+          <Stepper label={tr('Longueur de boucle, en temps', 'Loop length in beats')} value={loop} set={(v) => {
+            if (active) deck(d, { t: 'loopScale', factor: v / loop });
+            setPrefs({ loopBeats: v });
+          }} />
+          <Btn small className="reloop" disabled={!has || active} aria-label={tr('Reprendre la boucle', 'Reloop')} title={tr('Reprendre la dernière boucle', 'Go back to the last loop')} onClick={() => deck(d, { t: 'loopToggle' })}><RotateCcw size={12} /></Btn>
         </span>
-        <Btn small on={flipRec || flipPlay || grid || dvs > 0} tone={flipRec ? 'danger' : undefined} aria-label={tr('Plus d’outils', 'More tools')} title={tr('Flip, grille rythmique, vinyle timecode', 'Flip, beatgrid, timecode vinyl')} onClick={(e) => menuUnder(e.currentTarget, [
+        <span className="group">
+          <Btn small action={`${id}.jumpBack`} aria-label={tr('Saut arrière', 'Jump back')} title={tr('Saut arrière', 'Jump back')} onClick={() => deck(d, { t: 'beatJump', beats: -jump })}>◂</Btn>
+          <Btn small aria-label={tr('Longueur de saut, en temps', 'Jump length in beats')} title={tr('Longueur de saut, en temps', 'Jump length in beats')} onClick={(e) => menuUnder(e.currentTarget, STEPS.map((b) => ({ label: beatText(b), checked: b === jump, run: () => setPrefs({ jumpBeats: b }) })))}>{beatText(jump)}</Btn>
+          <Btn small action={`${id}.jumpFwd`} aria-label={tr('Saut avant', 'Jump forward')} title={tr('Saut avant', 'Jump forward')} onClick={() => deck(d, { t: 'beatJump', beats: jump })}>▸</Btn>
+        </span>
+        <span className="grow" />
+        <Btn small className="square" on={rec || flip || grid || rev || dvs > 0} tone={rec ? 'danger' : undefined} aria-label={tr('Plus d’outils', 'More tools')} title={tr('Grille rythmique, sens inverse, séquences, vinyle timecode', 'Beatgrid, reverse, sequences, timecode vinyl')} onClick={(e) => menuUnder(e.currentTarget, [
+          { label: tr('Reprendre la dernière boucle', 'Go back to the last loop'), disabled: !has || active, run: () => deck(d, { t: 'loopToggle' }) },
+          { label: tr('Accorder avec l’autre deck', 'Match the other deck’s key'), run: () => matchKey(d) },
+          { label: 'Slip', checked: slip, run: () => deck(d, { t: 'setSlip', on: !slip }) },
+          { sep: true, label: '' },
           { label: tr('Corriger la grille rythmique', 'Edit beatgrid'), checked: grid, run: () => setGrid(!grid) },
-          { label: tr('Flip : séquence de hot cues', 'Flip: hot cue sequence'), checked: flipRec || flipPlay, items: flipMenu() },
+          { label: tr('Jouer à l’envers', 'Play in reverse'), checked: rev, run: () => deck(d, { t: 'setReverse', on: !rev }) },
+          { label: tr('Séquence de repères (Flip)', 'Cue sequence (Flip)'), checked: rec || flip, items: flipMenu(d) },
           { label: tr('Vinyle timecode (DVS)', 'Timecode vinyl (DVS)'), checked: dvs > 0, items: [
             { label: tr('Interne', 'Internal'), checked: dvs === 0, run: () => deck(d, { t: 'setDvs', mode: 'internal' }) },
             { label: tr('Vinyle relatif', 'Relative vinyl'), checked: dvs === 1, run: () => deck(d, { t: 'setDvs', mode: 'relative' }) },
             { label: tr('Vinyle absolu', 'Absolute vinyl'), checked: dvs === 2, run: () => deck(d, { t: 'setDvs', mode: 'absolute' }) },
           ] },
-        ])}><Ellipsis size={13} /></Btn>
+          { sep: true, label: '' },
+          { label: tr('Réglages des decks…', 'Deck settings…'), run: () => openSettings('decks') },
+        ])}><Ellipsis size={14} /></Btn>
       </div>
       {grid && <GridTools d={d} />}
     </>
+  );
+}
+
+/** Aides de jeu : calage au temps, slip, tonalité. */
+function Toggles({ d }: { d: number }) {
+  const [q, slip, lock, semis] = [useDeck(d, (s) => s.quantize), useDeck(d, (s) => s.slip), useDeck(d, (s) => s.keylock), useDeck(d, (s) => Math.round(s.keyShift))];
+  return (
+    <div className="foot-tools">
+      <Btn small className="square" on={q} aria-label="Quantize" onClick={() => deck(d, { t: 'setQuantize', on: !q })} title={tr('Quantize : tout tombe sur le temps', 'Quantize: everything lands on the beat')}><Magnet size={13} /></Btn>
+      <Btn small className="slip" on={slip} onClick={() => deck(d, { t: 'setSlip', on: !slip })} title={tr('Slip : la lecture continue dessous pendant boucles et scratchs', 'Slip: playback carries on underneath loops and scratches')}>Slip</Btn>
+      <span className="group">
+        <Btn small className="square" on={lock} onClick={() => deck(d, { t: 'setKeylock', on: !lock })} title={tr('Garder la tonalité quand le tempo change', 'Keep the key when tempo changes')} aria-label={tr('Verrouiller la tonalité', 'Key lock')}>{lock ? <Lock size={12} /> : <LockOpen size={12} />}</Btn>
+        <span className="stepper" role="group" aria-label={tr('Transposer', 'Transpose')}>
+          <button type="button" aria-label={tr('Un demi-ton plus bas', 'Down a semitone')} onClick={() => deck(d, { t: 'setKeyShift', semitones: clamp(semis - 1, -12, 12) })}><Minus size={11} /></button>
+          <b>{semis > 0 ? `+${num(semis)}` : num(semis)}</b>
+          <button type="button" aria-label={tr('Un demi-ton plus haut', 'Up a semitone')} onClick={() => deck(d, { t: 'setKeyShift', semitones: clamp(semis + 1, -12, 12) })}><Plus size={11} /></button>
+        </span>
+        <Btn small className="match" action={`deck${d + 1}.matchKey`} title={tr('Accorder la tonalité avec l’autre deck', 'Match the key of the other deck')} onClick={() => matchKey(d)}>{tr('Accord', 'Match')}</Btn>
+      </span>
+    </div>
   );
 }
 
@@ -362,6 +408,8 @@ interface Pad {
   up?: () => void;
   menu?: () => MenuItem[];
   empty?: boolean;
+  /** Allumé au repos, éteint quand on le coupe : les stems. */
+  off?: boolean;
 }
 
 function usePads(d: number, mode: PadMode): Pad[] {
@@ -372,6 +420,8 @@ function usePads(d: number, mode: PadMode): Pad[] {
   const bank = useEngine((e) => e.samplerBank);
   const ringing = useEngine((e) => e.samplerPlaying);
   const samples = useApp((a) => a.sampler[bank]);
+  const cueBank = usePrefs((s) => s.cueBank[d as 0] ?? 0) * 8;
+  const [mutes, loaded, rev] = [useDeck(d, (s) => s.stemMutes), useDeck(d, (s) => s.stemsLoaded), useDeck(d, (s) => s.reverse)];
   const cue = (kind: 'hot' | 'loop', i: number) => info?.cues.find((c) => c.kind === kind && c.idx === i);
   const beatLen = loopIn !== null && loopOut !== null ? ((loopOut - loopIn) * (info?.track?.bpm ?? 0)) / 60 : 0;
   const color = async (kind: 'hot' | 'loop', index: number, now: string) => {
@@ -384,7 +434,8 @@ function usePads(d: number, mode: PadMode): Pad[] {
   };
   switch (mode) {
     case 'cue':
-      return hot.slice(0, 8).map((h, i) => {
+      return hot.slice(cueBank, cueBank + 8).map((h, k) => {
+        const i = cueBank + k;
         const c = cue('hot', i);
         const col = cueColor(c?.color, i);
         return {
@@ -417,7 +468,27 @@ function usePads(d: number, mode: PadMode): Pad[] {
     case 'auto':
       return AUTO.map((b) => ({ label: beatText(b), sub: tr('temps', 'beats'), on: loopOn && Math.abs(beatLen - b) < b * 0.05, down: () => deck(d, { t: 'autoLoop', beats: b }) }));
     case 'roll':
-      return ROLLS.map((b) => ({ label: beatText(b), sub: 'roll', down: () => deck(d, { t: 'rollBegin', beats: b }), up: () => deck(d, { t: 'rollEnd' }) }));
+      return [
+        ...ROLLS.map((b): Pad => ({ label: beatText(b), sub: 'roll', down: () => deck(d, { t: 'rollBegin', beats: b }), up: () => deck(d, { t: 'rollEnd' }) })),
+        { label: tr('Censure', 'Censor'), sub: tr('tenir', 'hold'), down: () => deck(d, { t: 'censorBegin' }), up: () => deck(d, { t: 'censorEnd' }) },
+        { label: tr('Inverse', 'Reverse'), sub: rev ? tr('en marche', 'on') : tr('basculer', 'toggle'), on: rev, down: () => deck(d, { t: 'setReverse', on: !rev }) },
+      ];
+    case 'stems': {
+      if (!loaded) return Array.from({ length: 8 }, (_, i): Pad => ({ label: i ? '' : tr('Séparer', 'Separate'), sub: i ? undefined : tr('voix, batterie…', 'vocals, drums…'), empty: true, down: () => i === 0 && info?.track && void run({ op: 'stemsStart', deck: d }) }));
+      const only = (m: number) => STEMS().forEach((_, i) => deck(d, { t: 'stemMute', stem: i, on: ((m >> i) & 1) === 0 }));
+      const quick = (label: string, m: number): Pad => {
+        const on = (mutes & 31) === (~m & 31);
+        // Un second appui remet tout : l'acapella se lance et se retire du même doigt.
+        return { label, sub: on ? tr('tout remettre', 'restore all') : tr('seule', 'only'), on, down: () => only(on ? 31 : m) };
+      };
+      return [
+        ...STEMS().map((n, i): Pad => {
+          const off = ((mutes >> i) & 1) === 1;
+          return { label: n, sub: off ? tr('coupé', 'muted') : tr('actif', 'on'), color: STEM_COLORS[i], off, down: () => deck(d, { t: 'stemMute', stem: i, on: !off }) };
+        }),
+        quick('Acapella', 0b00001), quick(tr('Instrumental', 'Instrumental'), 0b11110), quick(tr('Batterie', 'Drums'), 0b00010),
+      ];
+    }
     case 'slicer':
       return Array.from({ length: 8 }, (_, i) => ({ label: String(i + 1), sub: tr('tranche', 'slice'), on: slice === i, down: () => deck(d, { t: 'slicerPress', index: i }), up: () => deck(d, { t: 'slicerRelease' }) }));
     case 'jump':
@@ -442,27 +513,38 @@ function usePads(d: number, mode: PadMode): Pad[] {
 
 export function Pads({ d, big }: { d: number; big?: boolean }) {
   const modes = usePrefs((s) => s.padMode);
+  const banks = usePrefs((s) => s.cueBank);
   const mode = modes[d as 0];
+  const bank = banks[d as 0] ?? 0;
   const pads = usePads(d, mode);
+  const all = PAD_MODES();
+  const set = (v: PadMode) => {
+    const n: typeof modes = [...modes];
+    n[d as 0] = v;
+    setPrefs({ padMode: n });
+    if (v === 'slicer') deck(d, { t: 'setSlicer', domainBeats: 8, sliceBeats: 1 });
+  };
+  // La vue Pads montre déjà le sampler en dessous.
+  const shown = big ? all.filter((m) => m.v !== 'sampler' || m.v === mode) : all.slice(0, MAIN_MODES);
+  const other = shown.some((m) => m.v === mode) ? undefined : all.find((m) => m.v === mode);
   return (
     <div className={cx('pads-box', big && 'big')}>
       <div className="pad-modes" role="tablist" aria-label={tr('Mode des pads', 'Pad mode')}>
-        {PAD_MODES().map((m) => (
-          <button
-            type="button" key={m.v} role="tab" aria-selected={m.v === mode} className={cx(m.v === mode && 'on')}
-            onClick={() => {
-              const n: typeof modes = [...modes];
-              n[d as 0] = m.v;
-              setPrefs({ padMode: n });
-              if (m.v === 'slicer') deck(d, { t: 'setSlicer', domainBeats: 8, sliceBeats: 1 });
-            }}
-          >{m.label}</button>
-        ))}
+        {shown.map((m) => <button type="button" key={m.v} role="tab" aria-selected={m.v === mode} className={cx(m.v === mode && 'on')} onClick={() => set(m.v)}>{m.label}</button>)}
+        {!big && <button type="button" className={cx(other && 'on')} aria-haspopup="menu" onClick={(e) => menuUnder(e.currentTarget, all.map((m) => ({ label: m.label, checked: m.v === mode, run: () => set(m.v) })))}>{other?.label ?? tr('Plus', 'More')} <ChevronDown size={11} /></button>}
+        <span className="grow" />
+        {mode === 'cue' && (
+          <Seg<number> label={tr('Rangée de repères', 'Cue bank')} value={bank} options={[{ v: 0, label: '1-8' }, { v: 1, label: '9-16' }]} onChange={(v) => {
+            const n: typeof banks = [...banks];
+            n[d as 0] = v;
+            setPrefs({ cueBank: n });
+          }} />
+        )}
       </div>
       <div className="pads">
         {pads.map((p, i) => (
           <Hold
-            key={`${mode}${i}`} className={cx('pad', p.empty && 'empty')} on={p.on} action={mode === 'cue' && !big ? `deck${d + 1}.cue${i + 1}` : undefined}
+            key={`${mode}${i}`} className={cx('pad', p.empty && 'empty', p.off && 'off')} on={p.on} action={mode === 'cue' && !big ? `deck${d + 1}.cue${bank * 8 + i + 1}` : undefined}
             style={p.color ? ({ '--pad': p.color } as React.CSSProperties) : undefined} data-filled={p.color ? '' : undefined}
             onDown={p.down} onUp={p.up ?? (() => undefined)} onContextMenu={(e) => p.menu && openMenu(e, p.menu())}
             aria-label={`Pad ${i + 1} ${p.label}`}
@@ -512,13 +594,13 @@ export function StemStrip({ d }: { d: number }) {
   const st = useApp((a) => a.decks[d]?.stems);
   const loaded = useDeck(d, (s) => s.stemsLoaded);
   const mutes = useDeck(d, (s) => s.stemMutes);
-  const names = [tr('Voix', 'Vocals'), tr('Batterie', 'Drums'), tr('Basse', 'Bass'), tr('Mélodie', 'Melody'), tr('Autre', 'Other')];
+  const names = STEMS();
   const has = useApp((a) => !!a.decks[d]?.track);
   if (!loaded) {
     return (
       <div className="stem-strip">
         <Btn small disabled={!has || st?.state === 'working'} onClick={() => void run({ op: 'stemsStart', deck: d })}>
-          <WavesIcon size={12} /> {st?.state === 'working' ? `${tr('Séparation', 'Separating')} ${percent(st.progress)}` : tr('Séparer voix et instruments', 'Separate vocals and instruments')}
+          <AudioLines size={13} /> {st?.state === 'working' ? `${tr('Séparation', 'Separating')} ${percent(st.progress)}` : tr('Séparer voix et instruments', 'Separate vocals and instruments')}
         </Btn>
       </div>
     );
@@ -537,14 +619,18 @@ export function StemStrip({ d }: { d: number }) {
 
 /** Transport complet d'un deck, pour les vues qui n'affichent pas tout le panneau. */
 export function DeckFoot({ d }: { d: number }) {
-  const pfl = useDeck(d, (s) => s.pfl);
   return (
     <footer className="deck-foot">
       <Transport d={d} />
       <DeckClock d={d} />
-      <Btn on={pfl} className="pfl" title={tr('Écouter au casque', 'Headphone cue')} aria-label={tr('Écouter au casque', 'Headphone cue')} action={`deck${d + 1}.pfl`} onClick={() => deck(d, { t: 'cue', on: !pfl })}><Headphones size={15} /></Btn>
+      <Cue d={d} />
     </footer>
   );
+}
+
+export function Cue({ d }: { d: number }) {
+  const pfl = useDeck(d, (s) => s.pfl);
+  return <Btn on={pfl} className="pfl solid" title={tr('Écouter au casque', 'Headphone cue')} aria-label={tr('Écouter au casque', 'Headphone cue')} action={`deck${d + 1}.pfl`} onClick={() => deck(d, { t: 'cue', on: !pfl })}><Headphones size={15} /></Btn>;
 }
 
 /** Tout panneau lié à un deck accepte les morceaux de la bibliothèque. */
@@ -552,26 +638,49 @@ export const useDeckDrop = (d: number) => useDrop<HTMLElement>((p) => p.kind ===
 
 export function DeckPanel({ d, compact }: { d: number; compact?: boolean }) {
   const style = useDeckStyle(d);
-  const focus = useStore((s) => s.focusDeck === d);
+  const platter = usePrefs((s) => s.platter);
   const drop = useDeckDrop(d);
   return (
     <section
-      ref={drop} className={cx('deck', compact && 'compact', d % 2 === 1 && 'mirror', focus && 'focus')} style={style} aria-label={`Deck ${d + 1}`} data-files={`deck:${d}`}
+      ref={drop} className={cx('deck', compact && 'compact', d % 2 === 1 && 'mirror', (compact || !platter) && 'flat')} style={style} aria-label={`Deck ${d + 1}`} data-files={`deck:${d}`}
       onPointerDownCapture={() => useStore.getState().focusDeck !== d && useStore.setState({ focusDeck: d })}
     >
       <Header d={d} />
       <Overview d={d} />
       <div className="deck-body">
-        {!compact && <Platter d={d} />}
+        {!compact && platter && <Platter d={d} />}
         <div className="deck-main">
-          <Toggles d={d} />
-          <Loops d={d} />
+          <Tools d={d} />
           <Pads d={d} />
           {!compact && <StemStrip d={d} />}
         </div>
         <Tempo d={d} />
       </div>
-      <DeckFoot d={d} />
+      <footer className="deck-foot">
+        <Transport d={d} />
+        <Toggles d={d} />
+      </footer>
+    </section>
+  );
+}
+
+/** Deck réduit à une ligne, quand la bibliothèque prend toute la place. */
+export function MiniDeck({ d }: { d: number }) {
+  const style = useDeckStyle(d);
+  const drop = useDeckDrop(d);
+  const live = useDeck(d, (s) => s.bpm);
+  const semis = useDeck(d, (s) => Math.round(s.keyShift));
+  const t = useApp((a) => a.decks[d]?.track);
+  return (
+    <section ref={drop} className="mini" style={style} aria-label={`Deck ${d + 1}`} data-files={`deck:${d}`}>
+      <b className="deck-no">{d + 1}</b>
+      <DeckTitle d={d} />
+      <Overview d={d} />
+      <DeckClock d={d} />
+      <b>{t ? bpm(live || t.bpm) || '--' : '--'}</b>
+      <KeyChip camelot={t?.camelot ?? null} semis={semis} />
+      <Transport d={d} />
+      <Cue d={d} />
     </section>
   );
 }
@@ -581,9 +690,13 @@ export function DeckClock({ d }: { d: number }) {
   const remain = usePrefs((s) => s.remain);
   const has = useApp((a) => !!a.decks[d]?.track);
   useFrame(() => {
+    const el = ref.current;
+    if (!el) return;
     const s = deckOf(engineState(), d);
-    const t = has ? (remain ? `-${time(Math.max(0, s.duration - headOf(d)), true)}` : time(headOf(d), true)) : '--:--';
-    if (ref.current && ref.current.textContent !== t) ref.current.textContent = t;
+    const left = s.duration - headOf(d);
+    const t = has ? (remain ? `-${time(Math.max(0, left), true)}` : time(headOf(d), true)) : '--:--';
+    if (el.textContent !== t) el.textContent = t;
+    el.toggleAttribute('data-end', has && s.playing && left < 30 && left > 0);
   });
-  return <button type="button" className="clock" onClick={() => setPrefs({ remain: !remain })}><span ref={ref}>--:--</span></button>;
+  return <button type="button" className="clock" onClick={() => setPrefs({ remain: !remain })} title={remain ? tr('Temps restant', 'Time remaining') : tr('Temps écoulé', 'Time elapsed')}><span ref={ref}>--:--</span></button>;
 }

@@ -33,7 +33,7 @@ impl Rig {
             stems: None,
             gain_db: 0.0,
             cue_sec: 0.0,
-            hotcues: [None; 8],
+            hotcues: [None; opendeck_engine::NUM_HOTCUES],
         }
     }
 
@@ -467,7 +467,7 @@ fn stem_track() -> LoadedTrack {
         stems: Some(Arc::new(set)),
         gain_db: 0.0,
         cue_sec: 0.0,
-        hotcues: [None; 8],
+        hotcues: [None; opendeck_engine::NUM_HOTCUES],
     }
 }
 
@@ -615,4 +615,176 @@ fn every_deck_command_survives_empty_and_hostile_state() {
     }
     r.h.send(EngineCmd::Deck { deck: 99, cmd: Play });
     r.run(0.01);
+}
+
+fn phase_err(r: &Rig, a: usize, b: usize) -> f64 {
+    let s = r.h.state();
+    let d = s.decks[a].beat - s.decks[b].beat;
+    (d - d.round()).abs()
+}
+
+/// Appuyer sur Sync sur le deck qui mène doit agir : il cède sa place et suit l'autre.
+#[test]
+fn sync_on_the_leading_deck_follows_the_other_one() {
+    let mut r = Rig::new();
+    r.load(0, 120.0);
+    r.load(1, 126.0);
+    r.d(0, DeckCmd::Play);
+    r.run(1.27);
+    r.d(1, DeckCmd::Play);
+    r.run(1.0);
+    assert!(r.h.state().decks[0].leader);
+    r.d(0, DeckCmd::SetSync { mode: SyncMode::Smart });
+    r.run(0.5);
+    let s = r.h.state();
+    assert!(s.decks[1].leader && !s.decks[0].leader);
+    assert!((s.decks[0].bpm - 126.0).abs() < 0.01, "{}", s.decks[0].bpm);
+    assert!(phase_err(&r, 0, 1) < 0.01);
+    // Sync sur le second aussi : tout est déjà calé, personne ne bouge.
+    let p = r.pos(0);
+    r.d(1, DeckCmd::SetSync { mode: SyncMode::Smart });
+    r.run(1.0);
+    assert!((r.pos(0) - p - 126.0 / 120.0).abs() < 0.01);
+    assert!((r.h.state().decks[1].bpm - 126.0).abs() < 0.01);
+}
+
+/// Sync avant même de lancer la lecture : le tempo se cale tout de suite sur l'autre morceau chargé.
+#[test]
+fn sync_matches_tempo_while_everything_is_stopped() {
+    let mut r = Rig::new();
+    r.load(0, 120.0);
+    r.load(1, 128.0);
+    r.d(0, DeckCmd::SetTempo { value: 0.05 });
+    r.d(1, DeckCmd::SetSync { mode: SyncMode::Smart });
+    r.run(0.05);
+    assert!((r.h.state().decks[1].bpm - 126.0).abs() < 0.01, "{}", r.h.state().decks[1].bpm);
+    // Les deux en Sync : aucun ne court après l'autre.
+    r.d(0, DeckCmd::SetSync { mode: SyncMode::Smart });
+    for _ in 0..50 {
+        r.run(0.01);
+        let s = r.h.state();
+        assert!((s.decks[0].bpm - 126.0).abs() < 0.01 && (s.decks[1].bpm - 126.0).abs() < 0.01);
+    }
+    r.d(1, DeckCmd::Play);
+    r.run(0.73);
+    r.d(0, DeckCmd::Play);
+    r.run(1.0);
+    assert!(phase_err(&r, 0, 1) < 0.01);
+    assert!((r.h.state().decks[0].bpm - 126.0).abs() < 0.01);
+}
+
+#[test]
+fn sync_waits_for_the_analysis_then_applies() {
+    let mut r = Rig::new();
+    r.load(0, 120.0);
+    let mut t = Rig::track(127.0, 60.0, 0.0);
+    let grid = t.grid.take();
+    let id = r.h.load(1, t);
+    r.d(0, DeckCmd::Play);
+    r.d(1, DeckCmd::SetSync { mode: SyncMode::Smart });
+    r.d(1, DeckCmd::Play);
+    r.run(1.13);
+    assert_eq!(r.h.state().decks[1].tempo, 1.0);
+    r.h.post(Msg::Grid { deck: 1, load_id: id, grid });
+    r.run(0.3);
+    assert!((r.h.state().decks[1].bpm - 120.0).abs() < 0.01);
+    assert!(phase_err(&r, 0, 1) < 0.01);
+}
+
+/// Un saut sans quantification retombe aussitôt sur le temps, sans glissade audible.
+#[test]
+fn synced_deck_stays_in_phase_after_any_jump() {
+    let mut r = Rig::new();
+    r.load(0, 120.0);
+    r.load(1, 125.0);
+    r.d(0, DeckCmd::Play);
+    r.d(1, DeckCmd::SetSync { mode: SyncMode::Smart });
+    r.d(1, DeckCmd::SetQuantize { on: false });
+    r.d(1, DeckCmd::Play);
+    r.run(2.0);
+    for sec in [17.31, 3.87, 30.02] {
+        r.d(1, DeckCmd::Seek { sec });
+        r.run(0.05);
+        assert!(phase_err(&r, 0, 1) < 0.02, "{sec} : {}", phase_err(&r, 0, 1));
+        assert!((r.pos(1) - sec).abs() < 0.35);
+    }
+    // Le décalage voulu à la main, lui, est conservé et affiché.
+    r.d(1, DeckCmd::Nudge { beats: 0.1 });
+    r.run(3.0);
+    assert!((phase_err(&r, 0, 1) - 0.1).abs() < 0.01, "{}", phase_err(&r, 0, 1));
+    let shown = r.h.state().decks[1].phase.unwrap();
+    assert!((shown - shown.round() + 0.1).abs() < 0.01, "{shown}");
+}
+
+/// En Sync, les touches − et + déplacent vraiment le deck, et un nouvel appui sur SYNC le recale.
+#[test]
+fn bending_a_synced_deck_sticks_until_sync_is_pressed_again() {
+    let mut r = Rig::new();
+    r.load(0, 120.0);
+    r.load(1, 125.0);
+    r.d(0, DeckCmd::Play);
+    r.d(1, DeckCmd::SetSync { mode: SyncMode::Smart });
+    r.d(1, DeckCmd::Play);
+    r.run(2.0);
+    r.d(1, DeckCmd::Bend { value: 0.04 });
+    r.run(2.0);
+    r.d(1, DeckCmd::Bend { value: 0.0 });
+    r.run(2.0);
+    let off = r.h.state().decks[1].phase.unwrap();
+    assert!((-0.2..-0.1).contains(&off), "{off}");
+    r.d(1, DeckCmd::SetSync { mode: SyncMode::Smart });
+    r.run(1.0);
+    let off = r.h.state().decks[1].phase.unwrap();
+    assert!(off.abs() < 0.005, "{off}");
+}
+
+/// Un saut d'un temps garde le rythme mais décale la mesure : l'écart se voit, et SYNC remet les premiers temps ensemble.
+#[test]
+fn sync_shows_and_fixes_a_bar_offset() {
+    let mut r = Rig::new();
+    r.load(0, 120.0);
+    r.load(1, 125.0);
+    r.d(0, DeckCmd::Play);
+    r.d(1, DeckCmd::SetSync { mode: SyncMode::Smart });
+    r.d(1, DeckCmd::Play);
+    r.run(2.0);
+    let shown = |r: &Rig| r.h.state().decks[1].phase.unwrap();
+    assert!(shown(&r).abs() < 0.005, "{}", shown(&r));
+    r.d(1, DeckCmd::BeatJump { beats: 1.0 });
+    r.run(1.0);
+    assert!((shown(&r) + 1.0).abs() < 0.02, "{}", shown(&r));
+    // Un appui recale, le suivant libère.
+    let press = |r: &Rig| r.h.state().decks[1].sync_press();
+    assert_eq!(press(&r), SyncMode::Smart);
+    r.d(1, DeckCmd::SetSync { mode: SyncMode::Smart });
+    r.run(1.0);
+    assert!(shown(&r).abs() < 0.005, "{}", shown(&r));
+    assert_eq!(press(&r), SyncMode::Off);
+}
+
+/// Scratcher le deck qui mène ne doit pas faire trembler celui qui suit.
+#[test]
+fn scratching_the_leader_leaves_followers_steady() {
+    for both in [false, true] {
+        let mut r = Rig::new();
+        r.load(0, 120.0);
+        r.load(1, 124.0);
+        r.d(0, DeckCmd::Play);
+        r.d(1, DeckCmd::SetSync { mode: SyncMode::Smart });
+        r.d(1, DeckCmd::Play);
+        if both {
+            r.d(0, DeckCmd::SetSync { mode: SyncMode::Smart });
+        }
+        r.run(2.0);
+        r.d(0, DeckCmd::ScratchBegin);
+        for i in 0..40 {
+            r.d(0, DeckCmd::ScratchMove { sec: if i % 8 < 4 { 0.03 } else { -0.03 } });
+            r.run(0.02);
+            let rate = r.h.state().decks[1].rate;
+            assert!((rate - 120.0 / 124.0).abs() < 1e-3, "both={both} : {rate}");
+        }
+        r.d(0, DeckCmd::ScratchEnd);
+        r.run(6.0);
+        assert!(phase_err(&r, 0, 1) < 0.01, "both={both}");
+    }
 }

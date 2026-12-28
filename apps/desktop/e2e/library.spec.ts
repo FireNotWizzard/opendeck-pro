@@ -44,7 +44,8 @@ test('recherche, note et annulation d’un filtre', async ({ app, server }) => {
   await row(app, 'Marée basse').getByRole('button', { name: '4', exact: true }).click();
   await expect.poll(async () => (await server.tracks('Marée'))[0]?.rating).toBe(4);
   await app.getByRole('button', { name: 'Effacer' }).click();
-  await expect(app.getByTestId('track-count')).toContainText('6 morceaux');
+  // D'autres parcours ajoutent des morceaux au même moteur.
+  await expect(app.getByTestId('track-count')).toContainText(`${(await server.tracks()).length} morceaux`);
 });
 
 test('des métadonnées piégées restent du texte', async ({ app, server }) => {

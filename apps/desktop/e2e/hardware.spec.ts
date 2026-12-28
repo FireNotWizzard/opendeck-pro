@@ -99,7 +99,10 @@ test('assistant : un contrôleur se configure en bougeant ses commandes, puis pi
   await expect(app.getByTestId('controllers')).toContainText('Votre réglage, 4 commandes');
   const [profile] = (await server.state()).app.settings.profiles;
   expect(profile?.bindings.find((b) => b.action === 'jog')?.kind.step).toBeCloseTo(1 / 200, 5);
-  await expect.poll(async () => (await server.state()).app.hardware.monitor).toBe(false);
+  await expect.poll(async () => {
+    const { learning, monitor } = (await server.state()).app.hardware;
+    return learning || monitor;
+  }).toBe(false);
   await press('a.sync');
   await expect.poll(async () => (await server.deck(0)).playing).toBe(true);
   await press('a.sync');

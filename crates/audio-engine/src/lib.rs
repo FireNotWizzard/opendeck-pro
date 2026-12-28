@@ -19,6 +19,7 @@ pub mod encode;
 pub mod engine;
 pub mod fx;
 pub mod grid;
+pub mod jam;
 pub mod nulldev;
 pub mod pattern;
 pub mod recorder;
@@ -35,7 +36,7 @@ pub type Frame = [f32; 2];
 pub const MAX_BLOCK: usize = 128;
 pub const NUM_DECKS: usize = 4;
 pub const NUM_STEMS: usize = 5;
-pub const NUM_HOTCUES: usize = 8;
+pub const NUM_HOTCUES: usize = 16;
 pub const NUM_SAMPLER_SLOTS: usize = 16;
 pub const NUM_SAMPLER_BANKS: usize = 4;
 

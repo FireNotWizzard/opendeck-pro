@@ -2,10 +2,13 @@ import type { CSSProperties } from 'react';
 import { usePrefs } from './prefs';
 import { paintFor, type Paint } from './waveform';
 
-export const CUE_COLORS = ['#ff4d4d', '#ff9d2e', '#f5d90a', '#5fe36b', '#22d3c5', '#4aa8ff', '#a78bfa', '#ff6ac1'];
-export const cueColor = (c: string | undefined, i: number) => c || CUE_COLORS[i % 8] || '#ff4d4d';
-export const STEM_COLORS = ['#ff6ac1', '#ff9d2e', '#5fe36b', '#4aa8ff', '#b7bdc6'];
-export const SECTION_COLORS = { intro: '#6b8cff', verse: '#3fb8af', build: '#ffb224', drop: '#ff4d4d', break: '#a78bfa', outro: '#7a828c' } as const;
+/** Police des dessins sur canevas, identique à celle des textes. */
+export const CANVAS_FONT = '"Geist Variable", system-ui, sans-serif';
+/** Mêmes teintes que `CUE_COLORS` côté Rust, pour les repères sans couleur enregistrée. */
+export const CUE_COLORS = ['#ff5a6e', '#ff9d45', '#ffd34d', '#4cd98a', '#38cbe6', '#5b8dff', '#a97cff', '#f07bdc'];
+export const cueColor = (c: string | undefined, i: number) => c || CUE_COLORS[i % 8] || '#ff5a6e';
+export const STEM_COLORS = ['#f07bdc', '#ff9d45', '#4cd98a', '#5b8dff', '#aeb4be'];
+export const SECTION_COLORS = { intro: '#5b6b8c', verse: '#4a7f86', build: '#c08a3a', drop: '#e0566a', break: '#7f6bb8', outro: '#59606b' } as const;
 
 /** Couleurs du deck, prêtes pour le CSS : `--deck` pour les aplats, `--ink` lisible en texte dans les deux modes. */
 export function useDeckStyle(d: number): CSSProperties {

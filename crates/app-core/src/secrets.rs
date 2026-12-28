@@ -7,7 +7,7 @@ use parking_lot::Mutex;
 const SERVICE: &str = "OpenDeck Pro";
 
 /// Emplacements autorisés : l'interface ne peut pas écrire sous un nom arbitraire.
-pub const NAMES: [&str; 4] = ["broadcast", "cloud", "cloud-secret-key", "cloud-passphrase"];
+pub const NAMES: [&str; 5] = ["broadcast", "cloud", "cloud-secret-key", "cloud-passphrase", "server"];
 
 #[derive(Default)]
 pub struct Secrets {

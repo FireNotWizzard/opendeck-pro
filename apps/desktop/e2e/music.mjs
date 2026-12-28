@@ -1,14 +1,45 @@
 // Morceaux de synthèse pour les tests et les captures : aucun fichier audio n'est livré avec le projet.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { crc32, deflateSync } from 'node:zlib';
 
 const SR = 44100;
 /** Intro, montée, drop, pause, drop, outro ; en mesures de quatre temps. */
 const PARTS = [['intro', 8], ['verse', 8], ['build', 8], ['drop', 16], ['break', 8], ['drop', 16], ['outro', 8]];
 
+/** Pochette de synthèse : un disque sur fond uni, deux teintes tirées du numéro du morceau. */
+function coverPng(i, size = 240) {
+  const rgb = (h, l) => [0, 8, 4].map((n) => {
+    const k = (n + h / 30) % 12;
+    return Math.round(255 * (l - 0.5 * Math.min(l, 1 - l) * Math.max(-1, Math.min(k - 3, 9 - k, 1))));
+  });
+  const [a, b] = [rgb((i * 67 + 210) % 360, 0.24), rgb((i * 67 + 250) % 360, 0.62)];
+  const raw = Buffer.alloc(size * (size * 3 + 1));
+  const [cx, cy, r] = [size * (0.3 + 0.4 * ((i * 5) % 3) / 2), size * (0.35 + 0.3 * ((i * 7) % 4) / 3), size * (0.24 + 0.05 * (i % 4))];
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const d = Math.hypot(x - cx, y - cy);
+      const c = d < r ? b : a;
+      for (let k = 0; k < 3; k++) raw[y * (size * 3 + 1) + 1 + x * 3 + k] = c[k];
+    }
+  }
+  const chunk = (type, data) => {
+    const body = Buffer.concat([Buffer.from(type, 'latin1'), data]);
+    const [len, crc] = [Buffer.alloc(4), Buffer.alloc(4)];
+    len.writeUInt32BE(data.length);
+    crc.writeUInt32BE(crc32(body));
+    return Buffer.concat([len, body, crc]);
+  };
+  const head = Buffer.alloc(13);
+  head.writeUInt32BE(size, 0);
+  head.writeUInt32BE(size, 4);
+  head.set([8, 2, 0, 0, 0], 8);
+  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', head), chunk('IDAT', deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]);
+}
+
 function id3(tags) {
   const frames = Object.entries(tags).map(([id, text]) => {
-    const body = Buffer.concat([Buffer.from([3]), Buffer.from(text, 'utf8')]);
+    const body = Buffer.isBuffer(text) ? Buffer.concat([Buffer.from('\0image/png\0\x03\0', 'latin1'), text]) : Buffer.concat([Buffer.from([3]), Buffer.from(text, 'utf8')]);
     const h = Buffer.alloc(10);
     h.write(id, 0, 'latin1');
     h.writeUInt32BE(body.length, 4);
@@ -99,26 +130,26 @@ export function writeWav(path, { L, R }, tags) {
 }
 
 const SONGS = [
-  ['Marée basse', 'Nora Vell', 'Deep House', 122, 57, true, 2021],
-  ['Néon sur le quai', 'Atelier 9', 'House', 124, 52, true, 2023],
-  ['Ligne 13', 'Paul Ortega', 'Tech House', 126, 57, true, 2024],
-  ['Verre pilé', 'Kassé', 'Techno', 132, 59, true, 2022],
-  ['Dernier métro', 'Nora Vell', 'Deep House', 121, 62, true, 2020],
-  ['Orage sec', 'Sable Noir', 'Melodic Techno', 125, 50, true, 2024],
-  ['Citron', 'Les Pianistes', 'House', 124, 60, false, 2019],
-  ['Hangar', 'Kassé', 'Techno', 134, 54, true, 2023],
-  ['Lumière rasante', 'Sable Noir', 'Melodic Techno', 123, 55, true, 2021],
-  ['Boulevard', 'Atelier 9', 'Disco', 118, 65, false, 2018],
-  ['Sous la grille', 'Paul Ortega', 'Tech House', 127, 64, true, 2022],
-  ['Après', 'Mina Dürst', 'Ambient', 100, 57, false, 2017],
+  ['Marée basse', 'Nora Vell', 'Deep House', 122, 57, true, 2021, 'Rives'],
+  ['Néon sur le quai', 'Atelier 9', 'House', 124, 52, true, 2023, 'Quai Ouest'],
+  ['Ligne 13', 'Paul Ortega', 'Tech House', 126, 57, true, 2024, 'Sous-sol'],
+  ['Verre pilé', 'Kassé', 'Techno', 132, 59, true, 2022, 'Entrepôt'],
+  ['Dernier métro', 'Nora Vell', 'Deep House', 121, 62, true, 2020, 'Dernière rame'],
+  ['Orage sec', 'Sable Noir', 'Melodic Techno', 125, 50, true, 2024, 'Basse pression'],
+  ['Citron', 'Les Pianistes', 'House', 124, 60, false, 2019, 'Agrumes'],
+  ['Hangar', 'Kassé', 'Techno', 134, 54, true, 2023, 'Hangar 7'],
+  ['Lumière rasante', 'Sable Noir', 'Melodic Techno', 123, 55, true, 2021, 'Soleil bas'],
+  ['Boulevard', 'Atelier 9', 'Disco', 118, 65, false, 2018, 'Places assises'],
+  ['Sous la grille', 'Paul Ortega', 'Tech House', 127, 64, true, 2022, 'Accès réservé'],
+  ['Après', 'Mina Dürst', 'Ambient', 100, 57, false, 2017, 'Heures creuses'],
 ];
 
 /** Écrit `count` morceaux dans `dir` ; `bars` raccourcit la structure pour des tests rapides. */
 export function makeMusic(dir, count = SONGS.length, bars = 1) {
   mkdirSync(dir, { recursive: true });
-  return SONGS.slice(0, count).map(([title, artist, genre, bpm, root, minor, year], i) => {
+  return SONGS.slice(0, count).map(([title, artist, genre, bpm, root, minor, year, album], i) => {
     const path = join(dir, `${String(i + 1).padStart(2, '0')} ${title}.wav`);
-    writeWav(path, render({ bpm, root, bars, seed: i + 1, minor }), { TIT2: title, TPE1: artist, TCON: genre, TYER: String(year) });
+    writeWav(path, render({ bpm, root, bars, seed: i + 1, minor }), { TIT2: title, TPE1: artist, TCON: genre, TYER: String(year), TALB: album, APIC: coverPng(i) });
     return { path, title, artist, bpm };
   });
 }

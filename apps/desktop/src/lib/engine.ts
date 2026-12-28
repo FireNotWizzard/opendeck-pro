@@ -2,7 +2,7 @@
 import { useSyncExternalStore } from 'react';
 import { share } from './share';
 import { call } from './transport';
-import type { BusId, DeckCmd, DeckState, EngineCmd, EngineState, FxCmd, MixerCmd, PatternCmd, SamplerCmd } from './types';
+import type { BusId, DeckCmd, DeckState, EngineCmd, EngineState, FxCmd, JamCmd, MixerCmd, PatternCmd, SamplerCmd } from './types';
 
 let snap: EngineState | null = null;
 let at = 0;
@@ -84,7 +84,7 @@ export function onFrame(f: (now: number) => void): () => void {
 const CONTINUOUS = new Set([
   'setTempo', 'trim', 'eq', 'color', 'fader', 'stemGain', 'stemEq', 'crossfader', 'crossfaderCurve', 'masterGain',
   'boothGain', 'phonesGain', 'phonesMix', 'micGain', 'micEq', 'micReverb', 'samplerGain', 'wet', 'param', 'gain', 'pan', 'filter', 'swing',
-  'trackGain', 'internalBpm',
+  'trackGain', 'internalBpm', 'cutoff', 'release', 'echo',
 ]);
 
 /** Identité d'un réglage continu : dans une file en attente, seule la dernière valeur compte. */
@@ -139,6 +139,7 @@ export const mixer = (cmd: MixerCmd) => send({ target: 'mixer', cmd });
 export const fx = (cmd: FxCmd) => send({ target: 'fx', cmd });
 export const sampler = (cmd: SamplerCmd) => send({ target: 'sampler', cmd });
 export const pattern = (cmd: PatternCmd) => send({ target: 'pattern', cmd });
+export const jam = (cmd: JamCmd) => send({ target: 'jam', cmd });
 
 /** Rang du bus dans `mirror.fx`, même ordre que `BusId::index` côté Rust. */
 export function busIndex(b: BusId): number {

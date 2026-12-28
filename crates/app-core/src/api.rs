@@ -12,13 +12,18 @@ use opendeck_analyzer::queue::Priority;
 use opendeck_engine::commands::EngineCmd;
 use opendeck_engine::encode::AudioFormat;
 use opendeck_engine::fx::{PRESETS, param_names};
+use opendeck_engine::jam::PATCHES;
 use opendeck_engine::pattern::{PATTERNS, STEPS, TRACKS};
 use opendeck_engine::synth::DRUM_NAMES;
 use opendeck_engine::timeline::{Project, TransitionStyle};
 use opendeck_hardware::hub::{HubCmd, SimTransport};
 use opendeck_hardware::mk2::{SimInput, layout};
-use opendeck_hardware::{Need, builtin, mixxx};
-use opendeck_library::interop::{TracklistFormat, TracklistRow, m3u, rekordbox, serato, tracklist, traktor};
+use opendeck_hardware::{Need, builtin, mixxx as mixxx_map};
+use opendeck_library::health::FixField;
+use opendeck_library::interop::detect::{Places, detect};
+use opendeck_library::interop::{
+    TracklistFormat, TracklistRow, engine_dj, m3u, mixxx, rekordbox, serato, tracklist, traktor, virtualdj,
+};
 use opendeck_library::model::{Query, SortKey, Track};
 use opendeck_library::tags::{TagEdit, cover, write as write_tags};
 use opendeck_library::validate::image_mime;
@@ -27,6 +32,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::decks::{GridEdit, check_deck};
+use crate::sources::Wanted;
 use crate::{App, Event, Result, text};
 
 /// Documents que l'interface peut créer ; les états internes ne lui sont pas accessibles.
@@ -203,6 +209,18 @@ pub enum Request {
     ImportCollection {
         path: PathBuf,
     },
+    /// Bibliothèques d'autres logiciels présentes sur l'ordinateur.
+    DetectLibraries,
+    Health,
+    TagFixes,
+    TagFixesApply {
+        items: Vec<(i64, FixField)>,
+    },
+    TagBatches,
+    TagUndo {
+        batch: i64,
+    },
+    Albums,
     ExportCrate {
         id: Option<i64>,
         path: PathBuf,
@@ -363,7 +381,20 @@ pub enum Request {
         crates: Vec<i64>,
     },
     CloudPullFiles,
-    PortalOpen,
+    /// Serveur de musique personnel. Texte vide : derniers albums ajoutés.
+    ServerSearch {
+        text: String,
+    },
+    ServerAlbum {
+        id: String,
+    },
+    ServerFetch {
+        tracks: Vec<Wanted>,
+    },
+    PortalOpen {
+        #[serde(default)]
+        remote: bool,
+    },
     PortalClose,
 
     // Matériel et diagnostic
@@ -456,7 +487,7 @@ fn ok<T: Serialize>(v: T) -> Result<Value> {
 
 /// L'extension choisie dans la boîte de dialogue doit correspondre au format : on n'écrase jamais
 /// un fichier d'un autre type.
-fn read_profile(given: Option<String>, path: Option<PathBuf>) -> Result<mixxx::Imported> {
+fn read_profile(given: Option<String>, path: Option<PathBuf>) -> Result<mixxx_map::Imported> {
     let content = match (given, path) {
         (Some(t), _) => t,
         (None, Some(p)) => {
@@ -467,7 +498,7 @@ fn read_profile(given: Option<String>, path: Option<PathBuf>) -> Result<mixxx::I
         }
         (None, None) => return Err("aucun profil à lire".into()),
     };
-    mixxx::read(&content)
+    mixxx_map::read(&content)
 }
 
 fn with_ext(p: &Path, exts: &[&str]) -> Result<PathBuf> {
@@ -595,6 +626,21 @@ impl App {
             }
             R::RelocateApply { moves } => self.library_edit(|l| l.apply_relocations(&moves)),
             R::ImportCollection { path } => ok(self.import_collection(path)?),
+            R::DetectLibraries => ok(detect(&self.places())),
+            R::Health => ok(self.lib.health().map_err(text)?),
+            R::TagFixes => ok(self.lib.tag_fixes().map_err(text)?),
+            R::TagFixesApply { items } => {
+                let r = self.library_edit(|l| l.apply_tag_fixes(&items))?;
+                self.reload_paths();
+                Ok(r)
+            }
+            R::TagBatches => ok(self.lib.tag_batches().map_err(text)?),
+            R::TagUndo { batch } => {
+                let r = self.library_edit(|l| l.undo_tag_fixes(batch))?;
+                self.reload_paths();
+                Ok(r)
+            }
+            R::Albums => ok(self.lib.albums().map_err(text)?),
             R::ExportCrate { id, path, format } => self.export_crate(id, &path, format),
             R::ExportUsb { dir, crates } => {
                 let app = self.clone();
@@ -740,7 +786,10 @@ impl App {
             R::CloudRestore { name } => ok(self.cloud_restore(name)?),
             R::CloudPushFiles { crates } => ok(self.cloud_push_files(crates)?),
             R::CloudPullFiles => ok(self.cloud_pull_files()?),
-            R::PortalOpen => self.portal_open(self.options.virtual_audio),
+            R::ServerSearch { text } => self.server_search(&text),
+            R::ServerAlbum { id } => self.server_album(&id),
+            R::ServerFetch { tracks } => ok(self.server_fetch(tracks)?),
+            R::PortalOpen { remote } => self.portal_open(self.options.virtual_audio, remote),
             R::PortalClose => {
                 self.portal_close();
                 unit
@@ -824,7 +873,7 @@ impl App {
             .collect();
         let controllers: Vec<Value> =
             builtin::recognised().iter().map(|(maker, name)| json!({ "maker": maker, "name": name })).collect();
-        json!({ "fx": fx, "drums": DRUM_NAMES, "pattern": { "tracks": TRACKS, "steps": STEPS, "count": PATTERNS },
+        json!({ "fx": fx, "drums": DRUM_NAMES, "synths": PATCHES.map(|p| p.name), "pattern": { "tracks": TRACKS, "steps": STEPS, "count": PATTERNS },
             "mk2": layout(), "controllers": controllers, "ffmpeg": opendeck_engine::decode::ffmpeg_path().is_some(),
             "hardware": cfg!(feature = "hardware"), "paths": { "recordings": self.paths.recordings(), "music": self.paths.music } })
     }
@@ -952,7 +1001,31 @@ impl App {
         Ok(json!({ "path": p, "tracks": rows.len() }))
     }
 
-    /// Reconnaît rekordbox (XML), Traktor (NML), Serato (`_Serato_`) et les playlists M3U.
+    /// Dossiers habituels du système, et racines des disques branchés.
+    fn places(&self) -> Places {
+        let Some(u) = directories::UserDirs::new() else { return Places::default() };
+        let b = directories::BaseDirs::new();
+        let list = |p: &str| -> Vec<PathBuf> {
+            std::fs::read_dir(p).map(|r| r.flatten().map(|e| e.path()).take(32).collect()).unwrap_or_default()
+        };
+        let drives = if cfg!(windows) {
+            ('D'..='Z').map(|l| PathBuf::from(format!("{l}:\\"))).filter(|p| p.is_dir()).collect()
+        } else if cfg!(target_os = "macos") {
+            list("/Volumes")
+        } else {
+            let user = u.home_dir().file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+            [list(&format!("/media/{user}")), list(&format!("/run/media/{user}"))].concat()
+        };
+        Places {
+            home: u.home_dir().into(),
+            documents: u.document_dir().map(Path::to_path_buf),
+            music: u.audio_dir().map(Path::to_path_buf),
+            data: b.map(|b| vec![b.data_dir().into(), b.data_local_dir().into()]).unwrap_or_default(),
+            drives,
+        }
+    }
+
+    /// Reconnaît rekordbox (XML), Traktor (NML), Serato (`_Serato_`), VirtualDJ, Mixxx, Engine DJ et M3U.
     pub fn import_collection(self: &Arc<Self>, path: PathBuf) -> Result<u64> {
         let app = self.clone();
         let label = self.tr("Import de collection", "Importing collection").to_string();
@@ -963,7 +1036,13 @@ impl App {
                 (serato::read_library(if inner.is_dir() { &inner } else { &path }).map_err(text)?, "serato")
             } else {
                 match ext.as_str() {
-                    "xml" => (rekordbox::read(&path).map_err(text)?, "rekordbox"),
+                    // Deux logiciels exportent du XML : c'est la racine du fichier qui tranche.
+                    "xml" => match virtualdj::read(&path) {
+                        Ok(f) => (f, "virtualdj"),
+                        Err(_) => (rekordbox::read(&path).map_err(text)?, "rekordbox"),
+                    },
+                    "sqlite" => (mixxx::read(&path).map_err(text)?, "mixxx"),
+                    "db" => (engine_dj::read(&path).map_err(text)?, "enginedj"),
                     "nml" => (traktor::read(&path).map_err(text)?, "traktor"),
                     "m3u" | "m3u8" => {
                         let paths = m3u::read(&path).map_err(text)?;
@@ -973,7 +1052,7 @@ impl App {
                         app.lib.import(&paths, "m3u", &AtomicBool::new(false), &|_, _| {}).map_err(text)?;
                         (opendeck_library::interop::ForeignLibrary { tracks: vec![], lists: vec![list] }, "m3u")
                     }
-                    _ => return Err("format non reconnu : rekordbox XML, Traktor NML, dossier _Serato_ ou M3U".into()),
+                    _ => return Err("format non reconnu : rekordbox (XML), Traktor (NML), Serato (dossier _Serato_), VirtualDJ (database.xml), Mixxx (mixxxdb.sqlite), Engine DJ (m.db) ou M3U".into()),
                 }
             };
             let r = app.lib.import_foreign(&f, source).map_err(text)?;

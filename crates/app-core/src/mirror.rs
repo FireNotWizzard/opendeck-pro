@@ -1,9 +1,11 @@
 //! Copie de l'état que le moteur ne republie pas : effets, sampler, motifs, options du mixeur.
 
 use opendeck_engine::commands::{
-    BusId, DeckCmd, EngineCmd, FX_SLOTS, FxCmd, MixerCmd, NUM_BUSES, PatternCmd, SampleMode, SamplerCmd,
+    ArpMode, BusId, DeckCmd, EngineCmd, FX_SLOTS, FxCmd, JamCmd, MixerCmd, NUM_BUSES, PatternCmd, SampleMode,
+    SamplerCmd,
 };
 use opendeck_engine::fx::{FxKind, FxSetup};
+use opendeck_engine::jam::PATCHES;
 use opendeck_engine::pattern::{PATTERNS, PatternData, STEPS, TRACKS, factory_patterns};
 use opendeck_engine::{NUM_SAMPLER_BANKS, NUM_SAMPLER_SLOTS};
 use serde::{Deserialize, Serialize};
@@ -31,6 +33,38 @@ impl Default for SlotPrefs {
     }
 }
 
+/// Réglages du synthétiseur Jam.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct JamPrefs {
+    pub patch: u8,
+    pub arp: ArpMode,
+    pub beats: f32,
+    pub db: f32,
+    pub cutoff: f32,
+    pub release: f32,
+    pub echo: f32,
+}
+
+impl Default for JamPrefs {
+    fn default() -> Self {
+        Self { patch: 3, arp: ArpMode::Off, beats: 0.25, db: -6.0, cutoff: 0.5, release: 0.4, echo: 0.25 }
+    }
+}
+
+impl JamPrefs {
+    fn commands(&self) -> [JamCmd; 6] {
+        [
+            JamCmd::Patch { index: self.patch },
+            JamCmd::Arp { mode: self.arp, beats: self.beats },
+            JamCmd::Gain { db: self.db },
+            JamCmd::Cutoff { value: self.cutoff },
+            JamCmd::Release { value: self.release },
+            JamCmd::Echo { value: self.echo },
+        ]
+    }
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Mirror {
@@ -49,6 +83,7 @@ pub struct Mirror {
     pub swing: f32,
     pub crossfader_reverse: bool,
     pub internal_bpm: f64,
+    pub jam: JamPrefs,
     /// Stems envoyés dans la chaîne d'effets dédiée de chaque deck (bit = stem).
     pub stem_fx_mask: [u8; 4],
 }
@@ -73,6 +108,7 @@ impl Default for Mirror {
             swing: 0.0,
             crossfader_reverse: false,
             internal_bpm: 120.0,
+            jam: JamPrefs::default(),
             stem_fx_mask: [1; 4],
         }
     }
@@ -172,6 +208,19 @@ impl Mirror {
                 }
                 true
             }
+            EngineCmd::Jam { cmd } => {
+                let j = &mut self.jam;
+                match cmd {
+                    JamCmd::Patch { index } => j.patch = index.min(PATCHES.len() as u8 - 1),
+                    JamCmd::Arp { mode, beats } => (j.arp, j.beats) = (mode, beats),
+                    JamCmd::Gain { db } => j.db = db,
+                    JamCmd::Cutoff { value } => j.cutoff = value,
+                    JamCmd::Release { value } => j.release = value,
+                    JamCmd::Echo { value } => j.echo = value,
+                    _ => return false,
+                }
+                true
+            }
             EngineCmd::Mixer { cmd } => {
                 match cmd {
                     MixerCmd::CrossfaderReverse { on } => self.crossfader_reverse = on,
@@ -202,6 +251,7 @@ impl Mirror {
         out.extend(
             self.stem_fx_mask.iter().enumerate().map(|(d, m)| EngineCmd::deck(d, DeckCmd::StemFxMask { mask: *m })),
         );
+        out.extend(self.jam.commands().map(EngineCmd::from));
         for (b, bank) in self.slots.iter().enumerate() {
             out.push(SamplerCmd::Bank { index: b as u8 }.into());
             for (s, p) in bank.iter().enumerate().filter(|(_, p)| **p != SlotPrefs::default()) {

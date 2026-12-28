@@ -355,6 +355,25 @@ impl Default for CloudPrefs {
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ServerKind {
+    #[default]
+    Off,
+    /// Navidrome, Airsonic, Gonic, Ampache…
+    Subsonic,
+    Jellyfin,
+}
+
+/// Serveur de musique personnel. Le mot de passe est dans le trousseau du système.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ServerPrefs {
+    pub kind: ServerKind,
+    pub url: String,
+    pub user: String,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum DmxMode {
     #[default]
@@ -397,11 +416,13 @@ impl Default for DmxPrefs {
 pub struct PortalPrefs {
     pub minutes: u32,
     pub max_mb: u64,
+    /// Durée d'ouverture de la télécommande : une soirée entière.
+    pub remote_hours: u32,
 }
 
 impl Default for PortalPrefs {
     fn default() -> Self {
-        Self { minutes: 15, max_mb: 1_024 }
+        Self { minutes: 15, max_mb: 1_024, remote_hours: 8 }
     }
 }
 
@@ -420,6 +441,7 @@ pub struct Settings {
     pub record: RecordPrefs,
     pub broadcast: BroadcastPrefs,
     pub cloud: CloudPrefs,
+    pub server: ServerPrefs,
     pub portal: PortalPrefs,
     pub dmx: DmxPrefs,
     /// Préférences propres à l'interface (thème, disposition, raccourcis), opaques pour le cœur.
@@ -492,6 +514,7 @@ impl Settings {
         let c = &mut self.cloud;
         [&mut c.url, &mut c.user, &mut c.bucket, &mut c.region, &mut c.prefix].into_iter().for_each(|s| line(s, 500));
         c.keep = c.keep.clamp(1, 200);
+        [&mut self.server.url, &mut self.server.user].into_iter().for_each(|s| line(s, 500));
         let x = &mut self.dmx;
         line(&mut x.target, 64);
         x.universe = x.universe.min(32_767);
@@ -500,6 +523,7 @@ impl Settings {
         fix(&mut x.brightness, 0.0, 1.0, 1.0);
         self.portal.minutes = self.portal.minutes.clamp(1, 240);
         self.portal.max_mb = self.portal.max_mb.clamp(10, 20_000);
+        self.portal.remote_hours = self.portal.remote_hours.clamp(1, 24);
         if serde_json::to_string(&self.ui).map_or(usize::MAX, |s| s.len()) > 512 * 1024 {
             self.ui.clear();
         }

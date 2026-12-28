@@ -86,7 +86,7 @@ export const test = base.extend<{ app: Page }, { server: Server }>({
       await expect.poll(async () => (await server.deck(d)).playing).toBe(false);
       await server.call('eject', { deck: d });
     }
-    await server.call('settings', { patch: { lang: 'fr', ui: { layout: 'two', dock: 'library', day: false, keys: [], padMode: ['cue', 'cue', 'cue', 'cue'] } } });
+    await server.call('settings', { patch: { lang: 'fr', ui: { layout: 'two', dock: 'library', day: false, keys: [], padMode: ['cue', 'cue', 'cue', 'cue'], cueBank: [0, 0, 0, 0], tall: false } } });
     const errors: string[] = [];
     page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
     page.on('pageerror', (e) => errors.push(e.message));

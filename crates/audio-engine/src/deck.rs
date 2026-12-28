@@ -52,6 +52,8 @@ pub enum RtEvent {
 #[derive(Clone, Copy, Debug, Default)]
 pub struct SyncRef {
     pub valid: bool,
+    /// Faux quand la référence est un deck à l'arrêt : son tempo compte, pas sa phase.
+    pub live: bool,
     pub beat: f64,
     pub bpm: f64,
 }
@@ -435,8 +437,12 @@ pub struct Deck {
     quant_step: f64,
     sync: SyncMode,
     align: bool,
+    /// Saut demandé par l'utilisateur : on retombe sur le temps tout de suite, sans glisser.
+    relock: bool,
     phase_offset: f64,
     sync_tempo: f64,
+    /// Écart avec l'horloge maître, en temps dans la mesure (-2 à 2) ; NaN sans référence.
+    phase: f64,
     pub leader: bool,
 
     cue: f64,
@@ -522,8 +528,10 @@ impl Deck {
             quant_step: 1.0,
             sync: SyncMode::Off,
             align: false,
+            relock: false,
             phase_offset: 0.0,
             sync_tempo: 1.0,
+            phase: NONE,
             leader: false,
             cue: 0.0,
             hotcues: [None; NUM_HOTCUES],
@@ -595,7 +603,10 @@ impl Deck {
         self.censor = false;
         self.bend = 0.0;
         self.nudge = 0.0;
+        self.align = false;
+        self.relock = false;
         self.phase_offset = 0.0;
+        self.phase = NONE;
         self.key_shift = 0.0;
         self.slice_active = None;
         self.flip.recording = false;
@@ -621,7 +632,12 @@ impl Deck {
     }
 
     pub fn set_grid(&mut self, grid: Option<Arc<BeatGrid>>) -> Option<Arc<BeatGrid>> {
-        self.track.as_mut().and_then(|t| std::mem::replace(&mut t.grid, grid))
+        let t = self.track.as_mut()?;
+        // Sync demandé avant la fin de l'analyse : il s'applique dès que la grille arrive.
+        if t.grid.is_none() && grid.is_some() && self.sync == SyncMode::Smart && self.playing {
+            self.align = true;
+        }
+        std::mem::replace(&mut t.grid, grid)
     }
 
     pub fn set_stems(&mut self, stems: Option<Arc<StemSet>>) -> Option<Arc<StemSet>> {
@@ -668,6 +684,29 @@ impl Deck {
     /// Position en temps, si une grille existe.
     pub fn beat(&self) -> Option<f64> {
         self.grid().map(|g| g.beat_at(self.pos / self.sr))
+    }
+
+    /// Temps donné aux autres decks. `None` pendant un scratch ou une boucle plus courte qu'un temps :
+    /// l'horloge continue alors seule, au lieu de secouer ceux qui suivent.
+    pub fn clock_beat(&self) -> Option<f64> {
+        if self.scratching && !self.diverged {
+            return None;
+        }
+        if self.diverged {
+            return self.grid().map(|g| g.beat_at(self.slip_pos / self.sr));
+        }
+        if self.lp.active {
+            let g = self.grid()?;
+            let beats = g.beat_at(self.lp.end / self.sr) - g.beat_at(self.lp.start / self.sr);
+            if (beats - beats.round()).abs() > 0.01 {
+                return None;
+            }
+        }
+        self.beat()
+    }
+
+    pub fn synced(&self) -> bool {
+        self.sync != SyncMode::Off
     }
 
     pub fn effective_bpm(&self) -> Option<f64> {
@@ -726,6 +765,7 @@ impl Deck {
             self.flip.len += 1;
         }
         self.jump(to);
+        self.relock = self.sync == SyncMode::Smart && self.is_playing();
     }
 
     /// Saut vers `target` en gardant la phase courante si la quantification est active.
@@ -932,6 +972,9 @@ impl Deck {
                 if mode == SyncMode::Off && self.sync != SyncMode::Off {
                     // La vitesse courante est conservée : pas de saut de tempo en quittant la synchro.
                     self.tempo = self.nominal_tempo();
+                } else if self.sync == SyncMode::Off {
+                    // Sans référence, le deck garde sa vitesse au lieu de reprendre celle d'une synchro passée.
+                    self.sync_tempo = self.tempo;
                 }
                 self.sync = mode;
                 self.phase_offset = 0.0;
@@ -1324,7 +1367,9 @@ impl Deck {
     // ---- Rendu ----
 
     fn update_sync(&mut self, r: &SyncRef) -> f64 {
-        if self.sync == SyncMode::Off || self.leader || !r.valid || r.bpm <= 0.0 {
+        self.phase = NONE;
+        let relock = std::mem::take(&mut self.relock);
+        if self.leader || !r.valid || r.bpm <= 0.0 {
             return 0.0;
         }
         let Some(local) = self.local_bpm() else { return 0.0 };
@@ -1336,22 +1381,24 @@ impl Deck {
         while r.bpm * mult / local < std::f64::consts::FRAC_1_SQRT_2 {
             mult *= 2.0;
         }
-        self.sync_tempo = r.bpm * mult / local;
-        if self.sync != SyncMode::Smart || self.scratching || !self.is_playing() || self.preview || self.diverged {
+        if self.sync != SyncMode::Off {
+            self.sync_tempo = r.bpm * mult / local;
+        }
+        let Some(mine) = self.beat().filter(|_| r.live && self.is_playing()) else { return 0.0 };
+        let err = r.beat - mine / mult;
+        let bar = 4.0;
+        self.phase = err - (err / bar).round() * bar;
+        if self.sync != SyncMode::Smart || self.scratching || self.preview || self.diverged {
             return 0.0;
         }
-        let Some(mine) = self.beat() else { return 0.0 };
         if self.align {
             self.align = false;
-            let bar = 4.0;
-            let d = r.beat - mine / mult;
-            let d = d - (d / bar).round() * bar;
-            if d.abs() > 0.002 {
-                if let Some(g) = self.grid() {
-                    let to = g.pos_at(mine + d * mult) * self.sr;
-                    self.jump(to);
-                }
-            }
+            self.shift_beats(self.phase * mult);
+            return 0.0;
+        }
+        // Pousser le disque est un choix : on ne lutte pas contre la main, et le décalage obtenu reste.
+        if self.bend != 0.0 {
+            self.phase_offset = self.phase;
             return 0.0;
         }
         if self.lp.active {
@@ -1360,13 +1407,27 @@ impl Deck {
                 return 0.0;
             }
         }
-        let err = r.beat - mine / mult - self.phase_offset;
+        let err = err - self.phase_offset;
         let err = err - err.round();
+        if relock && err.abs() > 0.02 && !self.lp.active {
+            self.shift_beats(err * mult);
+            return 0.0;
+        }
         if err.abs() < 2e-4 {
             return 0.0;
         }
         let secs = err * 60.0 / r.bpm;
         (secs / 0.25).clamp(-0.06, 0.06)
+    }
+
+    /// Déplace la lecture de `beats` temps, pour retomber sur le maître.
+    fn shift_beats(&mut self, beats: f64) {
+        if beats.abs() <= 0.002 {
+            return;
+        }
+        if let Some(to) = self.grid().map(|g| g.pos_at(g.beat_at(self.pos / self.sr) + beats) * self.sr) {
+            self.jump(to);
+        }
     }
 
     /// Calcule la vitesse de lecture du sous-bloc.
@@ -1733,6 +1794,7 @@ impl Deck {
         s.beat.set(self.beat().unwrap_or(0.0));
         s.sync.store(self.sync as u8, Relaxed);
         s.is_leader.store(self.leader, Relaxed);
+        s.phase.set(self.phase);
         s.keylock.store(self.keylock, Relaxed);
         s.key_shift.set(self.key_shift);
         s.quantize.store(self.quantize, Relaxed);

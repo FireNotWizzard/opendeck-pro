@@ -7,7 +7,7 @@ use std::time::Instant;
 use rtrb::{Consumer, Producer};
 
 use crate::commands::{BusId, CrossSide, EngineCmd, FxCmd, InSource, MixerCmd, OutSource, StemFx};
-use crate::commands::{DeckCmd, DvsMode};
+use crate::commands::{DeckCmd, DvsMode, MetronomeOut, SyncMode};
 use crate::deck::{Deck, FlipSeq, LoadedTrack, RtEvent, SyncRef};
 use crate::dsp::eq::{Biquad, BiquadCoef};
 use crate::dsp::limiter::Limiter;
@@ -17,6 +17,7 @@ use crate::dsp::{Smoothed, db_to_lin, sane};
 use crate::dvs::{CARRIER_HZ, TimecodeDecoder};
 use crate::fx::{FxChain, FxCtx};
 use crate::grid::BeatGrid;
+use crate::jam::{Jam, Metronome};
 use crate::pattern::PatternPlayer;
 use crate::sampler::{ClockRef, Sample, Sampler};
 use crate::shared::Shared;
@@ -116,9 +117,14 @@ pub struct Engine {
     leader: Option<usize>,
     clock: ClockRef,
     internal_bpm: f64,
+    /// Longueur du sous-bloc précédent : l'horloge libre avance de ce qui vient d'être joué.
+    last_block: usize,
 
     sampler: Sampler,
     pattern: PatternPlayer,
+    jam: Jam,
+    metronome: Metronome,
+    metronome_out: MetronomeOut,
     deck_fx: Vec<FxChain>,
     master_fx: FxChain,
     mic_fx: FxChain,
@@ -152,6 +158,11 @@ pub struct Engine {
     limit_db: f32,
 }
 
+/// Un deck peut mener s'il joue et que sa grille est connue.
+fn usable(d: &Deck) -> bool {
+    d.is_playing() && d.beat().is_some()
+}
+
 /// Capacités des files : largement au-dessus du débit d'un contrôleur à 1 kHz.
 pub const CMD_CAPACITY: usize = 8_192;
 
@@ -180,8 +191,12 @@ impl Engine {
             leader: None,
             clock: ClockRef { beat: 0.0, bpm: 120.0, beats_per_sample: 2.0 / sample_rate as f64 },
             internal_bpm: 120.0,
+            last_block: 0,
             sampler: Sampler::new(sr),
             pattern: PatternPlayer::new(sr),
+            jam: Jam::new(sr),
+            metronome: Metronome::new(sr),
+            metronome_out: MetronomeOut::Off,
             deck_fx: (0..NUM_DECKS).map(|_| FxChain::new(sr)).collect(),
             master_fx: FxChain::new(sr),
             mic_fx: FxChain::new(sr),
@@ -356,6 +371,7 @@ impl Engine {
                     self.set_leader(Some(i));
                     return;
                 }
+                self.hand_over(i, cmd);
                 let ev = &mut self.events;
                 self.decks[i].command(cmd, &mut |e| {
                     let _ = ev.push(e);
@@ -365,7 +381,39 @@ impl Engine {
             EngineCmd::Fx { cmd } => self.fx_command(cmd),
             EngineCmd::Sampler { cmd } => self.sampler.command(cmd, &self.clock),
             EngineCmd::Pattern { cmd } => self.pattern.command(cmd, &self.clock),
+            EngineCmd::Jam { cmd } => self.jam.command(cmd),
         }
+    }
+
+    /// Cède la place de maître quand le deck qui mène demande à suivre, ou part en scratch : sans cela,
+    /// appuyer sur Sync sur ce deck ne ferait rien, et un scratch entraînerait les autres.
+    fn hand_over(&mut self, i: usize, cmd: DeckCmd) {
+        let from_synced = match cmd {
+            DeckCmd::SetSync { mode } if mode != SyncMode::Off => false,
+            DeckCmd::ScratchBegin if self.decks[i].synced() => true,
+            _ => return,
+        };
+        if self.leader != Some(i) {
+            return;
+        }
+        // Un deck qui nous suit déjà est calé : il n'y a rien à céder pour un Sync, mais il prend le relais d'un scratch.
+        let next = self.best_deck(|k, d| k != i && usable(d) && d.synced() == from_synced);
+        if next.is_some() {
+            self.set_leader(next);
+        }
+    }
+
+    /// Deck au fader le plus ouvert parmi ceux qui conviennent, le plus petit numéro à égalité.
+    fn best_deck(&self, ok: impl Fn(usize, &Deck) -> bool) -> Option<usize> {
+        let fader = |i: usize| self.decks[i].channel.fader.target();
+        (0..NUM_DECKS).filter(|&i| ok(i, &self.decks[i])).max_by(|&a, &b| fader(a).total_cmp(&fader(b)).then(b.cmp(&a)))
+    }
+
+    /// Référence de synchro quand rien ne joue : le tempo d'un deck chargé, de préférence un qui ne suit personne.
+    fn resting_ref(&self) -> Option<(usize, f64)> {
+        let loaded = |d: &Deck| d.effective_bpm().is_some();
+        let i = self.best_deck(|_, d| loaded(d) && !d.synced()).or_else(|| self.best_deck(|_, d| loaded(d)))?;
+        self.decks[i].effective_bpm().map(|b| (i, b))
     }
 
     fn set_leader(&mut self, l: Option<usize>) {
@@ -470,6 +518,7 @@ impl Engine {
                     }
                 }
             }
+            MixerCmd::Metronome { out } => self.metronome_out = out,
             MixerCmd::ResetLoudness => self.loud.reset_integrated(),
             MixerCmd::SamplerGain { db: v } => m.sampler_gain.set(lin(db(v, -60.0, 12.0))),
             MixerCmd::SamplerCue { on } => m.sampler_cue.set(if on { 1.0 } else { 0.0 }),
@@ -478,25 +527,23 @@ impl Engine {
 
     /// Choisit le deck maître et met à jour l'horloge pour ce sous-bloc.
     fn update_clock(&mut self, n: usize) {
-        let usable = |d: &Deck| d.is_playing() && d.beat().is_some();
         if !self.leader.is_some_and(|l| usable(&self.decks[l])) {
             // Priorité au deck joué qui a le fader ouvert.
-            let next = (0..NUM_DECKS).filter(|&i| usable(&self.decks[i])).max_by(|&a, &b| {
-                let f = |i: usize| self.decks[i].channel.fader.target();
-                f(a).total_cmp(&f(b)).then(b.cmp(&a))
-            });
+            let next = self.best_deck(|_, d| usable(d));
             self.set_leader(next);
         }
         match self.leader {
             Some(l) => {
                 let d = &self.decks[l];
-                self.clock.beat = d.beat().unwrap_or(self.clock.beat);
+                let free =
+                    self.clock.beat + self.clock.beats_per_sample * std::mem::replace(&mut self.last_block, n) as f64;
+                self.clock.beat = d.clock_beat().unwrap_or(free);
                 self.clock.bpm = d.effective_bpm().unwrap_or(self.clock.bpm).max(1.0);
                 self.clock.beats_per_sample = self.clock.bpm / 60.0 / self.sr;
                 self.internal_bpm = self.clock.bpm;
             }
             None => {
-                self.clock.beat += self.clock.beats_per_sample * n as f64;
+                self.clock.beat += self.clock.beats_per_sample * std::mem::replace(&mut self.last_block, n) as f64;
                 self.clock.bpm = self.internal_bpm;
                 self.clock.beats_per_sample = self.clock.bpm / 60.0 / self.sr;
             }
@@ -524,7 +571,9 @@ impl Engine {
         self.update_clock(n);
         let clock = self.clock;
         let ctx = FxCtx { bpm: clock.bpm as f32, beat: clock.beat, beats_per_sample: clock.beats_per_sample };
-        let sync = SyncRef { valid: self.leader.is_some(), beat: clock.beat, bpm: clock.bpm };
+        let live = self.leader.is_some();
+        let rest = if live { None } else { self.resting_ref() };
+        let sync = SyncRef { valid: live, live, beat: clock.beat, bpm: clock.bpm };
 
         self.mixer.x.advance(n as u32);
         let (ga, gb) = self.cross_gains();
@@ -539,6 +588,10 @@ impl Engine {
             let buf = &mut self.deck_buf[i][..n];
             let ev = &mut self.events;
             d.allow_seek(self.seek_budget > 0);
+            let sync = match rest {
+                Some((k, bpm)) if k != i => SyncRef { valid: true, live: false, beat: 0.0, bpm },
+                _ => sync,
+            };
             d.render(buf, &sync, &mut |e| {
                 let _ = ev.push(e);
             });
@@ -569,6 +622,7 @@ impl Engine {
         let mut smp = [[0.0f32; 2]; MAX_BLOCK];
         self.sampler.render(&mut smp[..n], &clock);
         self.pattern.render(&mut smp[..n], &clock);
+        self.jam.render(&mut smp[..n], &clock);
         self.sampler_fx.process(&mut smp[..n], &ctx);
         for k in 0..n {
             let g = self.mixer.sampler_gain.next();
@@ -577,6 +631,11 @@ impl Engine {
             master[k][1] += smp[k][1] * g;
             cue[k][0] += smp[k][0] * c;
             cue[k][1] += smp[k][1] * c;
+        }
+        match self.metronome_out {
+            MetronomeOut::Off => {}
+            MetronomeOut::Phones => self.metronome.render(&mut cue[..n], &clock),
+            MetronomeOut::Master => self.metronome.render(&mut master[..n], &clock),
         }
         if let Some(s) = &mut self.master_stream {
             mix_stream(s, &mut master[..n]);
@@ -762,6 +821,7 @@ impl Engine {
         s.phones_mix.set(self.mixer.phones_mix.target());
         s.split_cue.store(self.mixer.split.target() > 0.5, Relaxed);
         s.talkover.store(self.mixer.talkover, Relaxed);
+        s.metronome.store(self.metronome_out as u8, Relaxed);
         s.callbacks.fetch_add(1, Relaxed);
         s.frames.fetch_add(frames as u64, Relaxed);
         s.buffer_frames.store(frames as u32, Relaxed);

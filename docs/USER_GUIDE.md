@@ -1,16 +1,22 @@
 # Guide d'utilisation
 
 [Écran](#lécran) · [Musique](#votre-musique) · [Mixer](#mixer) · [Stems](#stems) · [Effets](#effets) ·
-[Sampler](#sampler-et-motifs) · [Automix](#automix-et-suggestions) · [Enregistrer](#enregistrer-et-diffuser) ·
-[Timeline](#timeline) · [Visuels](#visuels-vidéo-karaoké-et-lumières) · [Contrôleurs](#contrôleurs-et-platines) ·
+[Sampler, motifs, Jam](#sampler-motifs-et-jam) · [Automix](#automix-et-suggestions) ·
+[Enregistrer](#enregistrer-et-diffuser) · [Timeline](#timeline) · [Téléphone](#le-téléphone) ·
+[Visuels](#visuels-vidéo-karaoké-et-lumières) · [Contrôleurs](#contrôleurs-et-platines) ·
 [Raccourcis](#raccourcis) · [Dépannage](#dépannage)
 
 ## L'écran
 En haut, sept vues : **2 decks**, **4 decks**, **Pads**, **Stems**, **Préparation**, **Timeline** et **Diagnostic**.
-En bas, les panneaux Bibliothèque, Effets, Sampler, Motifs, Assistant et Micro.
+En bas, les panneaux Bibliothèque, Effets, Sampler, Motifs, Jam, Assistant et Micro. Tirez leur bord pour régler la
+hauteur, ou appuyez sur `²` pour donner toute la place à la liste : les decks restent en haut, sur une ligne chacun.
+
+Au centre de la barre du haut, le **tempo général**, le **métronome** (au casque, ou dans la salle par clic droit) et
+**Caler tous les decks**. À droite, l'enregistrement, la diffusion et un voyant : vert, le son va bien.
 
 `Ctrl K` ouvre la **palette de commandes** : tapez ce que vous cherchez, « boucle deck 2 » ou « mode jour », puis Entrée.
-Survolez un bouton pour savoir à quoi il sert. `F8` passe en mode jour, lisible en plein soleil.
+Survolez un bouton pour savoir à quoi il sert. `F8` passe en mode jour, lisible en plein soleil. Couleurs des decks,
+platine, lignes serrées et formes d'onde verticales : **Réglages, Apparence**.
 
 ## Votre musique
 
@@ -23,24 +29,37 @@ temps, elle ralentit d'elle-même. Dans **Réglages, Bibliothèque**, un **dossi
 déposez.
 
 ### Venir d'un autre logiciel
-**Outils, Importer rekordbox, Traktor, Serato, M3U**. Repères, boucles, grilles et playlists sont repris selon ce que
-contient le fichier, et votre logiciel actuel n'est jamais modifié.
+**Outils, Reprendre un autre logiciel DJ**. Les collections trouvées sur l'ordinateur et sur les clés USB sont proposées en
+haut : un clic suffit. Repères, boucles, grilles et playlists sont repris selon ce que contient le fichier, et votre
+logiciel actuel n'est jamais modifié.
 
 | Depuis | Fichier |
 |---|---|
 | rekordbox | Fichier, Exporter la collection au format xml |
 | Traktor | `collection.nml`, dans Documents, Native Instruments |
 | Serato | dossier `_Serato_`, dans Musique |
+| VirtualDJ | `database.xml`, dans le dossier VirtualDJ |
+| Mixxx | `mixxxdb.sqlite`, dans le dossier de réglages de Mixxx |
+| Engine DJ | `m.db`, dans Engine Library, Database2 |
 | Autre | playlist `.m3u` ou `.m3u8` |
 
 ### Classer et trouver
-- La recherche porte sur le titre, l'artiste, l'album et les étiquettes. Le bouton **Compatible** ne garde que ce qui
-  s'enchaîne avec le deck qui joue.
+- La recherche porte sur le titre, l'artiste, l'album et les étiquettes. Ajoutez des critères : `bpm:120-126`,
+  `clé:~8A` (tout ce qui va avec 8A), `énergie:>6`, `année:2015-2020`, `#ouverture`, `-remix`. Le bouton **?** les liste.
+- Le bouton **Compatible** ne garde que ce qui s'enchaîne avec le deck qui joue.
+- **Albums** montre les pochettes. Clic droit sur les titres de colonnes pour choisir ce qui s'affiche.
+- **Santé de la bibliothèque** (le cœur) compte les fichiers perdus, sans genre ou de mauvaise qualité, et propose de
+  corriger lettres abîmées, publicités et numéros dans les titres. Vos fichiers ne sont pas touchés, et tout s'annule.
 - Une **playlist intelligente** se remplit seule selon vos règles : « note d'au moins 4 et pas joué depuis 60 jours ».
 - **Chercher les doublons** reconnaît un même enregistrement en MP3 et en FLAC. Fusionner garde un morceau avec tous les
   repères, sans effacer de fichier.
 - **Ranger les fichiers** les déplace selon vos tags. Vous voyez l'aperçu avant, et chaque rangement s'annule.
 - **Exporter vers une clé USB** copie les morceaux avec des playlists M3U8 et un fichier rekordbox XML.
+
+### Votre serveur de musique
+Navidrome, Jellyfin ou tout serveur compatible Subsonic : **Réglages, Bibliothèque, Serveur de musique personnel**. Une
+fois relié, **Mon serveur** apparaît dans la colonne de gauche. Cherchez, puis **Récupérer** : le morceau est copié dans
+votre bibliothèque et analysé. Le mot de passe va dans le trousseau du système.
 
 ### Corriger une grille
 Sur le deck, **Plus d'outils, Corriger la grille rythmique** : décalez, doublez ou divisez le tempo, tapez-le, ou placez
@@ -50,15 +69,21 @@ le premier temps. Pour un batteur humain, activez **Grille souple** dans Réglag
 
 ### Les decks
 - **CUE** se tient : le morceau joue depuis le repère tant que vous appuyez.
-- **Sync** cale tempo, phase et mesure. Clic droit pour ne caler que le tempo.
+- **Sync** cale tout d'un clic : tempo, temps et mesure. Le point sous le mot est au centre quand temps et mesures
+  tombent ensemble. Si vous poussez le disque avec − ou +, ou sautez d'un temps, le décalage reste et le point s'écarte :
+  un clic recale. Un clic sur un deck déjà calé le libère.
+  Clic droit : tempo seul, ou accorder aussi la tonalité. `Ctrl E` cale tous les decks sur celui qui mène.
+- **Accord** transpose le deck de deux demi-tons au plus pour aller avec l'autre.
 - **Q** (quantification) fait tomber boucles et repères sur le temps.
 - **Slip** : la lecture continue en silence pendant un scratch ou une boucle, et reprend là où elle en serait.
 - **Verrouiller la tonalité** garde la hauteur quand le tempo change. Transposez de 12 demi-tons au plus.
+- Le bouton **…** ouvre la grille, la lecture à l'envers, les séquences de repères et le vinyle timecode.
 - Faites tourner le plateau pour scratcher. Glissez la forme d'onde pour vous déplacer.
 
 ### Les pads
-Huit pads par deck. Leur mode se choisit au-dessus : repères, boucles
-enregistrées, boucle automatique, roll, slicer, sauts, hauteur et sampler.
+Huit pads par deck. Leur mode se choisit au-dessus : **Repères**, **Boucles**, **Roll**, **Stems**, et dans **Plus** les
+boucles gardées, le slicer, les sauts, la mélodie et le sampler. Seize repères par morceau : **1-8** et **9-16**. En mode
+Stems, un pad lance l'acapella, l'instrumental ou la batterie seule ; le même les remet.
 Clic sur un pad vide : le repère est posé. Clic droit : nom, couleur, suppression.
 
 ### La table
@@ -93,10 +118,14 @@ Avant une soirée, préparez vos morceaux à l'avance : `opendeck-cli stems --cr
 Panneau **Effets** : trois emplacements par chaîne, une chaîne par deck, plus master, micro, sampler et stems. La durée se
 règle en temps. Enregistrez un réglage en préréglage, ou toute la chaîne.
 
-## Sampler et motifs
+## Sampler, motifs et Jam
 Quatre banques de seize pads. Clic droit pour charger un son, ou glissez un morceau dessus. Trois modes : **coup**,
 **tenu** et **boucle**, cette dernière suivant le tempo général. Le panneau **Motifs** est une boîte à rythmes à huit
 pistes calée sur le mix.
+
+Le panneau **Jam** est un synthé impossible à jouer faux : ses seize touches suivent la tonalité du morceau qui passe. Huit
+sons, accords d'une touche, arpège calé sur le tempo. **Clavier** le joue avec les deux rangées de lettres ; `Échap` rend
+les raccourcis.
 
 ## Automix et suggestions
 Le panneau **Assistant** propose la suite d'après la tonalité, le tempo, l'énergie, le genre et l'humeur. Vous réglez
@@ -132,10 +161,17 @@ chargé sur un deck suit le tempo (FFmpeg nécessaire). Pour le karaoké, placez
 - **Vinyle timecode** : branchez les platines sur les entrées de la carte son, affectez-les dans Audio, puis Réglages,
   Vinyle timecode, **Vérifier le signal**. À 33 tours, la vitesse doit afficher 1,00×.
 
-## Envoyer depuis un téléphone, sauvegarder en ligne
-**Réglages, Cloud et Wi-Fi**. Le **portail** affiche un code QR : le téléphone, sur le même réseau, envoie ses fichiers.
-L'adresse expire. La **synchronisation** chiffre la bibliothèque avant de l'envoyer vers un dossier, un serveur WebDAV
-ou S3. Notez la phrase secrète : sans elle, rien n'est récupérable.
+## Le téléphone
+**Réglages, Téléphone** affiche un code QR à photographier, sur le même Wi-Fi. Rien à installer.
+- **Télécommande** : lecture, Sync, volumes, crossfader, recherche et file Automix, depuis la piste.
+- **Envoyer des morceaux** : quelqu'un vous envoie un fichier dans la bibliothèque.
+
+L'adresse est secrète, ne marche que sur votre réseau et se ferme seule. Ne montrez le code qu'à ceux à qui vous confiez
+le mix.
+
+## Sauvegarder en ligne
+**Réglages, Sauvegarde en ligne**. La **synchronisation** chiffre la bibliothèque avant de l'envoyer vers un
+dossier, un serveur WebDAV ou S3. Notez la phrase secrète : sans elle, rien n'est récupérable.
 
 ## Raccourcis
 Les touches correspondent à un clavier AZERTY. Tout se change dans **Réglages, Raccourcis**. Le mode **Laptop** affiche
@@ -162,6 +198,8 @@ la touche sur chaque bouton.
 | `Espace` | Pré-écouter au casque |
 | `Ctrl F` | Rechercher |
 | `Ctrl O`, `Ctrl Maj O` | Ajouter des fichiers, un dossier |
+| `F1` à `F7`, `²` | Panneaux du bas, grande bibliothèque |
+| `Ctrl E` | Caler tous les decks |
 | `F8`, `F9`, `F10`, `F11` | Mode jour, enregistrer, Automix, plein écran |
 | `Ctrl K`, `Ctrl ,` | Palette, réglages |
 

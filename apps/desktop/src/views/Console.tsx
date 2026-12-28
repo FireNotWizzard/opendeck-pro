@@ -13,7 +13,11 @@ import type { Mk2Control } from '../lib/types';
 import { Btn, Fader, Hold, Knob, Seg, cx } from '../ui/controls';
 
 type Sim = { values: Record<string, number>; leds: Record<string, boolean> };
-const input = (i: { type: 'button'; id: string; down: boolean } | { type: 'absolute'; id: string; value: number } | { type: 'relative'; id: string; ticks: number }) => void run({ op: 'hwSim', input: i });
+// L'un après l'autre : un relâcher qui double son appui laisserait le bouton enfoncé.
+let sent: Promise<unknown> = Promise.resolve();
+const input = (i: { type: 'button'; id: string; down: boolean } | { type: 'absolute'; id: string; value: number } | { type: 'relative'; id: string; ticks: number }) => {
+  sent = sent.then(() => run({ op: 'hwSim', input: i }));
+};
 
 function Key({ id, label, sim, wide }: { id: string; label: string; sim: Sim; wide?: boolean }) {
   return (

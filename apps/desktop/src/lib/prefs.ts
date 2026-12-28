@@ -4,10 +4,12 @@ import { call } from './transport';
 import type { SortKey } from './types';
 
 export type Layout = 'two' | 'four' | 'prep' | 'timeline' | 'pads' | 'stems' | 'diag';
-export type Dock = 'library' | 'fx' | 'sampler' | 'pattern' | 'assistant' | 'mic';
-export type PadMode = 'cue' | 'loops' | 'auto' | 'roll' | 'slicer' | 'jump' | 'pitch' | 'sampler';
+export type Dock = 'library' | 'fx' | 'sampler' | 'pattern' | 'jam' | 'assistant' | 'mic';
+export type PadMode = 'cue' | 'loops' | 'auto' | 'roll' | 'slicer' | 'jump' | 'pitch' | 'sampler' | 'stems';
 
 export const PALETTES = {
+  signal: { fr: 'Signal', en: 'Signal', colors: ['#4da3ff', '#ffb224', '#35d0a5', '#c08bff'] },
+  mono: { fr: 'Mono', en: 'Mono', colors: ['#e6e9ee', '#9aa3b0', '#c9ced6', '#7c8694'] },
   acid: { fr: 'Acide', en: 'Acid', colors: ['#c4f82a', '#ff5b3a', '#8c7bff', '#ffb224'] },
   club: { fr: 'Club', en: 'Club', colors: ['#20d5ff', '#ff3d9a', '#b8f23d', '#ff9d2e'] },
   heat: { fr: 'Braise', en: 'Ember', colors: ['#ffa424', '#ff4b4b', '#f7e04a', '#ff7ab8'] },
@@ -28,6 +30,19 @@ export interface Prefs {
   remain: boolean;
   keyNotation: 'camelot' | 'musical';
   padMode: [PadMode, PadMode, PadMode, PadMode];
+  /** Rangée de repères affichée sur chaque deck : 0 pour 1 à 8, 1 pour 9 à 16. */
+  cueBank: [number, number, number, number];
+  platter: boolean;
+  /** Grande bibliothèque : les decks se réduisent à une ligne. */
+  tall: boolean;
+  dense: boolean;
+  /** Le Sync accorde aussi la tonalité. */
+  syncKey: boolean;
+  jamFollow: boolean;
+  jamRoot: number;
+  jamScale: string;
+  jamOctave: number;
+  jamChords: boolean;
   columns: string[];
   sort: SortKey;
   desc: boolean;
@@ -47,9 +62,9 @@ export interface Prefs {
 export const DEFAULTS: Prefs = {
   layout: 'two',
   dock: 'library',
-  dockHeight: 320,
+  dockHeight: 330,
   day: false,
-  colors: [...PALETTES.acid.colors],
+  colors: [...PALETTES.signal.colors],
   vertical: false,
   bands: true,
   zoom: 110,
@@ -58,7 +73,17 @@ export const DEFAULTS: Prefs = {
   remain: true,
   keyNotation: 'camelot',
   padMode: ['cue', 'cue', 'cue', 'cue'],
-  columns: ['title', 'artist', 'bpm', 'key', 'energy', 'duration', 'genre', 'rating', 'tags'],
+  cueBank: [0, 0, 0, 0],
+  platter: true,
+  tall: false,
+  dense: false,
+  syncKey: false,
+  jamFollow: true,
+  jamRoot: 9,
+  jamScale: 'minor',
+  jamOctave: 4,
+  jamChords: false,
+  columns: ['title', 'artist', 'wave', 'bpm', 'key', 'energy', 'duration', 'genre', 'rating'],
   sort: 'artist',
   desc: false,
   keys: [],

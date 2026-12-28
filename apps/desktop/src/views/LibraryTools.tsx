@@ -5,7 +5,7 @@ import { num, tr } from '../lib/i18n';
 import { closeModal, fail, pick, pickSave, toast } from '../lib/overlay';
 import { job, patchSettings, useSettings } from '../lib/store';
 import { call } from '../lib/transport';
-import type { Crate, Page, Track } from '../lib/types';
+import type { Crate, Found, Page, Software, Track } from '../lib/types';
 import { Btn, Empty, Field, Row, Select } from '../ui/controls';
 import { Modal } from '../ui/overlays';
 
@@ -188,12 +188,16 @@ interface Imported {
   crates: number;
   missing: number;
 }
+const SOFTWARE: Record<Software, string> = { rekordbox: 'rekordbox', serato: 'Serato', traktor: 'Traktor', virtualdj: 'VirtualDJ', mixxx: 'Mixxx', enginedj: 'Engine DJ' };
 export function ImportCollection() {
   const [r, setR] = useState<Imported | null>(null);
   const [busy, setBusy] = useState(false);
+  const [found] = useAsync(() => call<Found[]>({ op: 'detectLibraries' }), []);
   const go = async (folder: boolean, exts?: string[]) => {
     const [path] = await pick({ title: tr('Collection à importer', 'Collection to import'), folder, exts });
-    if (!path) return;
+    if (path) await bring(path);
+  };
+  const bring = async (path: string) => {
     setBusy(true);
     try {
       setR(await job<Imported>({ op: 'importCollection', path }));
@@ -205,10 +209,27 @@ export function ImportCollection() {
   return (
     <Modal title={tr('Importer une collection', 'Import a collection')}>
       <p className="lead">{tr('Reprend les morceaux, repères, boucles, grilles et playlists. Votre logiciel actuel n’est jamais modifié.', 'Brings over tracks, cues, loops, grids and playlists. Your current software is never modified.')}</p>
+      {!!found?.length && (
+        <>
+          <h3>{tr('Trouvé sur cet ordinateur', 'Found on this computer')}</h3>
+          <div className="found">
+            {found.map((f) => (
+              <div key={`${f.software}${f.path ?? ''}`}>
+                <span className="grow"><b>{SOFTWARE[f.software]}</b><small>{f.path ?? tr('Dans rekordbox : Fichier, Exporter la collection au format xml, dans vos Documents. Puis revenez ici.', 'In rekordbox: File, Export Collection in xml format, to your Documents. Then come back here.')}</small></span>
+                {f.path && <Btn className="primary" disabled={busy} onClick={() => f.path && void bring(f.path)}>{tr('Importer', 'Import')}</Btn>}
+              </div>
+            ))}
+          </div>
+          <h3>{tr('Ou choisir un fichier', 'Or choose a file')}</h3>
+        </>
+      )}
       <div className="choices">
         <button type="button" disabled={busy} onClick={() => void go(false, ['xml'])}><b>rekordbox</b><span>{tr('Fichier XML : Fichier, Exporter la collection au format xml', 'XML file: File, Export Collection in xml format')}</span></button>
         <button type="button" disabled={busy} onClick={() => void go(false, ['nml'])}><b>Traktor</b><span>{tr('collection.nml, dans Documents/Native Instruments', 'collection.nml, in Documents/Native Instruments')}</span></button>
         <button type="button" disabled={busy} onClick={() => void go(true)}><b>Serato</b><span>{tr('Dossier _Serato_, dans Musique', '_Serato_ folder, in Music')}</span></button>
+        <button type="button" disabled={busy} onClick={() => void go(false, ['xml'])}><b>VirtualDJ</b><span>{tr('database.xml, dans le dossier VirtualDJ', 'database.xml, in the VirtualDJ folder')}</span></button>
+        <button type="button" disabled={busy} onClick={() => void go(false, ['sqlite'])}><b>Mixxx</b><span>{tr('mixxxdb.sqlite, dans les réglages de Mixxx', 'mixxxdb.sqlite, in the Mixxx settings folder')}</span></button>
+        <button type="button" disabled={busy} onClick={() => void go(false, ['db'])}><b>Engine DJ</b><span>{tr('m.db, dans Engine Library/Database2', 'm.db, in Engine Library/Database2')}</span></button>
         <button type="button" disabled={busy} onClick={() => void go(false, ['m3u', 'm3u8'])}><b>M3U</b><span>{tr('Playlist de n’importe quel lecteur', 'Playlist from any player')}</span></button>
       </div>
       {busy && <p>{tr('Import en cours…', 'Importing…')}</p>}

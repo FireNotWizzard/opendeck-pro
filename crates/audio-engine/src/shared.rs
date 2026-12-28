@@ -4,6 +4,7 @@ use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU32, AtomicU64, Ordering::Re
 
 use serde::Serialize;
 
+use crate::commands::SyncMode;
 use crate::{NUM_DECKS, NUM_HOTCUES, NUM_SAMPLER_SLOTS, NUM_STEMS};
 
 #[derive(Default)]
@@ -50,6 +51,7 @@ pub struct DeckShared {
     pub beat: AF64,
     pub sync: AtomicU8,
     pub is_leader: AtomicBool,
+    pub phase: AF64,
     pub keylock: AtomicBool,
     pub key_shift: AF32,
     pub quantize: AtomicBool,
@@ -111,6 +113,7 @@ pub struct Shared {
     pub phones_mix: AF32,
     pub split_cue: AtomicBool,
     pub talkover: AtomicBool,
+    pub metronome: AtomicU8,
     pub sampler_playing: AtomicU32,
     pub sampler_bank: AtomicU8,
     pub sampler_pos: [AF32; NUM_SAMPLER_SLOTS],
@@ -172,6 +175,8 @@ pub struct DeckState {
     pub beat: f64,
     pub sync: u8,
     pub leader: bool,
+    /// Écart avec le deck maître, en temps dans la mesure (-2 à 2) : zéro, les premiers temps tombent ensemble.
+    pub phase: Option<f64>,
     pub keylock: bool,
     pub key_shift: f32,
     pub quantize: bool,
@@ -209,6 +214,14 @@ pub struct DeckState {
     pub stretching: bool,
 }
 
+impl DeckState {
+    /// Mode à demander sur un appui SYNC : un deck libre ou décalé se cale, un deck déjà calé se libère.
+    pub fn sync_press(&self) -> SyncMode {
+        let drifted = self.sync == 2 && self.playing && self.phase.is_some_and(|p| p.abs() > 0.03);
+        if self.sync == 0 || drifted { SyncMode::Smart } else { SyncMode::Off }
+    }
+}
+
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct EngineState {
@@ -232,6 +245,8 @@ pub struct EngineState {
     pub phones_mix: f32,
     pub split_cue: bool,
     pub talkover: bool,
+    /// 0 = coupé, 1 = casque, 2 = salle.
+    pub metronome: u8,
     pub sampler_playing: u32,
     pub sampler_bank: u8,
     pub sampler_pos: Vec<f32>,
@@ -271,6 +286,7 @@ impl Shared {
             phones_mix: self.phones_mix.get(),
             split_cue: self.split_cue.load(Relaxed),
             talkover: self.talkover.load(Relaxed),
+            metronome: self.metronome.load(Relaxed),
             sampler_playing: self.sampler_playing.load(Relaxed),
             sampler_bank: self.sampler_bank.load(Relaxed),
             sampler_pos: self.sampler_pos.iter().map(AF32::get).collect(),
@@ -305,6 +321,7 @@ impl DeckShared {
             beat: self.beat.get(),
             sync: self.sync.load(Relaxed),
             leader: self.is_leader.load(Relaxed),
+            phase: opt(self.phase.get()),
             keylock: self.keylock.load(Relaxed),
             key_shift: self.key_shift.get(),
             quantize: self.quantize.load(Relaxed),

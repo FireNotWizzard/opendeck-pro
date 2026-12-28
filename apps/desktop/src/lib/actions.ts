@@ -1,5 +1,6 @@
 // Toutes les actions nommées de l'interface : raccourcis, palette de commandes et boutons partagent cette liste.
-import { deck, engineState, mixer, pattern, sampler } from './engine';
+import { matchShift, name as camName, parse, shift } from './camelot';
+import { deck, engineState, jam, mixer, pattern, sampler } from './engine';
 import { tr } from './i18n';
 import { fail, openModal, pick, toast, useOverlay, audioExts, closeModal, closeMenu } from './overlay';
 import { PALETTES, prefs, setPrefs, type Dock, type Layout } from './prefs';
@@ -28,13 +29,14 @@ export const LAYOUTS: { id: Layout; fr: string; en: string }[] = [
   { id: 'timeline', fr: 'Timeline', en: 'Timeline' },
   { id: 'diag', fr: 'Diagnostic', en: 'Diagnostics' },
 ];
-export const DOCKS: { id: Dock; fr: string; en: string }[] = [
-  { id: 'library', fr: 'Bibliothèque', en: 'Library' },
-  { id: 'fx', fr: 'Effets', en: 'Effects' },
-  { id: 'sampler', fr: 'Sampler', en: 'Sampler' },
-  { id: 'pattern', fr: 'Motifs', en: 'Patterns' },
-  { id: 'assistant', fr: 'Assistant', en: 'Assistant' },
-  { id: 'mic', fr: 'Micro', en: 'Mic' },
+export const DOCKS: { id: Dock; fr: string; en: string; key: string }[] = [
+  { id: 'library', fr: 'Bibliothèque', en: 'Library', key: 'F1' },
+  { id: 'fx', fr: 'Effets', en: 'Effects', key: 'F2' },
+  { id: 'sampler', fr: 'Sampler', en: 'Sampler', key: 'F3' },
+  { id: 'pattern', fr: 'Motifs', en: 'Patterns', key: 'F4' },
+  { id: 'jam', fr: 'Jam', en: 'Jam', key: 'F7' },
+  { id: 'assistant', fr: 'Assistant', en: 'Assistant', key: 'F5' },
+  { id: 'mic', fr: 'Micro', en: 'Mic', key: 'F6' },
 ];
 
 export async function importFiles(folder: boolean): Promise<void> {
@@ -73,7 +75,7 @@ export async function fullscreen(): Promise<void> {
   else await document.documentElement.requestFullscreen().catch(fail);
 }
 
-type SettingsPage = 'audio' | 'decks' | 'mixer' | 'look' | 'keys' | 'library' | 'analysis' | 'stems' | 'midi' | 'dvs' | 'record' | 'sync' | 'dmx' | 'about';
+type SettingsPage = 'audio' | 'decks' | 'mixer' | 'look' | 'keys' | 'library' | 'analysis' | 'stems' | 'midi' | 'dvs' | 'record' | 'phone' | 'sync' | 'dmx' | 'about';
 export type { SettingsPage };
 // Rempli par la vue des réglages : évite une dépendance circulaire entre ce module et l'interface.
 let settingsView: (p: SettingsPage) => React.ReactNode = () => null;
@@ -91,6 +93,50 @@ export function hotcue(d: number, index: number, down: boolean): void {
   deck(d, { t: down ? 'hotcuePress' : 'hotcueRelease', index });
 }
 export const sideName = (d: number) => `Deck ${d + 1}`;
+
+/** Deck sur lequel les autres se règlent : le meneur, sinon le premier qui joue. */
+export function leaderOf(except = -1): number {
+  const e = engineState();
+  const ok = (i: number) => i !== except && !!appState().decks[i]?.track;
+  const lead = e.decks.findIndex((s, i) => s.leader && ok(i));
+  return lead >= 0 ? lead : e.decks.findIndex((s, i) => s.playing && ok(i));
+}
+
+/** Transpose le deck du plus petit écart qui l'accorde avec le meneur. */
+export function matchKey(d: number, quiet = false): void {
+  const say = (t: string) => {
+    if (!quiet) toast('info', t);
+  };
+  const lead = leaderOf(d);
+  const [mine, other] = [parse(appState().decks[d]?.track?.camelot), parse(appState().decks[lead]?.track?.camelot)];
+  if (!mine || !other) return say(tr('Il faut deux morceaux analysés pour les accorder', 'Matching keys needs two analyzed tracks'));
+  const ref = shift(other, Math.round(engineState().decks[lead]?.keyShift ?? 0));
+  const semis = matchShift(mine, ref);
+  deck(d, { t: 'setKeylock', on: true });
+  deck(d, { t: 'setKeyShift', semitones: semis });
+  say(semis ? tr(`Deck ${d + 1} transposé en ${camName(shift(mine, semis))}, accordé avec ${camName(ref)}`, `Deck ${d + 1} shifted to ${camName(shift(mine, semis))}, in key with ${camName(ref)}`) : tr('Déjà dans une tonalité compatible', 'Already in a compatible key'));
+}
+
+/** Un clic cale tempo, temps et mesure. Sur un deck déjà en Sync mais décalé, à la main ou d'un temps, il recale ; sinon il le libère. */
+export function toggleSync(d: number): void {
+  const s = engineState().decks[d];
+  const drifted = s?.sync === 2 && s.playing && s.phase !== null && Math.abs(s.phase) > 0.03;
+  if (s?.sync && !drifted) return deck(d, { t: 'setSync', mode: 'off' });
+  deck(d, { t: 'setSync', mode: 'smart' });
+  if (prefs().syncKey && leaderOf(d) >= 0) matchKey(d, true);
+}
+
+/** Cale d'un coup tous les decks chargés sur celui qui mène. */
+export function syncAll(): void {
+  const lead = leaderOf();
+  const others = appState().decks.map((x, i) => (x.track && i !== lead ? i : -1)).filter((i) => i >= 0);
+  if (lead < 0 || !others.length) return toast('info', tr('Lancez un morceau et chargez-en un autre : le Sync général les calera', 'Play one track and load another: Sync all will lock them'));
+  for (const i of others) {
+    deck(i, { t: 'setSync', mode: 'smart' });
+    if (prefs().syncKey) matchKey(i, true);
+  }
+}
+export const cycleMetronome = () => mixer({ t: 'metronome', out: engineState().metronome ? 'off' : 'phones' });
 
 const browse = (delta: number) => window.dispatchEvent(new CustomEvent('od-browse', { detail: delta }));
 
@@ -114,7 +160,7 @@ function deckActions(d: number): Action[] {
     on('cue', tr('CUE (tenir)', 'CUE (hold)'), k('KeyQ', 'KeyU'), { t: 'cueDown' }, { t: 'cueUp' }),
     {
       id: `deck${d + 1}.sync`, group: g, label: 'Sync', key: k('KeyE', 'KeyO'),
-      run: () => deck(d, { t: 'setSync', mode: s()?.sync ? 'off' : 'smart' }),
+      run: () => toggleSync(d),
     },
     { id: `deck${d + 1}.loop`, group: g, label: tr('Boucle automatique', 'Auto loop'), key: k('KeyR', 'KeyP'), run: () => toggleLoop(d) },
     on('loopHalf', tr('Boucle / 2', 'Loop / 2'), k('KeyZ', 'KeyB'), { t: 'loopScale', factor: 0.5 }),
@@ -131,6 +177,10 @@ function deckActions(d: number): Action[] {
         run: () => hotcue(d, i + o, true), release: () => hotcue(d, i + o, false),
       })),
     ),
+    ...Array.from({ length: 8 }, (_, i): Action => ({
+      id: `deck${d + 1}.cue${i + 9}`, group: g, label: `Hot cue ${i + 9}`, run: () => hotcue(d, i + 8, true), release: () => hotcue(d, i + 8, false),
+    })),
+    { id: `deck${d + 1}.matchKey`, group: g, label: tr('Accorder la tonalité', 'Match key'), run: () => matchKey(d) },
     { id: `deck${d + 1}.pfl`, group: g, label: tr('Écoute au casque', 'Headphone cue'), key: k('KeyT', 'KeyY'), run: () => deck(d, { t: 'cue', on: !s()?.pfl }) },
     { id: `deck${d + 1}.keylock`, group: g, label: tr('Verrouiller la tonalité', 'Key lock'), run: () => deck(d, { t: 'setKeylock', on: !s()?.keylock }) },
     { id: `deck${d + 1}.quantize`, group: g, label: tr('Quantification', 'Quantize'), run: () => deck(d, { t: 'setQuantize', on: !s()?.quantize }) },
@@ -160,7 +210,8 @@ export function actions(): Action[] {
   const list: Action[] = [
     { id: 'palette', group: app, label: tr('Palette de commandes', 'Command palette'), key: 'Ctrl+KeyK', run: () => useOverlay.setState((s) => ({ palette: !s.palette })) },
     ...LAYOUTS.map((l, i): Action => ({ id: `layout.${l.id}`, group: show, label: tr(`Vue ${l.fr}`, `${l.en} view`), key: `Ctrl+Digit${i + 1}`, run: () => setPrefs({ layout: l.id }) })),
-    ...DOCKS.map((l, i): Action => ({ id: `dock.${l.id}`, group: show, label: tr(`Panneau ${l.fr}`, `${l.en} panel`), key: `F${i + 1}`, run: () => setPrefs({ dock: l.id }) })),
+    ...DOCKS.map((l): Action => ({ id: `dock.${l.id}`, group: show, label: tr(`Panneau ${l.fr}`, `${l.en} panel`), key: l.key, run: () => setPrefs({ dock: l.id }) })),
+    { id: 'tall', group: show, label: tr('Grande bibliothèque', 'Large library'), key: 'Backquote', run: () => setPrefs({ tall: !prefs().tall }) },
     { id: 'day', group: show, label: tr('Mode jour / nuit', 'Day / night mode'), key: 'F8', run: toggleDay },
     { id: 'vertical', group: show, label: tr('Formes d’onde verticales', 'Vertical waveforms'), run: () => setPrefs({ vertical: !prefs().vertical }) },
     { id: 'laptop', group: show, label: tr('Mode Laptop', 'Laptop mode'), run: () => setPrefs({ laptop: !prefs().laptop }) },
@@ -175,6 +226,9 @@ export function actions(): Action[] {
     { id: 'cross.left', group: mix, label: tr('Crossfader à gauche', 'Crossfader left'), key: 'KeyG', run: () => mixer({ t: 'crossfader', value: Math.max(-1, engineState().crossfader - 0.1) }), repeat: true },
     { id: 'cross.right', group: mix, label: tr('Crossfader à droite', 'Crossfader right'), key: 'KeyH', run: () => mixer({ t: 'crossfader', value: Math.min(1, engineState().crossfader + 0.1) }), repeat: true },
     { id: 'cross.center', group: mix, label: tr('Crossfader au centre', 'Centre crossfader'), key: 'KeyV', run: () => mixer({ t: 'crossfader', value: 0 }) },
+    { id: 'syncAll', group: mix, label: tr('Caler tous les decks', 'Sync all decks'), key: 'Ctrl+KeyE', run: syncAll },
+    { id: 'metronome', group: mix, label: tr('Métronome au casque', 'Metronome in headphones'), run: cycleMetronome },
+    { id: 'jamOff', group: mix, label: tr('Couper le synthé Jam', 'Silence the Jam synth'), run: () => jam({ t: 'allOff' }) },
     { id: 'mic', group: mix, label: tr('Micro', 'Microphone'), run: () => mixer({ t: 'micOn', on: !engineState().micOn }) },
     { id: 'talkover', group: mix, label: 'Talkover', run: () => mixer({ t: 'talkover', on: !engineState().talkover, depthDb: appState().settings.mixer.talkoverDb }) },
     { id: 'record', group: mix, label: tr('Enregistrer le mix', 'Record mix'), key: 'F9', run: () => void toggleRecord() },

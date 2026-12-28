@@ -95,6 +95,21 @@
 - Windows : si WebView2 restait figé après un arrêt, l'application ne s'ouvrait plus. Elle passe maintenant sur un dossier
   de secours au bout de quelques secondes. Après une vraie panne ou une fermeture normale, WebView2 se libère seul : mesuré.
 
+## Interface 2 et fonctions des autres logiciels (terminées)
+- Interface redessinée : jetons de couleur neutres, police Geist, plateau à pochette, bibliothèque avec vignettes et formes
+  d'onde, menus pour les outils rares, revue à l'image de 1080 à 1920 pixels, de jour et de nuit.
+- Moteur : Sync complet en un clic, qui attend l'analyse et publie son écart, synthé Jam, métronome, 16 repères.
+- Bibliothèque : lecteurs VirtualDJ, Mixxx et Engine DJ, détection des collections, recherche par critères, albums, santé et
+  corrections annulables. Serveurs Subsonic et Jellyfin. Télécommande sur téléphone.
+- Preuves : 25 parcours Playwright, dont le Sync mesuré, la télécommande pilotée depuis un second navigateur et un serveur
+  Subsonic local ; bases étrangères fabriquées d'après leurs structures publiées.
+
+### Problèmes trouvés par ces tests et corrigés
+- En Sync, le moteur luttait contre les touches − et + : le deck ne bougeait pas. Le décalage voulu est maintenant gardé.
+- L'écart affiché sous SYNC comptait au temps près : après un saut d'un temps, le bouton se disait calé et un clic coupait
+  le Sync. Il compte maintenant dans la mesure, et le clic recale, à l'écran, sur le contrôleur et sur le téléphone.
+- L'accord des tonalités pouvait transposer un morceau de cinq demi-tons : deux suffisent toujours.
+
 ## Mise à jour intégrée et publication continue (terminées)
 - L'application demande une fois si elle peut chercher les nouvelles versions, puis affiche **Mettre à jour** : téléchargement,
   signature vérifiée, installation, redémarrage. Jamais pendant qu'un morceau joue.

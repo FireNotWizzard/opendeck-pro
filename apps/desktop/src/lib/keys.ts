@@ -27,10 +27,10 @@ void (navigator as WithLayout).keyboard?.getLayoutMap?.().then((m) => {
   layout = m;
 }).catch(() => undefined);
 
-const AZERTY: Record<string, string> = { KeyQ: 'A', KeyA: 'Q', KeyW: 'Z', KeyZ: 'W', Semicolon: 'M', KeyM: ',', Comma: ';' };
+const AZERTY: Record<string, string> = { KeyQ: 'A', KeyA: 'Q', KeyW: 'Z', KeyZ: 'W', Backquote: '²', Semicolon: 'M', KeyM: ',', Comma: ';' };
 const SIGNS: Record<string, string> = {
   ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→', Escape: 'Échap', Space: 'Espace', Enter: 'Entrée', Equal: '=', Minus: '-',
-  Semicolon: ';', Comma: ',', Period: '.', Slash: '/', Backspace: '⌫', Delete: 'Suppr',
+  Backquote: '`', Semicolon: ';', Comma: ',', Period: '.', Slash: '/', Backspace: '⌫', Delete: 'Suppr',
 };
 const mac = navigator.userAgent.includes('Mac');
 

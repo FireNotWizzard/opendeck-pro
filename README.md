@@ -10,12 +10,14 @@ d'abonnement, pas de télémétrie, pas de DRM.
 
 ![Vue 2 decks](docs/images/deux-decks.jpg)
 
-- **2 ou 4 decks** : synchro au tempo ou à la mesure, tonalité verrouillée, transposition, boucles, roll, slicer,
-  censure, slip, 8 hot cues, séquences de repères
+- **2 ou 4 decks** : Sync en un clic (tempo, temps et mesure), accord des tonalités, transposition, boucles, roll,
+  slicer, censure, slip, 16 repères, séquences de repères
 - **Stems** : voix, batterie, basse et mélodie, coupées ou traitées séparément, sans rien envoyer sur internet
-- **Effets, sampler, motifs rythmiques**, limiteur, mesure LUFS
-- **Bibliothèque** : tempo, tonalité Camelot, énergie, phrases, playlists intelligentes, doublons, rangement annulable,
-  import rekordbox, Traktor, Serato et M3U
+- **Effets, sampler, motifs rythmiques**, synthé **Jam** toujours dans la tonalité, métronome, limiteur, mesure LUFS
+- **Bibliothèque** : tempo, tonalité Camelot, énergie, phrases, pochettes, playlists intelligentes, recherche par
+  critères, doublons, corrections et rangement annulables
+- **Import** rekordbox, Traktor, Serato, VirtualDJ, Mixxx, Engine DJ et M3U
+- **Votre serveur** Navidrome, Jellyfin ou Subsonic, et une **télécommande** sur téléphone
 - **Automix et suggestions** selon tonalité, tempo et énergie
 - **Timeline** pour monter un mix et l'exporter plus vite que le temps réel
 - **Enregistrement** avec feuille CUE, diffusion Icecast et Shoutcast, visuels, vidéo, karaoké CDG, lumières Art-Net
@@ -47,7 +49,7 @@ l'acceptez.
 1. **Ajouter ma musique** : choisissez un dossier. Les fichiers restent où ils sont, l'analyse démarre seule.
 2. Réglages, **Contrôleurs** : branchez le vôtre, il est reconnu ou l'assistant vous guide. Sa carte son est proposée là.
 3. Sans contrôleur : Réglages, **Audio**, choisissez la carte son, puis les sorties salle et casque.
-4. Glissez un morceau sur chaque deck, lancez le premier, activez **Sync** sur le second, déplacez le crossfader.
+4. Glissez un morceau sur chaque deck, lancez le premier, cliquez **Sync** sur le second, déplacez le crossfader.
 
 Suite dans le [guide d'utilisation](docs/USER_GUIDE.md).
 

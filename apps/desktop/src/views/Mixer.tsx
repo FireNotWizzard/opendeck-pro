@@ -1,4 +1,4 @@
-import { Headphones, Mic } from 'lucide-react';
+import { ArrowLeftRight, Headphones, Mic } from 'lucide-react';
 import { deck, engineState, mixer, useDeck, useEngine } from '../lib/engine';
 import { db, eqGain, eqKnob } from '../lib/format';
 import { num, tr } from '../lib/i18n';
@@ -53,7 +53,7 @@ function Strip({ d }: { d: number }) {
       </Knob>
       </div>
       <div className="strip-side">
-      <Btn small on={pfl} className="pfl" aria-label={tr(`Casque voie ${d + 1}`, `Cue channel ${d + 1}`)} onClick={() => deck(d, { t: 'cue', on: !pfl })}><Headphones size={13} /></Btn>
+      <Btn small on={pfl} className="pfl solid" aria-label={tr(`Casque voie ${d + 1}`, `Cue channel ${d + 1}`)} onClick={() => deck(d, { t: 'cue', on: !pfl })}><Headphones size={13} /></Btn>
       <div className="strip-fader">
         <Fader value={fader} ticks={10} label={tr(`Volume ${d + 1}`, `Volume ${d + 1}`)} format={(v) => `${num(v * 100)} %`} onChange={(v) => deck(d, { t: 'fader', value: v })} />
         <Meter get={(e) => Math.max(e.decks[d]?.peak[0] ?? 0, e.decks[d]?.peak[1] ?? 0)} />
@@ -107,6 +107,8 @@ function Loudness() {
   );
 }
 
+const Curve = ({ d }: { d: string }) => <svg width="18" height="11" viewBox="0 0 20 11" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d={d} /></svg>;
+
 export function Crossfader() {
   const x = useEngine((e) => e.crossfader);
   const curve = useSettings((s) => s.mixer.curve);
@@ -116,9 +118,9 @@ export function Crossfader() {
       <Fader horizontal value={x} min={-1} max={1} reset={0} ticks={10} label="Crossfader" format={(v) => (Math.abs(v) < 0.01 ? tr('centre', 'centre') : v < 0 ? `A ${num(-v * 100)} %` : `B ${num(v * 100)} %`)} onChange={(v) => mixer({ t: 'crossfader', value: v })} />
       <div className="cross-opts">
         <Seg<number> label={tr('Courbe', 'Curve')} value={curve < 0.2 ? 0 : curve < 0.75 ? 0.45 : 1} onChange={(v) => void patchSettings({ mixer: { curve: v } })} options={[
-          { v: 0, label: '╲╱', title: tr('Fondu doux', 'Smooth blend') }, { v: 0.45, label: '⋁', title: tr('Mixage', 'Mixing') }, { v: 1, label: '⊔', title: tr('Coupe, pour le scratch', 'Cut, for scratching') },
+          { v: 0, label: <Curve d="M1 10 C7 9 9 7 10 5 C11 7 13 9 19 10" />, title: tr('Fondu doux', 'Smooth blend') }, { v: 0.45, label: <Curve d="M1 1 L9 10 M19 1 L11 10" />, title: tr('Mixage', 'Mixing') }, { v: 1, label: <Curve d="M2 1 V10 H18 V1" />, title: tr('Coupe, pour le scratch', 'Cut, for scratching') },
         ]} />
-        <Btn small on={rev} title={tr('Inverser le crossfader', 'Reverse crossfader')} onClick={() => mixer({ t: 'crossfaderReverse', on: !rev })}>Rev</Btn>
+        <Btn small on={rev} className="square" aria-label={tr('Inverser le crossfader', 'Reverse crossfader')} title={tr('Inverser le crossfader', 'Reverse crossfader')} onClick={() => mixer({ t: 'crossfaderReverse', on: !rev })}><ArrowLeftRight size={12} /></Btn>
       </div>
     </div>
   );

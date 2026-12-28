@@ -52,6 +52,7 @@ export type MixerCmd =
   | { t: 'micEq'; band: number; db: number }
   | { t: 'talkover'; on: boolean; depthDb: number }
   | { t: 'internalBpm'; bpm: number }
+  | { t: 'metronome'; out: 'off' | 'phones' | 'master' }
   | { t: 'resetLoudness' };
 
 export interface FxSetup {
@@ -84,12 +85,23 @@ export type PatternCmd =
   | { t: 'swing'; value: number }
   | { t: 'trackGain'; track: number; value: number };
 
+export type ArpMode = 'off' | 'up' | 'down' | 'upDown' | 'random';
+export type JamCmd =
+  | { t: 'noteOn'; note: number; velocity: number }
+  | { t: 'noteOff'; note: number }
+  | { t: 'allOff' }
+  | { t: 'patch'; index: number }
+  | { t: 'arp'; mode: ArpMode; beats: number }
+  | { t: 'gain'; db: number }
+  | { t: 'cutoff' | 'release' | 'echo'; value: number };
+
 export type EngineCmd =
   | { target: 'deck'; deck: number; cmd: DeckCmd }
   | { target: 'mixer'; cmd: MixerCmd }
   | { target: 'fx'; cmd: FxCmd }
   | { target: 'sampler'; cmd: SamplerCmd }
-  | { target: 'pattern'; cmd: PatternCmd };
+  | { target: 'pattern'; cmd: PatternCmd }
+  | { target: 'jam'; cmd: JamCmd };
 
 export interface DeckState {
   loadId: number;
@@ -103,6 +115,8 @@ export interface DeckState {
   bpm: number;
   beat: number;
   sync: number;
+  /** Écart avec le deck meneur, en temps (-0,5 à 0,5) ; `null` sans référence. */
+  phase: number | null;
   leader: boolean;
   keylock: boolean;
   keyShift: number;
@@ -177,6 +191,8 @@ export interface EngineState {
   bufferFrames: number;
   droppedCmds: number;
   previewSec: number | null;
+  /** 0 = éteint, 1 = casque, 2 = salle. */
+  metronome: number;
   cpu: number;
   ramMb: number;
 }
@@ -269,6 +285,15 @@ export interface SlotPrefs {
   pan: number;
   filter: number;
 }
+export interface JamPrefs {
+  patch: number;
+  arp: ArpMode;
+  beats: number;
+  db: number;
+  cutoff: number;
+  release: number;
+  echo: number;
+}
 export interface Mirror {
   fx: { setup: FxSetup; on: boolean }[][];
   slots: SlotPrefs[][];
@@ -283,6 +308,7 @@ export interface Mirror {
   swing: number;
   crossfaderReverse: boolean;
   internalBpm: number;
+  jam: JamPrefs;
   stemFxMask: number[];
 }
 
@@ -488,7 +514,8 @@ export interface Settings {
     encrypt: boolean;
     keep: number;
   };
-  portal: { minutes: number; maxMb: number };
+  portal: { minutes: number; maxMb: number; remoteHours: number };
+  server: { kind: 'off' | 'subsonic' | 'jellyfin'; url: string; user: string };
   dmx: {
     enabled: boolean;
     target: string;
@@ -529,7 +556,7 @@ export interface AppState {
   recording: { name: string; format: AudioFormat; split: boolean; seconds: number } | null;
   broadcast: { state: string; message: string | null; seconds: number; bytes: number; title: string } | null;
   timeline: { playing: boolean; track: number | null };
-  portal: { url: string; qr: string; received: number; secondsLeft: number } | null;
+  portal: { url: string; qr: string; received: number; secondsLeft: number; remote: boolean; connected: boolean } | null;
   session: number;
   jobs: Job[];
   settings: Settings;
@@ -593,6 +620,7 @@ export interface Mk2Control {
 export interface Catalog {
   fx: FxPreset[];
   drums: string[];
+  synths: string[];
   pattern: { tracks: number; steps: number; count: number };
   mk2: { name: string; hid: { reportId: number; length: number }; midi: { status: number }; controls: Mk2Control[] };
   controllers: { maker: string; name: string }[];
@@ -614,6 +642,65 @@ export interface Suggestion {
   score: number;
   parts: Parts;
   tempoShift: number;
+}
+
+export type Software = 'rekordbox' | 'serato' | 'traktor' | 'virtualdj' | 'mixxx' | 'enginedj';
+export interface Found {
+  software: Software;
+  /** Absent quand la collection doit d'abord être exportée par son logiciel. */
+  path: string | null;
+}
+export interface Health {
+  tracks: number;
+  missing: number;
+  unanalyzed: number;
+  noArtist: number;
+  noGenre: number;
+  noYear: number;
+  noKey: number;
+  lowQuality: number;
+  fixes: number;
+}
+export interface TagFix {
+  track: number;
+  field: 'title' | 'artist' | 'album' | 'genre';
+  from: string;
+  to: string;
+  reason: 'encoding' | 'spacing' | 'junk' | 'artistInTitle' | 'trackNumber' | 'genreSpelling' | 'capitals';
+  sure: boolean;
+}
+export interface TagBatch {
+  id: number;
+  createdAt: number;
+  count: number;
+  undone: boolean;
+}
+export interface Album {
+  album: string;
+  artist: string;
+  year: number | null;
+  tracks: number;
+  cover: number;
+  secs: number;
+  addedAt: number;
+}
+export interface RemoteTrack {
+  id: string;
+  title: string;
+  artist: string;
+  album: string;
+  year: number | null;
+  genre: string;
+  duration: number;
+  size: number | null;
+  format: string;
+}
+export interface RemoteAlbum {
+  id: string;
+  title: string;
+  artist: string;
+  year: number | null;
+  tracks: number;
 }
 
 export interface Point {

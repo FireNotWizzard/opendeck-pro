@@ -8,7 +8,7 @@ import { tr } from '../lib/i18n';
 import { fail } from '../lib/overlay';
 import { prefs, setPrefs, usePrefs } from '../lib/prefs';
 import { load, run, useApp } from '../lib/store';
-import { SECTION_COLORS, cueColor, useDeckPaint, useDeckStyle } from '../lib/theme';
+import { CANVAS_FONT, SECTION_COLORS, cueColor, useDeckPaint, useDeckStyle } from '../lib/theme';
 import { WaveRenderer, forgetWave, loadWave, type Wave } from '../lib/waveform';
 import type { Cue, DeckInfo, DeckState } from '../lib/types';
 
@@ -48,21 +48,21 @@ function overlay(o: Draw, info: DeckInfo, s: DeckState, from: number, to: number
   const rect = (a: number, c: number, la: number, lc: number) => (vertical ? g.fillRect(c, a, lc, la) : g.fillRect(a, c, la, lc));
   const ink = day ? '20,22,26' : '255,255,255';
   g.clearRect(0, 0, o.w, o.h);
-  g.font = `600 ${10.5 * dpr}px "Barlow Condensed", sans-serif`;
+  g.font = `500 ${10 * dpr}px ${CANVAS_FONT}`;
   g.textBaseline = 'middle';
 
-  const band = 4 * dpr;
+  const band = 3 * dpr;
   for (const x of info.sections) {
     if (x.end < from || x.start > to) continue;
     const a = Math.max(-2, at(x.start));
     const b = Math.min(len + 2, at(x.end));
     g.fillStyle = SECTION_COLORS[x.kind];
-    g.globalAlpha = 0.85;
-    rect(a, cross - band, b - a - dpr, band);
+    g.globalAlpha = 0.8;
+    rect(a, cross - band, b - a - 2 * dpr, band);
     g.globalAlpha = 1;
     if (!vertical && b - a > 60 * dpr && cross > 60 * dpr) {
-      g.fillStyle = `rgba(${ink},.62)`;
-      g.fillText(SECTIONS()[x.kind], Math.max(a, 0) + 6 * dpr, cross - band - 8 * dpr);
+      g.fillStyle = `rgba(${ink},.5)`;
+      g.fillText(SECTIONS()[x.kind], Math.max(a, 0) + 8 * dpr, cross - band - 9 * dpr);
     }
   }
 
@@ -73,7 +73,7 @@ function overlay(o: Draw, info: DeckInfo, s: DeckState, from: number, to: number
     const x = Math.round(at(sec));
     const bar = beat % 4 === 0;
     const phrase = beat % 16 === 0;
-    g.fillStyle = bar ? `rgba(${ink},${phrase ? 0.5 : 0.26})` : `rgba(${ink},.13)`;
+    g.fillStyle = bar ? `rgba(${ink},${phrase ? 0.42 : 0.2})` : `rgba(${ink},.1)`;
     rect(x, bar ? 0 : cross * 0.36, Math.max(1, dpr), bar ? cross - band : cross * 0.28);
     if (phrase && beatPx * 16 > 36 * dpr) {
       g.fillStyle = `rgba(${ink},.6)`;
@@ -102,11 +102,13 @@ function overlay(o: Draw, info: DeckInfo, s: DeckState, from: number, to: number
     g.fillStyle = color;
     rect(x - dpr, 0, 2 * dpr, cross - band);
     const text = name ? `${i + 1}  ${name}` : String(i + 1);
-    const w = g.measureText(text).width + 9 * dpr;
+    const w = g.measureText(text).width + 10 * dpr;
     const [lx, ly] = vertical ? [cross - w, x] : [x, 0];
-    g.fillRect(lx, ly, w, 14 * dpr);
+    g.beginPath();
+    g.roundRect(lx, ly, w, 15 * dpr, vertical ? 0 : [0, 0, 4 * dpr, 0]);
+    g.fill();
     g.fillStyle = '#0b0c0e';
-    g.fillText(text, lx + 4.5 * dpr, ly + 7.5 * dpr);
+    g.fillText(text, lx + 5 * dpr, ly + 8 * dpr);
   };
   s.hotcues.forEach((h, i) => {
     if (!h) return;
@@ -176,9 +178,9 @@ export function WaveStrip({ d }: { d: number }) {
     if (info.track) {
       overlay({ g, w: co.width, h: co.height, dpr, vertical, at, day: p.day, color: p.colors[d as 0] }, info, s, sec - len / 2 / pps, sec + len / 2 / pps);
     } else return g.clearRect(0, 0, co.width, co.height);
-    g.fillStyle = p.day ? '#101215' : '#fff';
-    if (vertical) g.fillRect(0, len / 2 - dpr, co.width, 2 * dpr);
-    else g.fillRect(len / 2 - dpr, 0, 2 * dpr, co.height);
+    g.fillStyle = p.day ? '#14161a' : '#fff';
+    if (vertical) g.fillRect(0, len / 2 - 0.75 * dpr, co.width, 1.5 * dpr);
+    else g.fillRect(len / 2 - 0.75 * dpr, 0, 1.5 * dpr, co.height);
   });
 
   const drop = useDrop<HTMLDivElement>((p) => p.kind === 'tracks', (p) => p.kind === 'tracks' && p.ids[0] !== undefined && void load(d, p.ids[0]));
@@ -224,7 +226,7 @@ export function WaveStrip({ d }: { d: number }) {
         ovRef.current = c;
         sizeOv(c);
       }} aria-label={tr(`Forme d’onde du deck ${d + 1}`, `Deck ${d + 1} waveform`)} role="img" />
-      <span className="wave-tag">{d + 1}</span>
+      <span className="wave-tag"><b className="deck-no">{d + 1}</b></span>
       {empty && <span className="wave-note">{tr('Glissez un morceau ici', 'Drop a track here')}</span>}
       {pending && !info.decoding && <span className="wave-note">{info.track?.analyzed ? tr('Lecture de la forme d’onde', 'Loading waveform') : tr('Analyse en cours', 'Analyzing')}</span>}
     </div>

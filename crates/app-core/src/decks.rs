@@ -22,8 +22,10 @@ use serde::{Deserialize, Serialize};
 use crate::{App, Event, Level, Result, text};
 
 /// Couleurs par défaut des hot cues, dans l'ordre des pads.
-pub const CUE_COLORS: [&str; NUM_HOTCUES] =
-    ["#ff3b6b", "#ff9f1c", "#ffe14d", "#3ddc84", "#00e5ff", "#4d7cff", "#b14dff", "#ff4de1"];
+pub const CUE_COLORS: [&str; NUM_HOTCUES] = [
+    "#ff5a6e", "#ff9d45", "#ffd34d", "#4cd98a", "#38cbe6", "#5b8dff", "#a97cff", "#f07bdc", "#ff5a6e", "#ff9d45",
+    "#ffd34d", "#4cd98a", "#38cbe6", "#5b8dff", "#a97cff", "#f07bdc",
+];
 
 #[derive(Clone, Debug, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
