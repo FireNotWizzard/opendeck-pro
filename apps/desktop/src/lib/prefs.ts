@@ -37,6 +37,8 @@ export interface Prefs {
   loopBeats: number;
   crateWidth: number;
   welcomed: boolean;
+  /** Chercher une nouvelle version au démarrage : `ask` tant que l'utilisateur n'a pas répondu. */
+  updates: 'ask' | 'on' | 'off';
   visual: 'tunnel' | 'spectrum' | 'liquid' | 'grid';
 }
 
@@ -62,6 +64,7 @@ export const DEFAULTS: Prefs = {
   loopBeats: 4,
   crateWidth: 210,
   welcomed: false,
+  updates: 'ask',
   visual: 'tunnel',
 };
 

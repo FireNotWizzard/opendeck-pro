@@ -17,6 +17,7 @@ import { Modal } from '../ui/overlays';
 import { useCrates } from './Library';
 import { MidiPage } from './Midi';
 import { openWizard } from './Mk2';
+import { UpdateSettings } from './Update';
 
 const PAGES = (): { v: SettingsPage; label: string; body: () => React.ReactNode }[] => [
   { v: 'audio', label: 'Audio', body: AudioPage },
@@ -176,7 +177,7 @@ function LookPage() {
       <Row label={tr('Tonalité', 'Key notation')}><Seg<'camelot' | 'musical'> label={tr('Tonalité', 'Key')} value={p.keyNotation} options={[{ v: 'camelot', label: '8A' }, { v: 'musical', label: tr('La m', 'Am') }]} onChange={(keyNotation) => setPrefs({ keyNotation })} /></Row>
       <Row label={tr('Mode Laptop', 'Laptop mode')} hint={tr('Affiche la touche du clavier sur chaque bouton : pour mixer sans contrôleur.', 'Shows the keyboard key on every button, to mix without a controller.')}><Switch on={p.laptop} onChange={(laptop) => setPrefs({ laptop })} label={tr('Actif', 'On')} /></Row>
       <div className="actions"><Btn onClick={() => {
-        const { welcomed: _w, keys: _k, ...rest } = DEFAULTS;
+        const { welcomed: _w, keys: _k, updates: _u, ...rest } = DEFAULTS;
         setPrefs(structuredClone(rest));
       }}>{tr('Rétablir l’apparence d’origine', 'Reset appearance')}</Btn></div>
     </>
@@ -513,6 +514,7 @@ function AboutPage() {
       <h2>OpenDeck Pro {v}</h2>
       <p className="lead">{tr('Logiciel libre sous licence MIT. Tout se passe sur votre ordinateur : pas de compte, pas d’abonnement, aucune donnée envoyée.', 'Free software under the MIT licence. Everything happens on your computer: no account, no subscription, no data sent.')}</p>
       <dl><dt>{tr('Moteur', 'Engine')}</dt><dd>{num(rate / 1000, 1)} kHz, 32 bits {tr('flottants', 'float')}</dd><dt>{tr('Effets', 'Effects')}</dt><dd>{n}</dd><dt>FFmpeg</dt><dd>{catalog().ffmpeg ? tr('présent', 'found') : tr('absent : MP3 en sortie et vidéo indisponibles', 'missing: MP3 output and video unavailable')}</dd><dt>{tr('Contrôleurs', 'Controllers')}</dt><dd>{catalog().hardware ? tr('USB et MIDI', 'USB and MIDI') : tr('simulateur seulement', 'simulator only')}</dd></dl>
+      <UpdateSettings />
       <h3>{tr('Composants', 'Components')}</h3>
       <p className="lead">Signalsmith Stretch (MIT), Symphonia (MPL-2.0), ONNX Runtime (MIT), SQLite, Tauri, cpal, midir, hidapi, React, Lucide, Barlow (OFL).</p>
       <p className="hint">{tr('Serato, Traktor, rekordbox, VirtualDJ et Hercules sont des marques de leurs propriétaires. OpenDeck Pro n’est lié à aucun d’eux.', 'Serato, Traktor, rekordbox, VirtualDJ and Hercules are trademarks of their owners. OpenDeck Pro is not affiliated with any of them.')}</p>
