@@ -22,8 +22,16 @@ jobs:
       - env:
           GH_TOKEN: ${{ github.token }}
           RUN: repos/${{ github.repository }}/actions/runs/${{ github.event.workflow_run.id }}
+          ESSAI: ${{ github.event.workflow_run.run_attempt }}
         run: |
-          jobs="$(gh api "$RUN/jobs?per_page=100" --jq '[.jobs[].conclusion] | "\(map(select(. == "failure")) | length) \(map(select(. == "cancelled")) | length)"')"
+          jobs="$(gh api "$RUN/attempts/$ESSAI/jobs?per_page=100" --jq '[.jobs[].conclusion] | "\(map(select(. == "failure")) | length) \(map(select(. == "cancelled")) | length)"')"
           read -r echecs annules <<<"$jobs"
           echo "Échecs : $echecs, sans machine : $annules"
-          if [ "$echecs" = 0 ] && [ "$annules" != 0 ]; then gh api -X POST "$RUN/rerun-failed-jobs"; fi
+          if [ "$echecs" != 0 ] || [ "$annules" = 0 ]; then exit 0; fi
+          # Juste après la fin, GitHub répond parfois que la publication tourne encore. Et quelqu'un a pu la relancer à la main.
+          for _ in 1 2 3 4 5; do
+            if [ "$(gh api "$RUN" --jq .run_attempt)" -gt "$ESSAI" ]; then echo "Déjà relancée"; exit 0; fi
+            gh api -X POST "$RUN/rerun-failed-jobs" && exit 0
+            sleep 20
+          done
+          exit 1
