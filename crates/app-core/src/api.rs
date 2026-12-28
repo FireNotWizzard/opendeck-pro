@@ -817,8 +817,10 @@ impl App {
             .iter()
             .map(|p| json!({ "id": p.id, "name": p.name, "category": p.category, "setup": p.setup, "params": param_names(p.setup.kind) }))
             .collect();
+        let controllers: Vec<Value> =
+            builtin::recognised().iter().map(|(maker, name)| json!({ "maker": maker, "name": name })).collect();
         json!({ "fx": fx, "drums": DRUM_NAMES, "pattern": { "tracks": TRACKS, "steps": STEPS, "count": PATTERNS },
-            "mk2": layout(), "controllers": builtin::models(), "ffmpeg": opendeck_engine::decode::ffmpeg_path().is_some(),
+            "mk2": layout(), "controllers": controllers, "ffmpeg": opendeck_engine::decode::ffmpeg_path().is_some(),
             "hardware": cfg!(feature = "hardware"), "paths": { "recordings": self.paths.recordings(), "music": self.paths.music } })
     }
 

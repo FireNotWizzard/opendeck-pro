@@ -1,6 +1,7 @@
 //! Profils déclaratifs, MIDI ou USB : sources, courbes, encodeurs, reprise en douceur, voyants.
 
 use std::collections::HashMap;
+use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 
@@ -337,7 +338,22 @@ pub struct Mapper {
     script: Option<crate::script::Script>,
     /// Dernière position transmise de chaque commande HID absolue.
     settled: HashMap<usize, f32>,
+    platters: [Platter; 4],
 }
+
+/// Plateau d'un deck : la plupart des contrôleurs envoient le même message pour rattraper et pour scratcher.
+#[derive(Clone, Copy, Debug, Default)]
+struct Platter {
+    /// Le profil a un bouton « plateau touché » pour ce deck.
+    sensor: bool,
+    vinyl: bool,
+    touched: bool,
+    /// Sans capteur, le scratch dure tant que le plateau bouge.
+    moved: Option<Instant>,
+}
+
+/// Immobilité qui met fin au scratch d'un plateau sans capteur.
+const RELEASE: Duration = Duration::from_millis(120);
 
 /// Bruit d'un potentiomètre HID au repos, en fraction de la course.
 const HID_NOISE: f32 = 0.002;
@@ -347,6 +363,14 @@ impl Mapper {
         let mut index: HashMap<Source, Vec<usize>> = HashMap::new();
         for (i, b) in profile.bindings.iter().enumerate() {
             index.entry(b.source).or_default().push(i);
+        }
+        let mut platters = [Platter::default(); 4];
+        for b in &profile.bindings {
+            if let Action::ScratchTouch { deck } = b.action
+                && let Some(p) = platters.get_mut(deck as usize)
+            {
+                *p = Platter { sensor: true, vinyl: true, ..Platter::default() };
+            }
         }
         let script = profile.script.as_deref().and_then(|s| {
             crate::script::Script::compile(s).map_err(|e| tracing::warn!(error = %e, "script de profil ignoré")).ok()
@@ -360,11 +384,78 @@ impl Mapper {
             lit: HashMap::new(),
             script,
             settled: HashMap::new(),
+            platters,
         }
+    }
+
+    /// Un plateau touché scratche, relâché il rattrape. Sans capteur, c'est le mode vinyle qui décide.
+    fn spin(&mut self, events: Vec<ActionEvent>) -> Vec<ActionEvent> {
+        let mut out = Vec::with_capacity(events.len());
+        for e in events {
+            let (Action::ScratchTouch { deck }
+            | Action::Scratch { deck }
+            | Action::Jog { deck }
+            | Action::ScratchMode { deck }) = e.action
+            else {
+                out.push(e);
+                continue;
+            };
+            let Some(p) = self.platters.get_mut(deck as usize) else { continue };
+            let touch = |down| ActionEvent::button(Action::ScratchTouch { deck }, down);
+            match e.action {
+                Action::ScratchTouch { .. } => {
+                    let down = e.value == Value::Press && p.vinyl;
+                    if down != p.touched {
+                        p.touched = down;
+                        out.push(e);
+                    }
+                }
+                Action::ScratchMode { .. } if e.value == Value::Press => {
+                    p.vinyl = !p.vinyl;
+                    if std::mem::take(&mut p.touched) {
+                        out.push(touch(false));
+                    }
+                    p.moved = None;
+                    out.push(ActionEvent::button(e.action, p.vinyl));
+                }
+                Action::ScratchMode { .. } => {}
+                _ => {
+                    let scratch = p.vinyl || matches!(e.action, Action::Scratch { .. });
+                    if !p.sensor && scratch {
+                        p.moved = Some(Instant::now());
+                        if !p.touched {
+                            p.touched = true;
+                            out.push(touch(true));
+                        }
+                    }
+                    let action = if p.touched { Action::Scratch { deck } } else { Action::Jog { deck } };
+                    out.push(ActionEvent::new(action, e.value));
+                }
+            }
+        }
+        out
+    }
+
+    /// À appeler régulièrement : relâche les plateaux sans capteur qui ne bougent plus.
+    pub fn tick(&mut self) -> Vec<ActionEvent> {
+        let mut out = vec![];
+        for (deck, p) in (0..).zip(&mut self.platters) {
+            if p.moved.is_some_and(|t| t.elapsed() > RELEASE) {
+                p.moved = None;
+                p.touched = false;
+                out.push(ActionEvent::new(Action::ScratchTouch { deck }, Value::Release));
+            }
+        }
+        out
     }
 
     /// Rapport d'un contrôleur sans MIDI : seuls les champs qui diffèrent du précédent, `old`, produisent une action.
     pub fn hid(&mut self, report: u8, data: &[u8], old: Option<&[u8]>, view: &AppView) -> Vec<ActionEvent> {
+        let ev = self.read_hid(report, data, old, view);
+        self.spin(ev)
+    }
+
+    fn read_hid(&mut self, report: u8, data: &[u8], old: Option<&[u8]>, view: &AppView) -> Vec<ActionEvent> {
         let mut out = vec![];
         let read = |s: Source| match s {
             Source::Hid { report: r, bit, size, max } if r == report => {
@@ -413,6 +504,11 @@ impl Mapper {
     }
 
     pub fn midi(&mut self, m: MidiMsg, view: &AppView) -> Vec<ActionEvent> {
+        let ev = self.read_midi(m, view);
+        self.spin(ev)
+    }
+
+    fn read_midi(&mut self, m: MidiMsg, view: &AppView) -> Vec<ActionEvent> {
         let mut out = vec![];
         let Some(src) = m.source() else { return out };
         if self.profile.shift == Some(src) {
@@ -485,7 +581,10 @@ impl Mapper {
             if matches!(l.target, Source::Hid { .. }) {
                 continue;
             }
-            let on = is_lit(l.action, view);
+            let on = match l.action {
+                Action::ScratchMode { deck } => self.platters.get(deck as usize).is_some_and(|p| p.vinyl),
+                a => is_lit(a, view),
+            };
             if self.lit.insert(i, on) == Some(on) {
                 continue;
             }
@@ -527,5 +626,64 @@ pub fn is_lit(a: Action, v: &AppView) -> bool {
         Action::Pfl { deck } => d(deck).pfl,
         Action::Record => v.recording,
         _ => false,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const WHEEL: Source = Source::Cc { channel: 0, number: 6 };
+    const TOUCH: Source = Source::Note { channel: 0, number: 6 };
+    const VINYL: Source = Source::Note { channel: 0, number: 7 };
+
+    fn mapper(sources: &[(Source, Action)]) -> Mapper {
+        let kind = |s| match s {
+            Source::Cc { .. } => Kind::Relative { encoder: Encoder::TwosComplement, step: 0.5 },
+            _ => Kind::Button { invert: false },
+        };
+        let bindings =
+            sources.iter().map(|(s, a)| Binding { source: *s, kind: kind(*s), action: *a, shift: None }).collect();
+        Mapper::new(Profile { bindings, ..Profile::default() })
+    }
+
+    fn send(m: &mut Mapper, b: [u8; 3]) -> Vec<ActionEvent> {
+        m.midi(MidiMsg::parse(&b).unwrap(), &AppView::default())
+    }
+
+    #[test]
+    fn a_single_wheel_nudges_and_scratches_when_touched() {
+        let (jog, scratch) = (Action::Jog { deck: 0 }, Action::Scratch { deck: 0 });
+        let touch = Action::ScratchTouch { deck: 0 };
+        let mode = Action::ScratchMode { deck: 0 };
+        let mut m = mapper(&[(WHEEL, jog), (TOUCH, touch), (VINYL, mode)]);
+        let turn = |a| vec![ActionEvent::new(a, Value::Rel(0.5))];
+        assert_eq!(send(&mut m, [0xB0, 6, 1]), turn(jog));
+        assert_eq!(send(&mut m, [0x90, 6, 127]), [ActionEvent::press(touch)]);
+        assert_eq!(send(&mut m, [0xB0, 6, 1]), turn(scratch));
+        // Mode vinyle coupé plateau touché : le deck est relâché tout de suite.
+        let off = [ActionEvent::button(touch, false), ActionEvent::button(mode, false)];
+        assert_eq!(send(&mut m, [0x90, 7, 127]), off);
+        assert_eq!(send(&mut m, [0x90, 7, 0]), []);
+        assert_eq!(send(&mut m, [0xB0, 6, 1]), turn(jog));
+        assert_eq!(send(&mut m, [0x90, 6, 0]), []);
+        assert_eq!(send(&mut m, [0x90, 6, 127]), []);
+        assert_eq!(send(&mut m, [0x90, 7, 127]), [ActionEvent::press(mode)]);
+        assert_eq!(send(&mut m, [0x90, 6, 0]), []);
+    }
+
+    #[test]
+    fn a_wheel_without_touch_sensor_scratches_while_it_moves() {
+        let mut m = mapper(&[(WHEEL, Action::Jog { deck: 2 }), (VINYL, Action::ScratchMode { deck: 2 })]);
+        let touch = |down| ActionEvent::button(Action::ScratchTouch { deck: 2 }, down);
+        assert_eq!(send(&mut m, [0xB0, 6, 127]), [ActionEvent::new(Action::Jog { deck: 2 }, Value::Rel(-0.5))]);
+        send(&mut m, [0x90, 7, 127]);
+        let scratch = ActionEvent::new(Action::Scratch { deck: 2 }, Value::Rel(0.5));
+        assert_eq!(send(&mut m, [0xB0, 6, 1]), [touch(true), scratch]);
+        assert_eq!(send(&mut m, [0xB0, 6, 1]), [scratch]);
+        assert_eq!(m.tick(), []);
+        std::thread::sleep(RELEASE + Duration::from_millis(20));
+        assert_eq!(m.tick(), [touch(false)]);
+        assert_eq!(m.tick(), []);
     }
 }

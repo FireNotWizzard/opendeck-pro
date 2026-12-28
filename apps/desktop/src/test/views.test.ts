@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { setLang } from '../lib/i18n';
 import { rank } from '../lib/search';
 import type { Rule } from '../lib/types';
-import { catalogue } from '../views/Midi';
+import { catalogue } from '../views/Mapping';
 import { clean } from '../views/SmartCrate';
 import { audible } from '../views/Visuals';
 

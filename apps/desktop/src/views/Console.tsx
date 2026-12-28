@@ -3,6 +3,7 @@ import { create } from 'zustand';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { num, tr } from '../lib/i18n';
 import { Mk2Reader } from '../lib/mk2';
+import { listen } from '../lib/plug';
 import { setPrefs } from '../lib/prefs';
 import { closeModal, fail, toast } from '../lib/overlay';
 import { catalog, onEvent, patchSettings, run, useApp, useSettings } from '../lib/store';
@@ -94,8 +95,8 @@ function Side({ s, sim }: { s: 'a' | 'b'; sim: Sim }) {
   );
 }
 
-/** Mk2 virtuel : passe par le même pilote que le vrai, octets HID ou messages MIDI compris. */
-export function VirtualMk2() {
+/** Contrôleur virtuel : passe par le même pilote qu'un vrai, octets HID ou messages MIDI compris. */
+export function VirtualConsole() {
   const mode = useApp((a) => a.hardware.simulator);
   const [sim, setSim] = useState<Sim>({ values: {}, leds: {} });
   useEffect(() => {
@@ -115,7 +116,7 @@ export function VirtualMk2() {
   return (
     <section className="panel mk2">
       <header>
-        <b>{tr('Hercules DJ Console Mk2 virtuel', 'Virtual Hercules DJ Console Mk2')}</b>
+        <b>{tr('Contrôleur virtuel', 'Virtual controller')}</b>
         <span className="grow" />
         <Seg<string> label={tr('Simulateur', 'Simulator')} value={mode ?? 'off'} options={[{ v: 'off', label: tr('Arrêté', 'Off') }, { v: 'hid', label: 'HID' }, { v: 'midi', label: 'MIDI' }]} onChange={(v) => void run({ op: 'hwSimulator', transport: v === 'off' ? null : v })} />
       </header>
@@ -136,7 +137,7 @@ export function VirtualMk2() {
           </div>
           <Side s="b" sim={sim} />
         </div>
-      ) : <p className="hint">{tr('Sans le vrai contrôleur, activez la version HID ou MIDI : chaque geste passe par le même pilote, voyants compris.', 'Without the real controller, turn on the HID or MIDI version: every gesture goes through the same driver, LEDs included.')}</p>}
+      ) : <p className="hint">{tr('Sans contrôleur sous la main, activez la version HID ou MIDI : chaque geste passe par le même chemin qu’avec un vrai, voyants compris.', 'No controller at hand? Turn on the HID or MIDI version: every gesture takes the same path as with a real one, LEDs included.')}</p>}
     </section>
   );
 }
@@ -150,7 +151,7 @@ const ask = (c: Mk2Control): string => {
 };
 
 export const useWizard = create<{ on: boolean }>(() => ({ on: false }));
-/** Dans la page et non dans une fenêtre : le Mk2 virtuel reste utilisable à côté. */
+/** Dans la page et non dans une fenêtre : le contrôleur virtuel reste utilisable à côté. */
 export function openWizard(): void {
   closeModal();
   setPrefs({ layout: 'diag' });
@@ -158,7 +159,7 @@ export function openWizard(): void {
 }
 
 /** Assistant de test et de calibration : chaque commande est vérifiée sur les octets reçus. */
-export function Mk2Wizard() {
+export function ConsoleWizard() {
   const close = () => useWizard.setState({ on: false });
   const devices = useApp((a) => a.hardware.devices);
   const sim = useApp((a) => a.hardware.simulator);
@@ -177,8 +178,8 @@ export function Mk2Wizard() {
   const next = useCallback(() => setStep((s) => s + 1), []);
 
   // Renouvelé à chaque étape : sans nouvelles de l'assistant, la console reprend la main d'elle-même.
-  useEffect(() => void run({ op: 'hwMonitor', on: true, quiet: true }), [step]);
-  useEffect(() => () => void run({ op: 'hwMonitor', on: false }), []);
+  useEffect(() => listen(true), [step]);
+  useEffect(() => () => listen(false), []);
   useEffect(() => onEvent('raw', (e) => {
     for (const x of reader.read(e.bytes)) {
       const label = layout.controls.find((c) => c.id === x.id)?.label ?? x.id;
@@ -217,7 +218,7 @@ export function Mk2Wizard() {
     return (
       <>
         <p className="lead">{tr(`L’assistant vérifie les ${steps.length} commandes une par une, à partir de ce que le contrôleur envoie vraiment, puis mesure la résolution des jogs et des encodeurs de pitch.`, `The assistant checks the ${steps.length} controls one by one from what the controller really sends, then measures the jog and pitch encoder resolution.`)}</p>
-        {!devices.some((d) => d.connected) && !sim && <p className="result"><CircleAlert size={14} /> {tr('Aucun contrôleur détecté. Branchez le Mk2, ou activez le Mk2 virtuel dans la vue Diagnostic.', 'No controller detected. Plug in the Mk2, or turn on the virtual Mk2 in the Diagnostics view.')}</p>}
+        {!devices.some((d) => d.connected) && !sim && <p className="result"><CircleAlert size={14} /> {tr('Aucun contrôleur détecté. Branchez le vôtre, ou activez le contrôleur virtuel dans la vue Diagnostic.', 'No controller detected. Plug yours in, or turn on the virtual controller in the Diagnostics view.')}</p>}
         <div className="actions"><Btn className="primary" onClick={next}>{tr('Commencer', 'Start')}</Btn></div>
       </>
     );

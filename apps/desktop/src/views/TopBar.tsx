@@ -71,7 +71,8 @@ function Hud() {
   const ram = useEngine((e) => e.ramMb);
   const load = useEngine((e) => Math.round(e.dspLoad * 100) / 100);
   const xruns = useEngine((e) => e.xruns);
-  const mk2 = useApp((a) => a.hardware.devices.find((d) => /mk2|hercules/i.test(d.name)) ?? a.hardware.devices.find((d) => d.connected));
+  // Un contrôleur prêt passe devant un appareil MIDI à configurer.
+  const pad = useApp((a) => a.hardware.devices.find((d) => d.connected && d.support !== 'none') ?? a.hardware.devices.find((d) => d.connected || d.problem));
   const jobs = useApp((a) => a.jobs).filter((j) => j.state === 'running');
   const analysis = useApp((a) => a.analysis);
   const busy = analysis.pending + analysis.running;
@@ -91,8 +92,8 @@ function Hud() {
       <span className={cx('hud-item', load > 0.7 && 'warn')} title={tr('Charge du calcul audio', 'Audio processing load')}><b>{num(load * 100)}</b> % DSP</span>
       <span className={cx('hud-item', xruns > 0 && 'warn')} title={tr('Coupures audio depuis le démarrage', 'Audio dropouts since start')}><b>{xruns}</b> XRUN</span>
       <span className="hud-item wide" title={tr('Processeur et mémoire de l’application', 'Application CPU and memory')}><b>{cpu}</b> % <b>{ram}</b> {tr('Mo', 'MB')}</span>
-      <button type="button" className={cx('hud-item', mk2?.connected && 'ok', mk2?.problem && 'warn')} onClick={() => setPrefs({ layout: 'diag' })} title={mk2 ? `${mk2.name} · ${mk2.transport.toUpperCase()}${mk2.problem ? `\n${mk2.problem}` : ''}` : tr('Aucun contrôleur', 'No controller')}>
-        <Usb size={13} /> {mk2?.connected ? 'Mk2' : '--'}
+      <button type="button" className={cx('hud-item hud-pad', pad?.connected && pad.support !== 'none' && 'ok', pad?.problem && 'warn')} onClick={() => openSettings('midi')} title={pad ? `${pad.name}${pad.problem ? `\n${pad.problem}` : pad.support === 'none' ? `\n${tr('À configurer', 'To set up')}` : ''}` : tr('Aucun contrôleur', 'No controller')}>
+        <Usb size={13} /> <span>{pad?.connected ? pad.name : '--'}</span>
       </button>
     </div>
   );

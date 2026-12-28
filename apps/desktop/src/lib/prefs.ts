@@ -37,6 +37,8 @@ export interface Prefs {
   loopBeats: number;
   crateWidth: number;
   welcomed: boolean;
+  /** Contrôleurs inconnus déjà signalés : on ne propose qu'une fois de les configurer. */
+  controllers: string[];
   visual: 'tunnel' | 'spectrum' | 'liquid' | 'grid';
 }
 
@@ -62,6 +64,7 @@ export const DEFAULTS: Prefs = {
   loopBeats: 4,
   crateWidth: 210,
   welcomed: false,
+  controllers: [],
   visual: 'tunnel',
 };
 
@@ -70,7 +73,7 @@ export function restore(raw: Record<string, unknown> | null | undefined): Prefs 
   const out = structuredClone(DEFAULTS) as unknown as Record<string, unknown>;
   for (const [k, d] of Object.entries(DEFAULTS) as [string, unknown][]) {
     const v = raw?.[k];
-    const ok = Array.isArray(d) ? Array.isArray(v) && (k === 'keys' || k === 'columns' || v.length === d.length) : typeof v === typeof d;
+    const ok = Array.isArray(d) ? Array.isArray(v) && (['keys', 'columns', 'controllers'].includes(k) || v.length === d.length) : typeof v === typeof d;
     if (ok) out[k] = v;
   }
   return out as unknown as Prefs;

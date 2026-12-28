@@ -177,6 +177,8 @@ pub struct Hub {
 }
 
 const SIM: &str = "simulateur";
+/// Nom du contrôleur simulé, tel que l'utilisateur le voit.
+const VIRTUAL: &str = "Contrôleur virtuel";
 const QUIET: Duration = Duration::from_secs(60);
 
 impl Hub {
@@ -297,18 +299,24 @@ impl Worker {
         }
     }
 
+    /// Les octets sont signés du nom que l'utilisateur voit dans la liste des contrôleurs.
+    fn raw(&mut self, key: &str, bytes: Vec<u8>) {
+        let name = self.units.get(key).map_or_else(|| key.to_string(), |u| u.status.name.clone());
+        (self.emit)(HwEvent::Raw(name, bytes));
+    }
+
     fn handle(&mut self, m: In) {
         match m {
             In::Cmd(c) => self.command(c),
             In::Midi { port, data, len } => {
                 if self.monitor {
-                    (self.emit)(HwEvent::Raw(port.clone(), data[..len].to_vec()));
+                    self.raw(&port, data[..len].to_vec());
                 }
                 self.midi(&port, &data[..len]);
             }
             In::Hid { key, data, numbered } => {
                 if self.monitor {
-                    (self.emit)(HwEvent::Raw(key.clone(), data.clone()));
+                    self.raw(&key, data.clone());
                 }
                 self.hid(&key, &data, numbered);
             }
@@ -369,7 +377,7 @@ impl Worker {
             return (mapped(p), Support::User);
         }
         let lower = port.to_lowercase();
-        if layout().midi_ports.iter().any(|p| lower.contains(&p.to_lowercase())) {
+        if port == VIRTUAL || layout().midi_ports.iter().any(|p| lower.contains(&p.to_lowercase())) {
             return (driver(), Support::Driver);
         }
         match builtin::find(port) {
@@ -429,7 +437,7 @@ impl Worker {
                 let keys: Vec<String> = self
                     .units
                     .iter()
-                    .filter(|(k, u)| u.out.is_some() && u.link != Link::Driver && *k != SIM)
+                    .filter(|(k, u)| (u.out.is_some() || *k == SIM) && u.link != Link::Driver)
                     .map(|(k, _)| k.clone())
                     .collect();
                 for k in keys {
@@ -458,26 +466,15 @@ impl Worker {
                     self.publish();
                     return;
                 };
-                let logic = Logic::Mk2 {
-                    decoder: Decoder::default(),
-                    driver: Box::new(Mk2Driver::new(self.config.clone())),
-                    leds: None,
-                    midi: t == SimTransport::Midi,
-                };
-                let name = "Contrôleur virtuel".to_string();
                 let status = DeviceStatus {
-                    name: name.clone(),
+                    name: VIRTUAL.into(),
                     transport: "simulator".into(),
                     connected: true,
-                    profile: Some(name.clone()),
-                    support: Support::Driver,
                     ..DeviceStatus::default()
                 };
-                self.units.insert(
-                    SIM.into(),
-                    Unit { status, port: name, link: Link::Driver, reports: HashMap::new(), out: None, logic },
-                );
-                self.publish();
+                // En MIDI, un profil de l'utilisateur s'y applique comme à un vrai port.
+                let link = if t == SimTransport::Midi { Link::Midi } else { Link::Driver };
+                self.attach(SIM.into(), status, VIRTUAL.into(), None, link);
                 // Comme un vrai boîtier, le premier rapport donne la position des potentiomètres.
                 if t == SimTransport::Hid
                     && let Some(r) = self.sim.as_ref().map(|s| s.0.report().to_vec())
@@ -494,7 +491,7 @@ impl Worker {
                         match (*t, midi) {
                             (SimTransport::Midi, Some(m)) => {
                                 if self.monitor {
-                                    (self.emit)(HwEvent::Raw(SIM.into(), m.to_vec()));
+                                    self.raw(SIM, m.to_vec());
                                 }
                                 self.midi(SIM, &m);
                             }
@@ -503,7 +500,7 @@ impl Worker {
                             }
                             (SimTransport::Hid, _) => {
                                 if self.monitor {
-                                    (self.emit)(HwEvent::Raw(SIM.into(), report.clone()));
+                                    self.raw(SIM, report.clone());
                                 }
                                 self.hid(SIM, &report, true);
                             }
@@ -607,7 +604,10 @@ impl Worker {
                     }
                     mode = Some([0, 1].map(|s| (driver.mode(s), driver.vinyl(s), driver.deck(s))));
                 }
-                Logic::Mapped(m) => frames.extend(m.leds(&self.view).into_iter().map(|m| m.to_vec())),
+                Logic::Mapped(m) => {
+                    ev.extend(m.tick());
+                    frames.extend(m.leds(&self.view).into_iter().map(|m| m.to_vec()));
+                }
                 Logic::Unknown => {}
             }
             if k == SIM {

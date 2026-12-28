@@ -73,7 +73,7 @@ export async function fullscreen(): Promise<void> {
   else await document.documentElement.requestFullscreen().catch(fail);
 }
 
-type SettingsPage = 'audio' | 'decks' | 'mixer' | 'look' | 'keys' | 'library' | 'analysis' | 'stems' | 'midi' | 'mk2' | 'dvs' | 'record' | 'sync' | 'dmx' | 'about';
+type SettingsPage = 'audio' | 'decks' | 'mixer' | 'look' | 'keys' | 'library' | 'analysis' | 'stems' | 'midi' | 'dvs' | 'record' | 'sync' | 'dmx' | 'about';
 export type { SettingsPage };
 // Rempli par la vue des réglages : évite une dépendance circulaire entre ce module et l'interface.
 let settingsView: (p: SettingsPage) => React.ReactNode = () => null;

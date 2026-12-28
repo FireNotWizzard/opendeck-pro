@@ -7,8 +7,10 @@ import '@fontsource/barlow-condensed/600.css';
 import '@fontsource/barlow-condensed/700.css';
 import { App } from './App';
 import { Visuals } from './views/Visuals';
+import { watchControllers } from './lib/plug';
 import { boot } from './lib/store';
 import './styles.css';
+import './controllers.css';
 
 const root = document.getElementById('root');
 if (!root) throw new Error('#root absent');
@@ -19,7 +21,10 @@ window.addEventListener('contextmenu', (e) => {
 });
 
 const visuals = new URLSearchParams(location.search).get('view') === 'visuals';
-const start = () => boot().then(() => createRoot(root).render(visuals ? <Visuals /> : <App />));
+const start = () => boot().then(() => {
+  createRoot(root).render(visuals ? <Visuals /> : <App />);
+  if (!visuals) watchControllers();
+});
 start().catch((e: unknown) => {
   const box = document.createElement('div');
   box.className = 'fatal';

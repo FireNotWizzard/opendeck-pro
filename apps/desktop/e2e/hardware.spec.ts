@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import type { Catalog } from '../src/lib/types';
 import { answer, deck, expect, layout, row, test } from './fixtures';
 
-test('Mk2 virtuel : un bouton de la console agit sur le deck et son voyant s’allume', async ({ app, server }) => {
+test('contrôleur virtuel : un bouton de la console agit sur le deck et son voyant s’allume', async ({ app, server }) => {
   await row(app, 'Marée basse').click();
   await app.keyboard.press('Enter');
   await expect(deck(app, 1)).toContainText('Marée basse');
@@ -23,7 +23,7 @@ for (const transport of ['hid', 'midi'] as const) {
     await layout(app, 'Diagnostic');
     await app.getByRole('radiogroup', { name: 'Simulateur' }).getByText(transport.toUpperCase()).click();
     await expect.poll(async () => (await server.state()).app.hardware.devices.some((d) => d.connected)).toBe(true);
-    await app.getByRole('button', { name: 'Tester et calibrer le Mk2' }).click();
+    await app.getByRole('button', { name: 'Tester et calibrer', exact: true }).click();
     await app.getByRole('button', { name: 'Commencer' }).click();
     const all = (await server.call<Catalog>('catalog')).mk2.controls.filter((c) => transport === 'hid' || c.midi !== null);
     expect(all.length).toBeGreaterThan(35);
@@ -48,6 +48,65 @@ for (const transport of ['hid', 'midi'] as const) {
     await app.getByRole('radiogroup', { name: 'Simulateur' }).getByText('Arrêté').click();
   });
 }
+
+test('assistant : un contrôleur se configure en bougeant ses commandes, puis pilote les decks', async ({ app, server }) => {
+  await server.call('settings', { patch: { profiles: [] } });
+  await server.call('hwSimulator', { transport: 'midi' });
+  await row(app, 'Marée basse').click();
+  await app.keyboard.press('Enter');
+  await expect(deck(app, 1)).toContainText('Marée basse');
+  await app.getByTestId('settings').click();
+  await app.getByRole('tab', { name: 'Contrôleurs' }).click();
+  await app.getByRole('button', { name: 'Faire mon réglage' }).click();
+  const guide = app.getByTestId('guide');
+  const step = (id: string) => expect(guide.locator('h2')).toHaveAttribute('data-step', id);
+  const sim = (input: Record<string, unknown>) => server.call('hwSim', { input });
+  const press = async (id: string) => {
+    await sim({ type: 'button', id, down: true });
+    await sim({ type: 'button', id, down: false });
+  };
+  const sweep = async (id: string) => {
+    for (const value of [0, 30, 70, 110, 150, 190, 230, 255]) await sim({ type: 'absolute', id, value });
+  };
+  const learning = () => expect.poll(async () => (await server.state()).app.hardware.learning).toBe(true);
+  await step('0.play');
+  await learning();
+  // Volontairement une autre touche que celle du vrai pilote : c'est bien le réglage appris qui agit.
+  await press('a.sync');
+  await step('0.fader');
+  await learning();
+  await press('a.cue');
+  await sweep('b.volume');
+  await step('0.cue');
+  await learning();
+  await press('a.sync');
+  await expect(guide).toContainText('Cette commande sert déjà à « Deck 1 · Lecture / pause »');
+  await learning();
+  await press('a.play');
+  await step('0.sync');
+  await guide.getByRole('button', { name: 'pas cette commande' }).click();
+  await step('0.jog');
+  await learning();
+  for (let k = 0; k < 8; k++) await sim({ type: 'relative', id: 'a.jog', ticks: k % 3 ? 2 : -1 });
+  await step('0.turn');
+  for (let k = 0; k < 10; k++) await sim({ type: 'relative', id: 'a.jog', ticks: 20 });
+  await expect(guide).toContainText('200 crans');
+  // Pendant l'assistant, le contrôleur ne pilote rien.
+  expect((await server.deck(0)).playing).toBe(false);
+  await guide.getByRole('button', { name: 'Valider' }).click();
+  await guide.getByRole('button', { name: 'Arrêter là' }).click();
+  await app.getByRole('alertdialog').getByRole('button', { name: 'Arrêter' }).click();
+  await expect(app.getByTestId('controllers')).toContainText('Votre réglage, 4 commandes');
+  const [profile] = (await server.state()).app.settings.profiles;
+  expect(profile?.bindings.find((b) => b.action === 'jog')?.kind.step).toBeCloseTo(1 / 200, 5);
+  await expect.poll(async () => (await server.state()).app.hardware.monitor).toBe(false);
+  await press('a.sync');
+  await expect.poll(async () => (await server.deck(0)).playing).toBe(true);
+  await press('a.sync');
+  await expect.poll(async () => (await server.deck(0)).playing).toBe(false);
+  await server.call('settings', { patch: { profiles: [] } });
+  await server.call('hwSimulator', { transport: null });
+});
 
 test('autotest et rapport de diagnostic sans donnée personnelle', async ({ app, server }) => {
   await layout(app, 'Diagnostic');

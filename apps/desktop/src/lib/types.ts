@@ -357,13 +357,15 @@ export interface Mk2Config {
   autoLoop: number;
   longPressMs: number;
 }
-export type MidiSource =
+/** Commande physique : message MIDI, ou champ du rapport d'un contrôleur USB sans MIDI. */
+export type ControlSource =
   | { type: 'note' | 'cc' | 'cc14'; channel: number; number: number }
-  | { type: 'pitchBend'; channel: number };
+  | { type: 'pitchBend'; channel: number }
+  | { type: 'hid'; report: number; bit: number; size: number; max: number };
 export type CurveKind = 'linear' | 'slow' | 'fast' | 'sCurve';
 export type ControlKind = { type: string; [k: string]: unknown };
 export interface Binding {
-  source: MidiSource;
+  source: ControlSource;
   kind: ControlKind;
   action: string;
   deck?: number;
@@ -377,9 +379,11 @@ export interface Binding {
 export interface Profile {
   name: string;
   ports: string[];
-  shift: MidiSource | null;
+  /** Contrôleur USB sans MIDI, `fabricant:produit`. */
+  usb?: string;
+  shift: ControlSource | null;
   bindings: Binding[];
-  leds: ({ action: string; target: MidiSource; on?: number; off?: number } & Partial<Binding>)[];
+  leds: ({ action: string; target: ControlSource; on?: number; off?: number } & Partial<Binding>)[];
   script: string | null;
 }
 export interface HwDevice {
@@ -388,6 +392,9 @@ export interface HwDevice {
   connected: boolean;
   profile: string | null;
   problem: string | null;
+  /** À configurer, profil de l'utilisateur, profil fourni, ou pilote dédié. */
+  support: 'none' | 'user' | 'builtin' | 'driver';
+  usb: string | null;
 }
 
 export type TransitionStyle = 'crossfade' | 'bassSwap' | 'filter' | 'stemBlend';
@@ -586,6 +593,7 @@ export interface Catalog {
   drums: string[];
   pattern: { tracks: number; steps: number; count: number };
   mk2: { name: string; hid: { reportId: number; length: number }; midi: { status: number }; controls: Mk2Control[] };
+  controllers: { maker: string; name: string }[];
   ffmpeg: boolean;
   hardware: boolean;
   paths: { recordings: string; music: string };
@@ -647,7 +655,7 @@ export type AppEvent =
   | { type: 'toast'; level: 'info' | 'success' | 'warning' | 'error'; text: string }
   | { type: 'library' }
   | { type: 'ui'; action: 'browse' | 'pane' | 'load' | 'enter'; deck: number | null; value: number }
-  | { type: 'learned'; source: MidiSource; kind: Binding['kind'] }
+  | { type: 'learned'; device: string; usb: string | null; source: ControlSource; kind: ControlKind }
   | { type: 'raw'; device: string; bytes: number[] }
   | { type: 'sim'; state: { values: Record<string, number>; leds: Record<string, boolean> } }
   | { type: 'job'; job: Job };

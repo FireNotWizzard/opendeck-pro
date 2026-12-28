@@ -199,7 +199,7 @@ impl Mk2Driver {
                         out.push(ActionEvent::press(Action::SplitCue));
                     }
                 }
-                "mix" if down => out.push(ActionEvent::new(Action::PhonesMix, Value::Abs(0.5))),
+                "mix" if down => out.push(ActionEvent::press(Action::PhonesMix)),
                 _ => {}
             }
             return;

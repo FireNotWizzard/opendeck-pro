@@ -205,10 +205,10 @@ impl App {
             (A::MasterGain, Value::Abs(v)) => mix(MixerCmd::MasterGain { db: knob_to_trim(v) })?,
             (A::BoothGain, Value::Abs(v)) => mix(MixerCmd::BoothGain { db: knob_to_trim(v) })?,
             (A::PhonesGain, Value::Abs(v)) => mix(MixerCmd::PhonesGain { db: knob_to_trim(v) })?,
-            (A::PhonesMix, Value::Abs(v)) => {
-                // Le bouton MIX du Mk2 bascule entre pré-écoute seule et moitié-moitié.
-                let cur = self.engine.shared().phones_mix.get();
-                let value = if (v - 0.5).abs() < 1e-3 && cur > 0.25 { 0.0 } else { v };
+            (A::PhonesMix, Value::Abs(value)) => mix(MixerCmd::PhonesMix { value })?,
+            // Sur un bouton : bascule entre pré-écoute seule et moitié-moitié.
+            (A::PhonesMix, Value::Press) => {
+                let value = if self.engine.shared().phones_mix.get() > 0.25 { 0.0 } else { 0.5 };
                 mix(MixerCmd::PhonesMix { value })?;
             }
             (A::BrowseY, Value::Rel(v)) => self.ui("browse", None, v),

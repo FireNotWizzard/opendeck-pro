@@ -4,17 +4,13 @@
 
 use std::sync::LazyLock;
 
-use serde::Serialize;
-
 use crate::action::Action as A;
 use crate::mapping::{Binding, Curve, Encoder, Kind, Led, Profile, Source};
 
-#[derive(Clone, Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Clone, Debug)]
 pub struct Model {
     pub maker: &'static str,
     pub name: &'static str,
-    #[serde(skip)]
     pub profile: Profile,
 }
 
@@ -32,6 +28,12 @@ pub fn models() -> &'static [Model] {
         ]
     });
     &ALL
+}
+
+/// (fabricant, modèle) de tout ce qui marche sans réglage, pilote dédié compris.
+pub fn recognised() -> Vec<(&'static str, &'static str)> {
+    let driver = ("Hercules", "DJ Console Mk2");
+    models().iter().map(|m| (m.maker, m.name)).chain([driver]).collect()
 }
 
 /// Le nom le plus précis l'emporte.
@@ -259,14 +261,15 @@ mod tests {
         };
         assert_eq!(run("DDJ-FLX4", &[[0x91, 0x0B, 0x7F]]), [ActionEvent::press(A::Play { deck: 1 })]);
         // Platine tournée vers la droite : 0x41, vers la gauche : 0x3F.
-        let j = run("DDJ-FLX4", &[[0xB0, 0x22, 0x41], [0xB0, 0x22, 0x3F]]);
-        assert!(matches!(j[0].value, Value::Rel(x) if x > 0.0) && matches!(j[1].value, Value::Rel(x) if x < 0.0));
+        let j = run("DDJ-FLX4", &[[0x90, 0x36, 0x7F], [0xB0, 0x22, 0x41], [0xB0, 0x22, 0x3F]]);
+        assert_eq!(j[1].action, A::Scratch { deck: 0 });
+        assert!(matches!(j[1].value, Value::Rel(x) if x > 0.0) && matches!(j[2].value, Value::Rel(x) if x < 0.0));
         let f = run("DDJ-400", &[[0xB6, 0x1F, 0x7F], [0xB6, 0x3F, 0x7F]]);
         assert_eq!((f.len(), f.first().map(|e| e.action)), (0, None), "reprise douce : la butée est loin de la valeur");
         let f = run("DDJ-400", &[[0xB6, 0x1F, 0], [0xB6, 0x3F, 0], [0xB6, 0x1F, 0x7F], [0xB6, 0x3F, 0x7F]]);
         assert_eq!(f.last(), Some(&ActionEvent::new(A::Crossfader, Value::Abs(1.0))));
         assert_eq!(run("Inpulse 300", &[[0x97, 0x05, 0x7F]]), [ActionEvent::press(A::Hotcue { deck: 1, index: 5 })]);
-        let j = run("Inpulse 200", &[[0xB1, 0x0A, 0x7F]]);
-        assert!(matches!(j[0], ActionEvent { action: A::Scratch { deck: 0 }, value: Value::Rel(x) } if x < 0.0));
+        let j = run("Inpulse 200", &[[0x91, 0x08, 0x7F], [0xB1, 0x0A, 0x7F]]);
+        assert!(matches!(j[1], ActionEvent { action: A::Scratch { deck: 0 }, value: Value::Rel(x) } if x < 0.0));
     }
 }

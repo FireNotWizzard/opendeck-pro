@@ -8,7 +8,7 @@ import { onEvent, run, useApp } from '../lib/store';
 import { openSettings } from '../lib/actions';
 import { call } from '../lib/transport';
 import { Btn, Empty, Switch } from '../ui/controls';
-import { Mk2Wizard, VirtualMk2, openWizard, useWizard } from './Mk2';
+import { ConsoleWizard, VirtualConsole, openWizard, useWizard } from './Console';
 
 /** Charge du calcul audio sur la dernière minute. */
 function Load() {
@@ -114,17 +114,17 @@ export function DiagnosticsView() {
       <section className="panel">
         <header><b>{tr('Contrôleurs', 'Controllers')}</b><span className="grow" /><Btn small onClick={() => void run({ op: 'hwRescan' })}><RefreshCw size={12} /> {tr('Rechercher', 'Rescan')}</Btn></header>
         {devices.map((d) => (
-          <div className="device" key={`${d.name}${d.transport}`}><i data-on={d.connected || undefined} /><span className="grow">{d.name}<small>{d.problem ?? d.profile ?? d.transport}</small></span><span className="chip">{d.transport === 'simulator' ? tr('virtuel', 'virtual') : d.transport.toUpperCase()}</span></div>
+          <div className="device" key={`${d.name}${d.transport}`}><i data-on={d.connected || undefined} /><span className="grow">{d.name}<small>{d.problem ?? (d.support === 'none' ? tr('à configurer', 'to set up') : (d.profile ?? d.transport))}</small></span><span className="chip">{d.transport === 'simulator' ? tr('virtuel', 'virtual') : d.transport.toUpperCase()}</span></div>
         ))}
         {!devices.length && <Empty title={tr('Aucun contrôleur branché', 'No controller connected')} />}
-        <div className="line wrap"><Btn onClick={openWizard}>{tr('Tester et calibrer le Mk2', 'Test and calibrate the Mk2')}</Btn><Btn onClick={() => openSettings('mk2')}>{tr('Guide de branchement', 'Setup guide')}</Btn><Btn onClick={() => openSettings('midi')}>MIDI Learn</Btn></div>
+        <div className="line wrap"><Btn onClick={() => openSettings('midi')}>{tr('Configurer un contrôleur', 'Set up a controller')}</Btn>{devices.some((d) => d.connected && d.support === 'driver') && <Btn onClick={openWizard}>{tr('Tester et calibrer', 'Test and calibrate')}</Btn>}</div>
         <Monitor />
         <h3>{tr('Rapport', 'Report')}</h3>
         <p className="hint">{tr(`OpenDeck Pro ${version}. Le rapport ne contient ni chemin personnel, ni nom de morceau, ni mot de passe.`, `OpenDeck Pro ${version}. The report contains no personal paths, track names or passwords.`)}</p>
         <Btn data-testid="diag-export" onClick={() => void save()}>{tr('Exporter le diagnostic…', 'Export diagnostics…')}</Btn>
       </section>
-      {wizard && <section className="panel wiz"><header><b>{tr('Test et calibration du Mk2', 'Mk2 test and calibration')}</b><span className="grow" /><button type="button" className="icon" aria-label={tr('Fermer', 'Close')} onClick={() => useWizard.setState({ on: false })}><X size={16} /></button></header><Mk2Wizard /></section>}
-      <VirtualMk2 />
+      {wizard && <section className="panel wiz"><header><b>{tr('Test et calibration', 'Test and calibration')}</b><span className="grow" /><button type="button" className="icon" aria-label={tr('Fermer', 'Close')} onClick={() => useWizard.setState({ on: false })}><X size={16} /></button></header><ConsoleWizard /></section>}
+      <VirtualConsole />
     </main>
   );
 }

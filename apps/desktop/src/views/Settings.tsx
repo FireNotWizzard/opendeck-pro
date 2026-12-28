@@ -11,16 +11,16 @@ import { askColor, confirm, fail, pick, pickSave, toast } from '../lib/overlay';
 import { DEFAULTS, PALETTES, setPrefs, usePrefs } from '../lib/prefs';
 import { catalog, job, patchSettings, run, useApp, useSettings, useStore } from '../lib/store';
 import { call } from '../lib/transport';
-import type { CrossSide, DeviceInfo, DvsMode, InSource, Mk2Config, OutSource, Settings } from '../lib/types';
+import type { CrossSide, DeviceInfo, DvsMode, InSource, OutSource, Settings } from '../lib/types';
 import { Btn, Fader, Field, Row, Seg, Select, Switch, cx } from '../ui/controls';
 import { Modal } from '../ui/overlays';
 import { useCrates } from './Library';
-import { MidiPage } from './Midi';
+import { ControllersPage } from './Controllers';
 import { Logo } from '../ui/Logo';
-import { openWizard } from './Mk2';
 
 const PAGES = (): { v: SettingsPage; label: string; body: () => React.ReactNode }[] => [
   { v: 'audio', label: 'Audio', body: AudioPage },
+  { v: 'midi', label: tr('Contrôleurs', 'Controllers'), body: ControllersPage },
   { v: 'decks', label: 'Decks', body: DecksPage },
   { v: 'mixer', label: tr('Mixage', 'Mixer'), body: MixerPage },
   { v: 'look', label: tr('Apparence', 'Appearance'), body: LookPage },
@@ -28,8 +28,6 @@ const PAGES = (): { v: SettingsPage; label: string; body: () => React.ReactNode 
   { v: 'library', label: tr('Bibliothèque', 'Library'), body: LibraryPage },
   { v: 'analysis', label: tr('Analyse', 'Analysis'), body: AnalysisPage },
   { v: 'stems', label: 'Stems', body: StemsPage },
-  { v: 'mk2', label: 'Hercules Mk2', body: Mk2Page },
-  { v: 'midi', label: 'MIDI Learn', body: MidiPage },
   { v: 'dvs', label: tr('Vinyle timecode', 'Timecode vinyl'), body: DvsPage },
   { v: 'record', label: tr('Enregistrer, diffuser', 'Record, broadcast'), body: RecordPage },
   { v: 'sync', label: tr('Cloud et Wi-Fi', 'Cloud and Wi-Fi'), body: SyncPage },
@@ -316,47 +314,6 @@ function StemsPage() {
   );
 }
 
-function Mk2Page() {
-  const [m, set] = useSection('mk2');
-  const devices = useApp((a) => a.hardware.devices);
-  const dev = devices.find((d) => /mk2|hercules/i.test(d.name));
-  const n = (k: keyof Mk2Config, label: string, hint: string, min: number, max: number, step = 1) => (
-    <Row label={label} hint={hint}><Field type="number" min={min} max={max} step={step} width={90} label={label} value={m[k] as number} onCommit={(v) => real(v, min, max, (x) => set({ [k]: x }))} /></Row>
-  );
-  const win = navigator.userAgent.includes('Windows');
-  const mac = navigator.userAgent.includes('Mac');
-  return (
-    <>
-      <p className="result">{dev ? `${dev.name} · ${dev.transport === 'simulator' ? tr('virtuel', 'virtual') : dev.transport.toUpperCase()} · ${dev.problem ?? (dev.connected ? tr('connecté', 'connected') : tr('débranché', 'disconnected'))}` : tr('Mk2 non détecté.', 'Mk2 not detected.')}</p>
-      <div className="line"><Btn className="primary" onClick={openWizard}>{tr('Tester et calibrer', 'Test and calibrate')}</Btn></div>
-      <h3>{tr('Branchement', 'Setup')}</h3>
-      <div className="guide">
-        {!mac && !win && <p><b>Linux.</b> {tr('Le Mk2 est lu directement en USB, sans pilote. Une seule fois, donnez l’accès à votre compte avec le script fourni, puis rebranchez :', 'The Mk2 is read directly over USB, no driver needed. Once, grant access to your account with the included script, then plug it back in:')} <code>sudo deploy/linux/install-udev.sh</code></p>}
-        {(win || (!mac && !win)) && <p><b>Windows 10 et 11.</b> {tr('Installez le paquet HDJCSeries du site d’Hercules (support.hercules.com, page DJ Console MK2), redémarrez, puis branchez le Mk2 sans concentrateur USB. Il apparaît alors comme port MIDI et OpenDeck Pro le reconnaît seul. Si plus rien ne répond après une mise à jour de Windows 11 de 2026 alors que le son marche encore, le nouveau service MIDI de Windows est en cause : c’est signalé sur le forum d’Hercules, sans correctif officiel connu.', 'Install the HDJCSeries package from the Hercules website (support.hercules.com, DJ Console MK2 page), restart, then plug in the Mk2 without a USB hub. It then shows up as a MIDI port and OpenDeck Pro detects it. If nothing responds after a 2026 Windows 11 update while audio still works, the new Windows MIDI service is the cause: it is reported on the Hercules forum, with no known official fix.')}</p>}
-        {(mac || !win) && <p><b>macOS.</b> {tr('Installez le paquet HDJCSeries MAC du même site ; le Mk2 devient un port MIDI.', 'Install the HDJCSeries MAC package from the same site; the Mk2 becomes a MIDI port.')}</p>}
-      </div>
-      <h3>{tr('Commandes', 'Controls')}</h3>
-      <dl className="mk-help">
-        <dt>Source A, Source B</dt><dd>{tr('Shift, à maintenir', 'Shift, hold')}</dd>
-        <dt>Mode</dt><dd>{tr('Rôle des boutons 1 à 3 : effets, hot cues, boucles, coupures', 'Role of buttons 1 to 3: effects, hot cues, loops, kills')}</dd>
-        <dt>Master Tempo</dt><dd>{tr('Appui : tonalité verrouillée. Appui long : jogs en mode vinyle', 'Press: key lock. Long press: jogs in vinyl mode')}</dd>
-        <dt>{tr('Shift + aigu', 'Shift + high')}</dt><dd>{tr('Filtre du deck', 'Deck filter')}</dd>
-      </dl>
-      <h3>{tr('Réglage fin', 'Fine tuning')}</h3>
-      {n('jogTicks', tr('Crans par tour de jog', 'Jog ticks per turn'), tr('Mesuré par l’assistant', 'Measured by the assistant'), 8, 4096)}
-      {n('jogSensitivity', tr('Sensibilité des jogs', 'Jog sensitivity'), '0,1 – 10', 0.1, 10, 0.1)}
-      {n('jogInertia', tr('Inertie des jogs', 'Jog inertia'), tr('0 = aucune', '0 = none'), 0, 1, 0.05)}
-      {n('scratchReleaseMs', tr('Fin du scratch', 'Scratch release'), tr('Millisecondes sans mouvement', 'Milliseconds without movement'), 10, 1000)}
-      {n('pitchTicks', tr('Crans par tour de pitch', 'Pitch ticks per turn'), tr('Mesuré par l’assistant', 'Measured by the assistant'), 4, 4096)}
-      {n('beatJump', tr('Saut Précédent / Suivant', 'Previous / Next jump'), tr('En temps', 'In beats'), 1, 64)}
-      {n('autoLoop', tr('Boucle automatique', 'Auto loop'), tr('En temps', 'In beats'), 0.25, 64, 0.25)}
-      {n('longPressMs', tr('Appui long', 'Long press'), tr('Millisecondes', 'Milliseconds'), 200, 2000)}
-      <Row label="Crossfader"><Switch on={m.crossfaderReverse} onChange={(crossfaderReverse) => set({ crossfaderReverse })} label={tr('Inversé (hamster)', 'Reversed (hamster)')} /></Row>
-      <Row label={tr('Reprise douce', 'Soft takeover')} hint={tr('Un potentiomètre n’agit qu’après avoir rejoint la valeur affichée.', 'A knob only acts once it reaches the displayed value.')}><Switch on={m.softTakeover} onChange={(softTakeover) => set({ softTakeover })} label={tr('Active', 'On')} /></Row>
-    </>
-  );
-}
-
 function DvsDeck({ d }: { d: number }) {
   const mode = useDeck(d, (s) => s.dvsMode);
   const q = useDeck(d, (s) => s.dvsQuality);
@@ -517,7 +474,7 @@ function AboutPage() {
       <dl><dt>{tr('Moteur', 'Engine')}</dt><dd>{num(rate / 1000, 1)} kHz, 32 bits {tr('flottants', 'float')}</dd><dt>{tr('Effets', 'Effects')}</dt><dd>{n}</dd><dt>FFmpeg</dt><dd>{catalog().ffmpeg ? tr('présent', 'found') : tr('absent : MP3 en sortie et vidéo indisponibles', 'missing: MP3 output and video unavailable')}</dd><dt>{tr('Contrôleurs', 'Controllers')}</dt><dd>{catalog().hardware ? tr('USB et MIDI', 'USB and MIDI') : tr('simulateur seulement', 'simulator only')}</dd></dl>
       <h3>{tr('Composants', 'Components')}</h3>
       <p className="lead">Signalsmith Stretch (MIT), Symphonia (MPL-2.0), ONNX Runtime (MIT), SQLite, Tauri, cpal, midir, hidapi, React, Lucide, Barlow (OFL).</p>
-      <p className="hint">{tr('Serato, Traktor, rekordbox, VirtualDJ et Hercules sont des marques de leurs propriétaires. OpenDeck Pro n’est lié à aucun d’eux.', 'Serato, Traktor, rekordbox, VirtualDJ and Hercules are trademarks of their owners. OpenDeck Pro is not affiliated with any of them.')}</p>
+      <p className="hint">{tr('Serato, Traktor, rekordbox, VirtualDJ, Pioneer DJ et Hercules sont des marques de leurs propriétaires. OpenDeck Pro n’est lié à aucun d’eux.', 'Serato, Traktor, rekordbox, VirtualDJ, Pioneer DJ and Hercules are trademarks of their owners. OpenDeck Pro is not affiliated with any of them.')}</p>
     </>
   );
 }

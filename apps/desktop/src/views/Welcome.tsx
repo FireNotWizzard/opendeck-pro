@@ -33,8 +33,8 @@ function Welcome() {
         }}><b><Speaker size={17} /> {tr('Choisir la carte son', 'Choose the sound card')}</b><span>{tr('Sorties salle et casque, latence.', 'Room and headphone outputs, latency.')}</span></button>
         <button type="button" onClick={() => {
           done();
-          openSettings('mk2');
-        }}><b><Usb size={17} /> Hercules Mk2</b><span>{tr('Brancher, tester et calibrer le contrôleur.', 'Plug in, test and calibrate the controller.')}</span></button>
+          openSettings('midi');
+        }}><b><Usb size={17} /> {tr('Mon contrôleur', 'My controller')}</b><span>{tr('Tous les modèles : reconnu, ou configuré en le manipulant.', 'Any model: recognised, or set up by moving its controls.')}</span></button>
       </div>
       <div className="modal-foot"><Seg<'fr' | 'en'> label={tr('Langue', 'Language')} value={lang} options={[{ v: 'fr', label: 'Français' }, { v: 'en', label: 'English' }]} onChange={(v) => void patchSettings({ lang: v }).then(() => openWelcome())} /><span className="grow" /><Btn className="primary" onClick={done}>{tr('Commencer', 'Start')}</Btn></div>
     </Modal>
