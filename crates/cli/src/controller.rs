@@ -68,7 +68,7 @@ fn parse(g: &str) -> Res<Step> {
     for i in &step {
         let (SimInput::Button { id, .. } | SimInput::Absolute { id, .. } | SimInput::Relative { id, .. }) = i;
         if layout().control(id).is_none() {
-            return Err(format!("commande inconnue : {id} (voir `opendeck-cli mk2 controls`)"));
+            return Err(format!("commande inconnue : {id} (voir `opendeck-cli controller controls`)"));
         }
     }
     Ok(Step::Input(step))

@@ -42,7 +42,8 @@ renvoie. Le serveur est ensuite tué puis relancé : la lecture continue, et le 
   et casque sur quatre voies, entrées et sorties ensemble, formats 16, 24, 32 bits et flottants, tailles de tampon
   imposées, réouverture demandée par le pilote, câble arraché puis rebranché sans perdre la lecture.
 - La partie propre à Windows (registre, chargement par COM, boucle de messages, fenêtre de réglages) a été exécutée sous
-  Wine 9 avec un pilote d'essai compilé en DLL : quatre voies ouvertes à 48 puis 44,1 kHz, le tout rendu à la fermeture.
+  Wine 9 avec un pilote d'essai compilé en DLL, seule puis dans le programme Windows complet : quatre voies ouvertes à 48
+  et 44,1 kHz, aucune coupure, le tout rendu à la fermeture.
 - **Aucun pilote de fabricant n'a été essayé** : ils ont chacun leurs habitudes.
 
 ### Contrôleurs
