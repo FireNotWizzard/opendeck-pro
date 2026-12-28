@@ -86,11 +86,12 @@ describe('profil de contrôleur', () => {
   });
 
   it('retrouve la carte son du contrôleur, en ASIO de préférence', () => {
-    const d = (host: string, name: string, outputs: number): DeviceInfo => ({ host, id: `${host}:${name}`, name, outputs, inputs: 0, defaultOutput: false, defaultInput: false, sampleRates: [] });
+    const d = (host: string, name: string, outputs: number, known = true): DeviceInfo => ({ host, id: `${host}:${name}`, name, known, outputs, inputs: 0, defaultOutput: false, defaultInput: false, sampleRates: [] });
     const all = [d('WASAPI', 'Haut-parleurs (Realtek Audio)', 2), d('WASAPI', 'Haut-parleurs (DDJ-FLX4 Audio Out)', 4), d('ASIO', 'PIONEER DDJ-FLX4 ASIO', 4), d('WASAPI', 'Écouteurs (DJControl Inpulse 500)', 4), d('WASAPI', 'Micro (DJControl Inpulse 300)', 0)];
     expect(soundCard('DDJ-FLX4', all)?.host).toBe('ASIO');
     expect(soundCard('DJControl Inpulse 500 MIDI', all)?.name).toContain('500');
     expect(soundCard('DJControl Inpulse 300', all)).toBeNull();
+    expect(soundCard('DJControl Inpulse 300', [...all, d('ASIO', 'DJControl Inpulse 300 ASIO', 0, false)])?.host).toBe('ASIO');
     expect(soundCard('USB MIDI Controller', all)).toBeNull();
   });
 });

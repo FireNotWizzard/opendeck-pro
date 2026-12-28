@@ -368,6 +368,10 @@ pub enum Request {
 
     // Matériel et diagnostic
     AudioDevices,
+    /// Ouvre la fenêtre de réglages du pilote d'une carte ASIO.
+    AudioPanel {
+        id: String,
+    },
     /// Écrit le timecode libre OpenDeck dans un fichier WAV, à graver ou à lire sur une platine numérique.
     DvsTimecode {
         path: PathBuf,
@@ -463,7 +467,7 @@ fn read_profile(given: Option<String>, path: Option<PathBuf>) -> Result<mixxx::I
         }
         (None, None) => return Err("aucun profil à lire".into()),
     };
-    Ok(mixxx::read(&content)?)
+    mixxx::read(&content)
 }
 
 fn with_ext(p: &Path, exts: &[&str]) -> Result<PathBuf> {
@@ -743,6 +747,7 @@ impl App {
             }
 
             R::AudioDevices => ok(crate::audio::list_devices()),
+            R::AudioPanel { id } => crate::audio::control_panel(&id).and(unit),
             R::DvsTimecode { path, minutes } => ok(self.write_timecode(with_ext(&path, &["wav"])?, minutes)?),
             R::HwLearn { on, need } => self.hub_ok(HubCmd::Learn(on.then_some(need))),
             R::HwUsb => {

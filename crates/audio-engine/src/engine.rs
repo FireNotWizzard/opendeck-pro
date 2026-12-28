@@ -24,7 +24,7 @@ use crate::stemset::StemSet;
 use crate::{Frame, MAX_BLOCK, NUM_DECKS};
 
 pub const MAX_PAIRS: usize = 8;
-/// Entrées : jusqu'à deux paires stéréo (Mk2 : Line/Phono A et B).
+/// Entrées : jusqu'à deux paires stéréo (Line/Phono A et B d'un contrôleur).
 pub type InFrame = [f32; 4];
 
 /// Message vers le thread audio. Les variantes possédant de la mémoire sont renvoyées

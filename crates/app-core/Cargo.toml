@@ -12,7 +12,6 @@ default = []
 # Vraies cartes son et vrais contrôleurs USB.
 hardware = ["opendeck-engine/device", "opendeck-hardware/native"]
 # Demandent un kit de développement à part : voir docs/OPERATIONS.md.
-asio = ["hardware", "opendeck-engine/asio"]
 pipewire = ["hardware", "opendeck-engine/pipewire"]
 
 [dependencies]

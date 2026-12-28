@@ -101,10 +101,8 @@ fn action(group: &str, key: &str) -> Option<(A, Nature)> {
                     (A::Roll { deck, beats }, Button)
                 } else if let Some(beats) = beats("beatjump_", "_forward") {
                     (A::BeatJump { deck, beats }, Button)
-                } else if let Some(beats) = beats("beatjump_", "_backward") {
-                    (A::BeatJump { deck, beats: -beats }, Button)
                 } else {
-                    return None;
+                    (A::BeatJump { deck, beats: -beats("beatjump_", "_backward")? }, Button)
                 }
             }
         });

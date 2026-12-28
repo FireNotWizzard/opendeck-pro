@@ -168,7 +168,8 @@ function List({ open }: { open: (v: View) => void }) {
 /** Carte son intégrée : salle sur les sorties 1-2, casque sur 3-4, comme sur la façade de presque tous les contrôleurs. */
 function SoundCard({ card }: { card: DeviceInfo }) {
   const now = useSettings((s) => s.audio.output);
-  const four = card.outputs >= 4;
+  // Les sorties d'un pilote ASIO se découvrent à l'ouverture : la répartition habituelle convient aussi à une paire seule.
+  const four = !card.known || card.outputs >= 4;
   return (
     <div className="line ctl-sound">
       <Speaker size={14} />

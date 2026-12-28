@@ -9,10 +9,8 @@ repository.workspace = true
 
 [features]
 default = []
-# Sorties/entrées matérielles via cpal (WASAPI, CoreAudio, ALSA/PipeWire).
-device = ["dep:cpal"]
-# Pilotes ASIO sous Windows (nécessite le SDK Steinberg, voir docs).
-asio = ["device", "cpal/asio"]
+# Sorties/entrées matérielles via cpal (WASAPI, CoreAudio, ALSA/PipeWire), et ASIO sous Windows (src/asio).
+device = ["dep:cpal", "dep:windows-sys"]
 pipewire = ["device", "cpal/pipewire"]
 
 [dependencies]
@@ -26,12 +24,23 @@ parking_lot.workspace = true
 hound.workspace = true
 symphonia = { version = "0.6", features = ["all"] }
 symphonia-adapter-libopus = "0.3"
-cpal = { version = "0.18", features = ["realtime"], optional = true }
+cpal = { version = "0.18", features = ["realtime", "custom"], optional = true }
 vorbis_rs = "0.5"
 
 # JACK, donc aussi PipeWire à faible latence. La bibliothèque est cherchée au lancement : son absence ne gêne pas.
 [target.'cfg(target_os = "linux")'.dependencies]
 cpal = { version = "0.18", features = ["jack"], optional = true }
+
+# ASIO : registre, COM et boucle de messages. Le kit de Steinberg, sous GPLv3, n'est pas utilisé.
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", optional = true, features = [
+  "Win32_Foundation",
+  "Win32_Security",
+  "Win32_System_Com",
+  "Win32_System_Registry",
+  "Win32_System_Threading",
+  "Win32_UI_WindowsAndMessaging",
+] }
 
 [dev-dependencies]
 serde_json.workspace = true

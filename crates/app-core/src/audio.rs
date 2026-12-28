@@ -33,6 +33,7 @@ mod types {
         pub host: String,
         pub id: String,
         pub name: String,
+        pub known: bool,
         pub outputs: u16,
         pub inputs: u16,
         pub default_output: bool,
@@ -61,6 +62,14 @@ pub fn list_devices() -> Vec<DeviceInfo> {
     return device::list_devices();
     #[cfg(not(feature = "hardware"))]
     vec![]
+}
+
+/// Fenêtre de réglages du pilote d'une carte ASIO.
+pub fn control_panel(id: &str) -> Result<(), String> {
+    #[cfg(feature = "hardware")]
+    return device::control_panel(id);
+    #[cfg(not(feature = "hardware"))]
+    Err(format!("la carte {id} n'est pas accessible"))
 }
 
 pub struct Virtual {

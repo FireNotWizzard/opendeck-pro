@@ -1,4 +1,4 @@
-//! Cartes son réelles via cpal : WASAPI/ASIO, CoreAudio, ALSA/PipeWire/JACK.
+//! Cartes son réelles via cpal : WASAPI, CoreAudio, ALSA/PipeWire/JACK, et ASIO par notre propre module.
 //!
 //! Le moteur est déplacé dans le rappel audio puis récupéré à la fermeture du flux : on peut donc
 //! changer de carte, ou survivre à un débranchement, sans perdre l'état des decks.
@@ -14,6 +14,8 @@ use rtrb::{Consumer, RingBuffer};
 use serde::{Deserialize, Serialize};
 
 use crate::Frame;
+#[cfg(any(all(windows, target_pointer_width = "64"), all(test, not(windows))))]
+use crate::asio;
 use crate::control::EngineHandle;
 use crate::dsp::interp::{Interp, TAPS};
 use crate::engine::{Engine, InFrame, Msg};
@@ -26,6 +28,8 @@ pub struct DeviceInfo {
     pub host: String,
     pub id: String,
     pub name: String,
+    /// Faux pour une carte ASIO jamais ouverte : ses voies ne sont pas encore connues.
+    pub known: bool,
     pub outputs: u16,
     pub inputs: u16,
     pub default_output: bool,
@@ -94,6 +98,7 @@ pub fn list_devices() -> Vec<DeviceInfo> {
                 name: d.description().map(|x| x.name().to_string()).unwrap_or_else(|_| id.to_string()),
                 default_output: def_out.as_ref() == Some(&id),
                 default_input: def_in.as_ref() == Some(&id),
+                known: true,
                 id: id.to_string(),
                 outputs: outputs.min(64),
                 inputs: inputs.min(64),
@@ -101,11 +106,39 @@ pub fn list_devices() -> Vec<DeviceInfo> {
             });
         }
     }
+    #[cfg(any(all(windows, target_pointer_width = "64"), all(test, not(windows))))]
+    v.extend(asio::installed().into_iter().map(|d| {
+        let (known, k) = (d.known.is_some(), d.known.unwrap_or_default());
+        DeviceInfo {
+            host: asio::HOST.into(),
+            id: format!("{}{}", asio::PREFIX, d.name),
+            name: d.label,
+            known,
+            outputs: k.outputs.min(64),
+            inputs: k.inputs.min(64),
+            default_output: false,
+            default_input: false,
+            sample_rates: k.rates,
+        }
+    }));
     v
+}
+
+/// Ouvre la fenêtre de réglages d'une carte ASIO : taille de tampon, choix de l'appareil…
+pub fn control_panel(id: &str) -> Result<(), String> {
+    #[cfg(any(all(windows, target_pointer_width = "64"), all(test, not(windows))))]
+    if let Some(name) = id.strip_prefix(asio::PREFIX) {
+        return asio::control_panel(name);
+    }
+    Err(format!("la carte {id} n'a pas de fenêtre de réglages"))
 }
 
 fn find(id: Option<&str>, output: bool) -> Result<cpal::Device, String> {
     match id.filter(|s| !s.is_empty()) {
+        #[cfg(any(all(windows, target_pointer_width = "64"), all(test, not(windows))))]
+        Some(s) if s.starts_with(asio::PREFIX) => {
+            asio::find(&s[asio::PREFIX.len()..]).ok_or_else(|| format!("pilote ASIO introuvable : {s}"))
+        }
         Some(s) => {
             let id: cpal::DeviceId = s.parse().map_err(|_| format!("identifiant de carte invalide : {s}"))?;
             let host = cpal::host_from_id(id.host()).map_err(|e| e.to_string())?;

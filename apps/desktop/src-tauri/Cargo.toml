@@ -31,7 +31,6 @@ tauri-plugin-updater = "2"
 [features]
 # Active le protocole interne des paquets ; posée par `tauri build`.
 custom-protocol = ["tauri/custom-protocol"]
-asio = ["opendeck-core/asio"]
 pipewire = ["opendeck-core/pipewire"]
 
 [lints]

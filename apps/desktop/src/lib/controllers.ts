@@ -147,7 +147,7 @@ export function soundCard(controller: string, devices: DeviceInfo[]): DeviceInfo
   const model = words(controller).filter((w) => !COMMON.has(w));
   const match = (d: DeviceInfo) => {
     const w = words(d.name);
-    return d.outputs > 0 && model.length > 0 && model.every((m) => w.includes(m));
+    return (d.outputs > 0 || !d.known) && model.length > 0 && model.every((m) => w.includes(m));
   };
   const rank = (d: DeviceInfo) => (d.host === 'ASIO' ? 1000 : 0) + d.outputs;
   return devices.filter(match).sort((a, b) => rank(b) - rank(a))[0] ?? null;

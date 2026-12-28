@@ -4,6 +4,8 @@
 //! sans verrou, sans E/S et sans appel système bloquant. Les échanges avec le reste de
 //! l'application passent par des files sans verrou (`rtrb`) et des atomiques ([`shared`]).
 
+#[cfg(all(feature = "device", any(all(windows, target_pointer_width = "64"), all(test, not(windows)))))]
+mod asio;
 pub mod buffer;
 pub mod commands;
 pub mod control;

@@ -74,13 +74,20 @@ async function folder(title: string): Promise<string | null> {
   return (await pick({ title, folder: true }))[0] ?? null;
 }
 
+/** Sortie à préférer sur ce système. */
+function outputHint(): string | undefined {
+  const ua = navigator.userAgent;
+  if (ua.includes('Windows')) return tr('Une sortie ASIO donne la latence la plus basse. Elle apparaît ici dès que le pilote de votre carte ou de votre contrôleur est installé.', 'An ASIO output gives the lowest latency. It shows up here once the driver of your sound card or controller is installed.');
+  if (ua.includes('Linux')) return tr('Une sortie JACK donne la latence la plus basse, avec JACK ou PipeWire.', 'A JACK output gives the lowest latency, with JACK or PipeWire.');
+}
+
 function AudioPage() {
   const [a, set] = useSection('audio');
   const [m, setMix] = useSection('mixer');
   const st = useApp((x) => x.audio);
-  const [devs, reload] = useAsync(() => call<DeviceInfo[]>({ op: 'audioDevices' }), []);
+  const [devs, reload] = useAsync(() => call<DeviceInfo[]>({ op: 'audioDevices' }), [st?.mode, st?.output, st?.input]);
   const list = devs ?? [];
-  const opts = (io: 'outputs' | 'inputs', none: string) => [{ v: '', label: none }, ...list.filter((d) => d[io] > 0).map((d) => ({ v: d.id, label: `${d.name} (${d.host}, ${d[io]} ${tr('voies', 'ch')})` }))];
+  const opts = (io: 'outputs' | 'inputs', none: string) => [{ v: '', label: none }, ...list.filter((d) => d[io] > 0 || !d.known).map((d) => ({ v: d.id, label: `${d.name} (${d.host}${d.known ? `, ${d[io]} ${tr('voies', 'ch')}` : ''})` }))];
   const out = list.find((d) => (a.output ? d.id === a.output : d.defaultOutput));
   const rates = out?.sampleRates.length ? out.sampleRates : [44_100, 48_000, 96_000];
   const outs: { v: string; label: string; s: OutSource }[] = [
@@ -98,7 +105,7 @@ function AudioPage() {
   return (
     <>
       {st && <p className="result">{st.mode === 'virtual' ? tr('Sortie virtuelle : le moteur tourne sans carte son.', 'Virtual output: the engine runs without a sound card.') : st.output} · {num(st.latencyMs, 1)} ms · {st.bufferFrames} / {num(st.deviceRate / 1000, 1)} kHz{st.message && <><br />{st.message}</>}</p>}
-      <Row label={tr('Sortie principale', 'Main output')} hint={tr('Sous Linux, une sortie JACK donne la latence la plus basse, avec JACK ou PipeWire.', 'On Linux, a JACK output gives the lowest latency, with JACK or PipeWire.')}><Select label={tr('Sortie principale', 'Main output')} value={a.output ?? ''} options={opts('outputs', tr('Sortie du système', 'System default'))} onChange={(v) => set({ output: v || null })} /><Btn small onClick={reload}>{tr('Actualiser', 'Refresh')}</Btn></Row>
+      <Row label={tr('Sortie principale', 'Main output')} hint={outputHint()}><Select label={tr('Sortie principale', 'Main output')} value={a.output ?? ''} options={opts('outputs', tr('Sortie du système', 'System default'))} onChange={(v) => set({ output: v || null })} />{out?.host === 'ASIO' && <Btn small onClick={() => void run({ op: 'audioPanel', id: out.id })}>{tr('Réglages du pilote', 'Driver settings')}</Btn>}<Btn small onClick={reload}>{tr('Actualiser', 'Refresh')}</Btn></Row>
       <Row label={tr('Casque sur une autre carte', 'Headphones on another device')} hint={tr('Inutile si la sortie principale a au moins 4 voies.', 'Not needed if the main output has 4 or more channels.')}><Select label={tr('Casque', 'Headphones')} value={a.phones ?? ''} options={opts('outputs', tr('Même carte', 'Same device'))} onChange={(v) => set({ phones: v || null })} /></Row>
       <Row label={tr('Entrée micro et timecode', 'Mic and timecode input')}><Select label={tr('Entrée', 'Input')} value={a.input ?? ''} options={opts('inputs', tr('Aucune', 'None'))} onChange={(v) => set({ input: v || null })} /></Row>
       <Row label={tr('Fréquence', 'Sample rate')}><Select<number> label={tr('Fréquence', 'Sample rate')} value={a.sampleRate ?? 0} options={[{ v: 0, label: tr('Automatique', 'Automatic') }, ...rates.map((r) => ({ v: r, label: `${num(r / 1000, 1)} kHz` }))]} onChange={(v) => set({ sampleRate: v || null })} /></Row>
@@ -476,6 +483,7 @@ function AboutPage() {
       <UpdateSettings />
       <h3>{tr('Composants', 'Components')}</h3>
       <p className="lead">Signalsmith Stretch (MIT), Symphonia (MPL-2.0), ONNX Runtime (MIT), SQLite, Tauri, cpal, midir, hidapi, React, Lucide, Barlow (OFL).</p>
+      <p className="hint">{tr('ASIO est une marque déposée de Steinberg Media Technologies GmbH.', 'ASIO is a registered trademark of Steinberg Media Technologies GmbH.')}</p>
       <p className="hint">{tr('Serato, Traktor, rekordbox, VirtualDJ, Pioneer DJ et Hercules sont des marques de leurs propriétaires. OpenDeck Pro n’est lié à aucun d’eux.', 'Serato, Traktor, rekordbox, VirtualDJ, Pioneer DJ and Hercules are trademarks of their owners. OpenDeck Pro is not affiliated with any of them.')}</p>
     </>
   );

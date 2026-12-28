@@ -14,7 +14,6 @@ path = "src/main.rs"
 [features]
 default = ["hardware"]
 hardware = ["opendeck-core/hardware"]
-asio = ["hardware", "opendeck-core/asio"]
 pipewire = ["hardware", "opendeck-core/pipewire"]
 
 [dependencies]

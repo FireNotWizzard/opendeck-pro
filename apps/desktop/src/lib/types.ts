@@ -324,6 +324,8 @@ export interface DeviceInfo {
   host: string;
   id: string;
   name: string;
+  /** Faux pour une carte ASIO jamais ouverte : ses voies ne sont pas encore connues. */
+  known: boolean;
   outputs: number;
   inputs: number;
   defaultOutput: boolean;
