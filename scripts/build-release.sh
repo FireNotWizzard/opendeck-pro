@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Construit les paquets de la plateforme courante dans release/, avec leurs sommes SHA-256.
 # Usage : scripts/build-release.sh [--bundles deb,appimage] [--target triplet]
+# Avec TAURI_SIGNING_PRIVATE_KEY, signe aussi les paquets pour la mise à jour depuis l'application.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 root="$PWD"
@@ -34,15 +35,22 @@ cp "$out/opendeck-cli$exe" "apps/desktop/src-tauri/binaries/opendeck-cli-$triple
 node scripts/licences.mjs "$triple" apps/desktop/src-tauri/binaries/LICENCES-TIERCES.txt
 
 rm -rf "$out/bundle"
-pnpm tauri build --ci --config src-tauri/tauri.release.conf.json ${target:+--target "$target"} ${bundles:+--bundles "$bundles"} -- --locked
+pnpm tauri build --ci --config src-tauri/tauri.release.conf.json \
+  ${TAURI_SIGNING_PRIVATE_KEY:+--config src-tauri/tauri.update.conf.json} ${target:+--target "$target"} ${bundles:+--bundles "$bundles"} -- --locked
 
 rm -rf release
 mkdir release
 find "$out/bundle" -maxdepth 2 -type f \
-  \( -name '*.deb' -o -name '*.AppImage' -o -name '*.rpm' -o -name '*.dmg' -o -name '*.msi' -o -name '*.exe' \) -exec cp {} release/ \;
+  \( -name '*.deb' -o -name '*.AppImage' -o -name '*.rpm' -o -name '*.dmg' -o -name '*.msi' -o -name '*.exe' \
+  -o -name '*.app.tar.gz' -o -name '*.sig' \) -exec cp {} release/ \;
 cd release
 # GitHub remplace les espaces par des points dans les noms de fichiers : autant choisir nous-mêmes.
 for f in *\ *; do [ -e "$f" ] && mv "$f" "${f// /-}"; done
+# L'archive de mise à jour de macOS porte le même nom pour les deux processeurs.
+version="$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"/\1/p' "$root/Cargo.toml")"
+case "$triple" in aarch64*) arch=aarch64 ;; *) arch=x64 ;; esac
+for f in *.app.tar.gz*; do [ -e "$f" ] && mv "$f" "OpenDeck-Pro_${version}_$arch.app.tar.gz${f#*.app.tar.gz}"; done
 [ -n "$(ls)" ] || { echo "Aucun paquet produit." >&2; exit 1; }
-if command -v sha256sum >/dev/null; then sha256sum -- * >"SHA256SUMS-$triple"; else shasum -a 256 -- * >"SHA256SUMS-$triple"; fi
+shopt -s extglob
+if command -v sha256sum >/dev/null; then sha256sum -- !(*.sig) >"SHA256SUMS-$triple"; else shasum -a 256 -- !(*.sig) >"SHA256SUMS-$triple"; fi
 echo; echo "Paquets dans release/ :"; ls -lh

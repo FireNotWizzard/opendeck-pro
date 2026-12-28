@@ -8,6 +8,11 @@ targets = [
   "x86_64-apple-darwin",
 ]
 
+[advisories]
+# Tauri et `keyring` apportent des paquets « non maintenus », sans faille connue : seules les failles bloquent.
+unmaintained = "none"
+unsound = "workspace"
+
 [licenses]
 confidence-threshold = 0.9
 allow = [

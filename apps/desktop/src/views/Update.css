@@ -1,0 +1,18 @@
+/* Message de mise à jour : à gauche, les avis courts occupent déjà le coin droit. */
+.update { position: fixed; left: 12px; bottom: 12px; z-index: 35; width: 340px; max-height: calc(100vh - 24px); display: flex; flex-direction: column; gap: 8px; padding: 14px 16px; background: var(--key); border-radius: 9px; box-shadow: var(--shadow); }
+.update h2 { font-size: 18px; }
+.update p { color: var(--soft); }
+.update .actions { margin-top: 4px; }
+.update .btn:not(.primary) { background: var(--key-2); }
+.update details { min-height: 0; display: flex; flex-direction: column; }
+.update summary { cursor: pointer; color: var(--soft); }
+.update summary:hover { color: var(--text); }
+.update-notes { overflow: auto; max-height: 38vh; margin-top: 6px; color: var(--soft); }
+.update-notes h3 { margin: 8px 0 4px; }
+.update-notes ul { padding-left: 16px; }
+.update-notes li { margin-bottom: 3px; }
+.update-bar { height: 6px; border-radius: 3px; background: var(--bg); overflow: hidden; }
+.update-bar i { display: block; height: 100%; background: var(--text); transform-origin: left; transition: transform 0.2s ease-out; }
+.update-bar[data-wait] i { animation: update-wait 1.4s ease-in-out infinite; }
+@keyframes update-wait { 50% { opacity: 0.35; } }
+@media (prefers-reduced-motion: reduce) { .update-bar i { transition: none; animation: none !important; } }

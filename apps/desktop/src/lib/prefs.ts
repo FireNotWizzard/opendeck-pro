@@ -39,6 +39,8 @@ export interface Prefs {
   welcomed: boolean;
   /** Contrôleurs inconnus déjà signalés : on ne propose qu'une fois de les configurer. */
   controllers: string[];
+  /** Chercher une nouvelle version au démarrage : `ask` tant que l'utilisateur n'a pas répondu. */
+  updates: 'ask' | 'on' | 'off';
   visual: 'tunnel' | 'spectrum' | 'liquid' | 'grid';
 }
 
@@ -65,6 +67,7 @@ export const DEFAULTS: Prefs = {
   crateWidth: 210,
   welcomed: false,
   controllers: [],
+  updates: 'ask',
   visual: 'tunnel',
 };
 
