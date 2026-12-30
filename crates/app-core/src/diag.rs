@@ -174,7 +174,7 @@ impl App {
             "library": { "tracks": stats.tracks, "analyzed": stats.analyzed, "missing": stats.missing, "crates": stats.crates,
                 "analysisFailures": failed, "integrity": self.lib.check_integrity().map(|v| v.len()).unwrap_or(usize::MAX) },
             "hardware": hw,
-            "stems": { "active": stems["active"], "fallback": stems["fallback"], "provider": s.stems.provider },
+            "stems": { "engine": stems["engine"], "provider": s.stems.provider, "quality": s.stems.quality },
             "ffmpeg": opendeck_engine::decode::ffmpeg_path().is_some(),
         }))
     }

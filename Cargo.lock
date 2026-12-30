@@ -3963,6 +3963,7 @@ dependencies = [
  "parking_lot",
  "realfft",
  "serde",
+ "serde_json",
  "sha2 0.10.9",
  "tar",
  "tempfile",

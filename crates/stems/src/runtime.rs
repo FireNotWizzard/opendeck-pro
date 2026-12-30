@@ -14,6 +14,7 @@ use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
 
 use crate::catalog::RemoteFile;
+use crate::schedule::Backend;
 use crate::{Result, StemError, download};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -24,8 +25,32 @@ pub enum Provider {
     Auto,
     Cpu,
     Cuda,
+    #[serde(rename = "directml", alias = "directMl")]
     DirectMl,
+    #[serde(rename = "coreml", alias = "coreMl")]
     CoreMl,
+}
+
+impl Provider {
+    pub fn label(self) -> &'static str {
+        match self {
+            Provider::Cuda => "CUDA",
+            Provider::DirectMl => "DirectML",
+            Provider::CoreMl => "CoreML",
+            Provider::Auto | Provider::Cpu => "CPU",
+        }
+    }
+
+    /// Accélérateurs à essayer sur ce système, du plus rapide au plus répandu.
+    pub fn accelerators() -> &'static [Provider] {
+        if cfg!(target_os = "macos") {
+            &[Provider::CoreMl]
+        } else if cfg!(windows) {
+            &[Provider::Cuda, Provider::DirectMl]
+        } else {
+            &[Provider::Cuda]
+        }
+    }
 }
 
 /// Variante installable d'ONNX Runtime pour la plateforme courante.
@@ -175,6 +200,30 @@ pub fn runtime_packages() -> &'static [RuntimePackage] {
     }
 }
 
+/// Vrai si toutes ces bibliothèques se trouvent là où le système les chercherait.
+fn libraries_present(names: &[&str]) -> bool {
+    let var = if cfg!(windows) { "PATH" } else { "LD_LIBRARY_PATH" };
+    let mut dirs: Vec<PathBuf> = std::env::var_os(var).map(|v| std::env::split_paths(&v).collect()).unwrap_or_default();
+    if !cfg!(windows) {
+        let usual = ["/usr/lib/x86_64-linux-gnu", "/usr/lib64", "/usr/lib", "/usr/local/lib", "/usr/local/cuda/lib64"];
+        dirs.extend(usual.map(PathBuf::from));
+        dirs.push("/opt/cuda/lib64".into());
+    }
+    names.iter().all(|n| dirs.iter().any(|d| d.join(n).exists()))
+}
+
+/// Variante conseillée ici : CUDA si une carte NVIDIA et toutes ses bibliothèques sont là, DirectML pour les
+/// autres cartes sous Windows, sinon le paquet de base.
+pub fn best_package() -> Option<&'static RuntimePackage> {
+    let find = |id: &str| runtime_packages().iter().find(|p| p.id == id);
+    let cuda: &[&str] = if cfg!(windows) {
+        &["nvcuda.dll", "cublasLt64_12.dll", "cudnn64_9.dll"]
+    } else {
+        &["libcuda.so.1", "libcublasLt.so.12", "libcudnn.so.9"]
+    };
+    find("cuda").filter(|_| libraries_present(cuda)).or_else(|| find("directml")).or_else(|| runtime_packages().first())
+}
+
 impl RuntimePackage {
     /// Télécharge, vérifie et extrait les seules bibliothèques nécessaires dans `dir/<id>`.
     pub fn install(
@@ -281,8 +330,8 @@ impl Runtime {
         Ok(r)
     }
 
-    /// Ouvre une session ; renvoie aussi l'accélérateur réellement utilisé.
-    pub(crate) fn session(&self, model: &Path, provider: Provider, threads: usize) -> Result<(Session, Provider)> {
+    /// Ouvre une session ; dit aussi ce qui calcule réellement, et l'accélérateur demandé s'il a été refusé.
+    pub(crate) fn session(&self, model: &Path, provider: Provider, threads: usize) -> Result<(Session, Backend)> {
         let open = |p: Provider| -> Result<Session> {
             let e = |e: &dyn std::fmt::Display| StemError::Runtime(e.to_string());
             let dispatch = match p {
@@ -305,21 +354,19 @@ impl Runtime {
             }
             b.commit_from_file(model).map_err(|x| e(&x))
         };
+        let one = [provider];
         let order: &[Provider] = match provider {
             Provider::Cpu => &[],
-            Provider::Auto if cfg!(target_os = "macos") => &[Provider::CoreMl],
-            Provider::Auto if cfg!(windows) => &[Provider::Cuda, Provider::DirectMl],
-            Provider::Auto => &[Provider::Cuda],
-            Provider::Cuda => &[Provider::Cuda],
-            Provider::DirectMl => &[Provider::DirectMl],
-            Provider::CoreMl => &[Provider::CoreMl],
+            Provider::Auto => Provider::accelerators(),
+            _ => &one,
         };
         for p in order {
             match open(*p) {
-                Ok(s) => return Ok((s, *p)),
+                Ok(s) => return Ok((s, Backend { label: p.label(), refused: None })),
                 Err(e) => tracing::info!(provider = ?p, error = %e, "accélérateur indisponible"),
             }
         }
-        Ok((open(Provider::Cpu)?, Provider::Cpu))
+        let refused = (!matches!(provider, Provider::Cpu | Provider::Auto)).then(|| provider.label());
+        Ok((open(Provider::Cpu)?, Backend { label: Provider::Cpu.label(), refused }))
     }
 }

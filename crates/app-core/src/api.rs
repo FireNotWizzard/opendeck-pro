@@ -265,6 +265,7 @@ pub enum Request {
         deck: u8,
     },
     StemsInfo,
+    StemsMeasure,
     StemsInstall {
         model: String,
     },
@@ -703,6 +704,7 @@ impl App {
 
             R::StemsStart { deck } => self.stems_start(check_deck(deck)?).and(unit),
             R::StemsInfo => Ok(self.stems_info()),
+            R::StemsMeasure => ok(self.stems_measure()?),
             R::StemsInstall { model } => ok(self.stems_install(&model)?),
             R::StemsRemove { model } => self.stems_remove(&model).and(unit),
             R::StemsPrepare { ids } => ok(self.stems_prepare(ids)?),

@@ -516,6 +516,42 @@ fn stems_mute_solo_and_effects() {
 }
 
 #[test]
+fn stems_compare_with_the_original() {
+    let mut r = Rig::new();
+    // Des stems volontairement différents du morceau, pour entendre lequel des deux joue.
+    let mut t = stem_track();
+    let set = StemSet::new(SR, SR as usize * 20);
+    for s in &set.stems {
+        (0..s.num_chunks()).for_each(|c| {
+            s.publish(c, &[[0.0; 2]; opendeck_engine::buffer::CHUNK]);
+        });
+        s.finish(SR as usize * 20);
+    }
+    t.stems = Some(Arc::new(set));
+    r.h.load(0, t);
+    r.d(0, DeckCmd::Play);
+    r.run(0.5);
+    let level = |r: &mut Rig, c: Option<DeckCmd>| {
+        c.into_iter().for_each(|c| r.d(0, c));
+        r.run(0.1);
+        let y = r.run(0.4);
+        // Le passage de l'un à l'autre est un fondu, jamais un saut.
+        assert!(y.windows(2).all(|w| (w[1][0] - w[0][0]).abs() < 0.4));
+        amp_at(&y, 2_000.0)
+    };
+    assert!((level(&mut r, None) - 0.12).abs() < 0.01, "rien n'est touché : le morceau d'origine");
+    assert!(level(&mut r, Some(DeckCmd::SetStemListen { mode: StemListen::Sum })) < 1e-3, "somme des stems");
+    assert_eq!(r.h.state().decks[0].stem_listen, 2);
+    r.d(0, DeckCmd::StemMute { stem: 0, on: true });
+    let a = level(&mut r, Some(DeckCmd::SetStemListen { mode: StemListen::Original }));
+    assert!((a - 0.12).abs() < 0.01, "l'original ignore les réglages : {a}");
+    assert!(level(&mut r, Some(DeckCmd::SetStemListen { mode: StemListen::Auto })) < 1e-3, "et ils reviennent");
+    r.h.load(0, stem_track());
+    r.run(0.05);
+    assert_eq!(r.h.state().decks[0].stem_listen, 0, "un nouveau morceau repart de zéro");
+}
+
+#[test]
 fn stems_missing_chunk_falls_back_to_the_full_mix() {
     let mut r = Rig::new();
     let mut t = stem_track();
@@ -593,6 +629,7 @@ fn every_deck_command_survives_empty_and_hostile_state() {
         Fader { value: 1e30 },
         StemGain { stem: 77, gain: 1.0 },
         StemFxMask { mask: 255 },
+        SetStemListen { mode: StemListen::Sum },
         FlipRecord { on: true },
         FlipRecord { on: false },
         FlipPlay { on: true, looped: true },

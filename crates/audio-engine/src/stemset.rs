@@ -25,6 +25,13 @@ impl StemSet {
         Self { stems: std::array::from_fn(|_| Arc::new(TrackBuffer::with_capacity(sample_rate, frames, frames, true))) }
     }
 
+    /// Jeu incomplet : les stems absents de `parts` partagent une seule piste muette.
+    pub fn partial(sample_rate: u32, frames: usize, parts: u8) -> Self {
+        let track = || Arc::new(TrackBuffer::with_capacity(sample_rate, frames, frames, true));
+        let silence = track();
+        Self { stems: std::array::from_fn(|i| if parts >> i & 1 == 1 { track() } else { silence.clone() }) }
+    }
+
     /// Vrai quand les cinq stems sont disponibles autour de la position.
     #[inline]
     pub fn is_ready_at(&self, frame: isize) -> bool {
@@ -32,7 +39,7 @@ impl StemSet {
     }
 
     pub fn ready_ratio(&self) -> f32 {
-        let s = &self.stems[NUM_STEMS - 1];
+        let s = &self.stems[VOCALS];
         if s.is_empty() { 0.0 } else { s.ready_frames() as f32 / s.len() as f32 }
     }
 }

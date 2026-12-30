@@ -30,11 +30,18 @@ pub const CUE_COLORS: [&str; NUM_HOTCUES] = [
 #[derive(Clone, Debug, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct StemView {
-    /// `none`, `working`, `ready` ou `failed`.
+    /// `none`, `missing` (modèle à installer), `working`, `ready` ou `failed`.
     pub state: &'static str,
     pub progress: f32,
     pub model: String,
+    /// Faux pour les filtres, jamais présentés comme de l'IA.
+    pub ai: bool,
+    /// Stems présents (bit i = stem i).
+    pub parts: u8,
+    /// Ce qui a réellement calculé : CUDA, DirectML, CoreML, CPU, CPU INT8 ou DSP.
     pub backend: String,
+    /// Relu du disque, sans nouveau calcul.
+    pub cached: bool,
     pub message: Option<String>,
 }
 
