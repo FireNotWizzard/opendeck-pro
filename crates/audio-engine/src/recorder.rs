@@ -205,7 +205,7 @@ pub fn sanitize_file_name(s: &str) -> String {
     if out.is_empty() || reserved { format!("_{out}") } else { out }
 }
 
-fn cue_escape(s: &str) -> String {
+pub fn cue_escape(s: &str) -> String {
     s.chars()
         .map(|c| {
             if c == '"' {

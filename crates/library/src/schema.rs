@@ -173,4 +173,39 @@ CREATE TABLE tag_edits (
 ) WITHOUT ROWID;
 CREATE INDEX tag_edits_track ON tag_edits(track_id);
 "#,
+    // 3 : morceaux d'un serveur personnel, liste d'achats, listes suivies chez les services
+    r#"
+CREATE TABLE remote_tracks (
+  track_id INTEGER PRIMARY KEY REFERENCES tracks(id) ON DELETE CASCADE,
+  source TEXT NOT NULL,
+  account TEXT NOT NULL,
+  remote_id TEXT NOT NULL,
+  UNIQUE (source, account, remote_id)
+) WITHOUT ROWID;
+CREATE TABLE wanted (
+  id INTEGER PRIMARY KEY,
+  match_key TEXT NOT NULL UNIQUE,
+  title TEXT NOT NULL,
+  artist TEXT NOT NULL DEFAULT '',
+  album TEXT NOT NULL DEFAULT '',
+  duration REAL,
+  source TEXT NOT NULL DEFAULT '',
+  link TEXT NOT NULL DEFAULT '',
+  added_at INTEGER NOT NULL
+);
+CREATE TABLE wanted_crates (
+  wanted_id INTEGER NOT NULL REFERENCES wanted(id) ON DELETE CASCADE,
+  crate_id INTEGER NOT NULL REFERENCES crates(id) ON DELETE CASCADE,
+  PRIMARY KEY (wanted_id, crate_id)
+) WITHOUT ROWID;
+CREATE INDEX wanted_crates_crate ON wanted_crates(crate_id);
+CREATE TABLE source_lists (
+  source TEXT NOT NULL,
+  list_id TEXT NOT NULL,
+  crate_id INTEGER NOT NULL REFERENCES crates(id) ON DELETE CASCADE,
+  synced_at INTEGER NOT NULL,
+  PRIMARY KEY (source, list_id)
+) WITHOUT ROWID;
+CREATE INDEX source_lists_crate ON source_lists(crate_id);
+"#,
 ];

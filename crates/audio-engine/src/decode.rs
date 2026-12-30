@@ -12,6 +12,7 @@ use symphonia::core::codecs::registry::CodecRegistry;
 use symphonia::core::errors::Error as SymError;
 use symphonia::core::formats::probe::Hint;
 use symphonia::core::formats::{FormatOptions, FormatReader, TrackType};
+pub use symphonia::core::io::MediaSource;
 use symphonia::core::io::MediaSourceStream;
 use symphonia::core::meta::MetadataOptions;
 
@@ -32,6 +33,9 @@ pub enum DecodeError {
     TooLong(u64),
     #[error("décodage annulé")]
     Cancelled,
+    /// Flux distant : le texte s'adresse déjà à l'utilisateur.
+    #[error("{0}")]
+    Stream(String),
 }
 
 /// Durée maximale acceptée : protège la mémoire contre un fichier malveillant.
@@ -88,9 +92,18 @@ impl Decoder {
 
     fn open_symphonia(path: &Path) -> Result<Self, DecodeError> {
         let file = std::fs::File::open(path)?;
-        let mss = MediaSourceStream::new(Box::new(file), Default::default());
+        Self::open_media(Box::new(file), path.extension().and_then(|e| e.to_str()).unwrap_or_default())
+    }
+
+    /// Ouvre un flux en cours de réception. `ext` : extension annoncée, simple indice de format.
+    pub fn open_stream(media: Box<dyn MediaSource>, ext: &str) -> Result<Self, DecodeError> {
+        contained(|| Self::open_media(media, ext))
+    }
+
+    fn open_media(media: Box<dyn MediaSource>, ext: &str) -> Result<Self, DecodeError> {
+        let mss = MediaSourceStream::new(media, Default::default());
         let mut hint = Hint::new();
-        if let Some(ext) = path.extension().and_then(|e| e.to_str()) {
+        if !ext.is_empty() {
             hint.with_extension(ext);
         }
         let format = symphonia::default::get_probe()
@@ -295,9 +308,17 @@ pub fn decode_with(
     path: &Path,
     rate: u32,
     cancel: &AtomicBool,
+    sink: impl FnMut(&[Frame]) -> Result<(), DecodeError>,
+) -> Result<u64, DecodeError> {
+    pump(Decoder::open(path)?, rate, cancel, sink)
+}
+
+fn pump(
+    mut d: Decoder,
+    rate: u32,
+    cancel: &AtomicBool,
     mut sink: impl FnMut(&[Frame]) -> Result<(), DecodeError>,
 ) -> Result<u64, DecodeError> {
-    let mut d = Decoder::open(path)?;
     let mut rs = Resampler::new(d.sample_rate, rate);
     let (mut raw, mut conv) = (Vec::new(), Vec::new());
     let mut total = 0u64;
@@ -338,6 +359,25 @@ pub fn stream_load(path: &Path, rate: u32) -> Result<StreamingLoad, DecodeError>
     let probe = Decoder::open(path)?;
     let est = probe.num_frames.map(|n| (n as f64 * rate as f64 / probe.sample_rate as f64) as u64);
     drop(probe);
+    let p = path.to_path_buf();
+    spawn_load(move || Decoder::open(&p), est, rate)
+}
+
+/// Même chose pour un morceau qui arrive du réseau : rend la main tout de suite, `open` peut attendre.
+/// `secs` : durée annoncée, qui dimensionne le tampon et l'affichage.
+pub fn stream_load_live(
+    open: impl FnOnce() -> Result<Decoder, DecodeError> + Send + 'static,
+    secs: Option<f64>,
+    rate: u32,
+) -> Result<StreamingLoad, DecodeError> {
+    spawn_load(open, secs.filter(|s| s.is_finite() && *s > 0.0).map(|s| (s * rate as f64) as u64), rate)
+}
+
+fn spawn_load(
+    open: impl FnOnce() -> Result<Decoder, DecodeError> + Send + 'static,
+    est: Option<u64>,
+    rate: u32,
+) -> Result<StreamingLoad, DecodeError> {
     let limit = MAX_SECS * rate as u64;
     if let Some(n) = est.filter(|n| *n > limit) {
         return Err(DecodeError::TooLong(n / rate as u64));
@@ -348,18 +388,23 @@ pub fn stream_load(path: &Path, rate: u32) -> Result<StreamingLoad, DecodeError>
     let buffer = Arc::new(TrackBuffer::with_capacity(rate, capacity, estimate, false));
     let cancel = Arc::new(AtomicBool::new(false));
     let (tx, rx) = std::sync::mpsc::channel();
-    let (b, c, p) = (buffer.clone(), cancel.clone(), path.to_path_buf());
+    let (b, c) = (buffer.clone(), cancel.clone());
     std::thread::Builder::new().name("odp-decode".into()).spawn(move || {
         let mut acc: Vec<Frame> = Vec::with_capacity(CHUNK * 2);
         let mut index = 0;
-        let r = decode_with(&p, rate, &c, |f| {
-            acc.extend_from_slice(f);
-            while acc.len() >= CHUNK {
-                b.publish(index, &acc[..CHUNK]);
-                acc.drain(..CHUNK);
-                index += 1;
+        let r = open().and_then(|d| {
+            if est.is_none() {
+                b.announce(d.num_frames.map_or(0, |n| (n as f64 * rate as f64 / d.sample_rate as f64) as usize));
             }
-            Ok(())
+            pump(d, rate, &c, |f| {
+                acc.extend_from_slice(f);
+                while acc.len() >= CHUNK {
+                    b.publish(index, &acc[..CHUNK]);
+                    acc.drain(..CHUNK);
+                    index += 1;
+                }
+                Ok(())
+            })
         });
         if !acc.is_empty() {
             b.publish(index, &acc);

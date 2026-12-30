@@ -53,6 +53,36 @@ pub fn read_crate(p: &Path, drive_root: &Path) -> Result<Vec<PathBuf>> {
         .collect())
 }
 
+/// Racine du disque qui porte ce fichier : Serato y cherche son dossier et y rapporte ses chemins.
+fn drive_root(p: &Path) -> PathBuf {
+    let mut c = p.components();
+    if cfg!(windows) {
+        return c.by_ref().take(2).collect();
+    }
+    match p.strip_prefix("/Volumes").ok().and_then(|r| r.components().next()) {
+        Some(v) => Path::new("/Volumes").join(v),
+        None => "/".into(),
+    }
+}
+
+/// Écrit une crate dans `<dir>/_Serato_/Subcrates` (ou dans `dir` si c'est déjà un dossier `_Serato_`).
+pub fn write_crate(dir: &Path, name: &str, tracks: &[PathBuf]) -> Result<PathBuf> {
+    let base = if dir.file_name().is_some_and(|n| n == "_Serato_") { dir.into() } else { dir.join("_Serato_") };
+    let sub = base.join("Subcrates");
+    std::fs::create_dir_all(&sub)?;
+    let field = |tag: &[u8; 4], data: &[u8]| [&tag[..], &(data.len() as u32).to_be_bytes(), data].concat();
+    let wide = |s: &str| s.encode_utf16().flat_map(u16::to_be_bytes).collect::<Vec<u8>>();
+    let mut out = field(b"vrsn", &wide("1.0/Serato ScratchLive Crate"));
+    for t in tracks {
+        let rel = t.strip_prefix(drive_root(t)).unwrap_or(t).to_string_lossy().replace('\\', "/");
+        out.extend(field(b"otrk", &field(b"ptrk", &wide(rel.trim_start_matches('/')))));
+    }
+    // « %% » sépare les niveaux de crates dans les noms de fichiers de Serato.
+    let p = sub.join(format!("{}.crate", crate::paths::sanitize_file_name(&name.replace("%%", "%"))));
+    std::fs::write(&p, out)?;
+    Ok(p)
+}
+
 /// Importe un dossier `_Serato_` complet, avec les repères des fichiers référencés.
 pub fn read_library(serato: &Path) -> Result<ForeignLibrary> {
     let sub = serato.join("Subcrates");

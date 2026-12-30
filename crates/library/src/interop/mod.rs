@@ -1,9 +1,11 @@
 //! Échanges avec les autres logiciels : rekordbox, Traktor, Serato, VirtualDJ, Mixxx, Engine DJ, M3U8,
 //! CUE, tracklists, clé USB.
 
+pub mod cue;
 pub mod detect;
 pub mod engine_dj;
 mod foreign_db;
+pub mod lists;
 pub mod m3u;
 pub mod mixxx;
 pub mod rekordbox;
@@ -131,7 +133,8 @@ impl Library {
         Ok(r)
     }
 
-    fn find_or_create(&self, name: &str, parent: Option<i64>) -> Result<i64> {
+    /// Playlist portant ce nom à cet endroit, créée au besoin.
+    pub fn find_or_create(&self, name: &str, parent: Option<i64>) -> Result<i64> {
         let name = crate::validate::clean_text(name, 120);
         let name = if name.is_empty() { "Sans nom".to_string() } else { name };
         let found = self.ids(
@@ -176,7 +179,7 @@ fn stamp(s: f64) -> String {
 }
 
 /// Neutralise l'injection de formules dans un tableur (`=`, `+`, `-`, `@` en tête de cellule).
-fn csv_cell(s: &str) -> String {
+pub(crate) fn csv_cell(s: &str) -> String {
     let s = if s.starts_with(['=', '+', '-', '@', '\t']) { format!("'{s}") } else { s.to_string() };
     if s.contains(['"', ',', ';', '\n']) { format!("\"{}\"", s.replace('"', "\"\"")) } else { s }
 }

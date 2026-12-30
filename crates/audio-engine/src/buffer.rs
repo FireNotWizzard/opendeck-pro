@@ -61,6 +61,13 @@ impl TrackBuffer {
         self.frames.load(Ordering::Acquire)
     }
 
+    /// Longueur apprise après coup : un serveur ne l'annonce pas toujours, le fichier la dit dès son début.
+    pub fn announce(&self, frames: usize) {
+        if !self.is_complete() {
+            self.frames.fetch_max(frames.min(self.chunks.len() * CHUNK), Ordering::AcqRel);
+        }
+    }
+
     pub fn is_empty(&self) -> bool {
         self.len() == 0
     }

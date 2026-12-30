@@ -1,14 +1,19 @@
 //! Collections Traktor NML : morceaux, grille, repères, boucles et playlists.
 
-use std::path::{Path, PathBuf};
+use std::fs::File;
+use std::io::{BufWriter, Write};
+use std::path::{Component, Path, PathBuf};
 
 use opendeck_engine::grid::{Anchor, BeatGrid};
-use quick_xml::events::Event;
+use quick_xml::Writer;
+use quick_xml::events::{BytesDecl, BytesEnd, BytesStart, Event};
+use sha2::{Digest, Sha256};
 
 use super::rekordbox::{attrs, open, xml};
 use super::{ForeignLibrary, ForeignList, ForeignTrack};
+use crate::db::Library;
 use crate::error::{LibError, Result};
-use crate::model::{Cue, CueKind};
+use crate::model::{Cue, CueKind, Track};
 use crate::validate::clean_text;
 
 /// `VOLUME="C:" DIR="/:Musique/:House/:" FILE="x.mp3"`
@@ -159,4 +164,115 @@ pub fn read(p: &Path) -> Result<ForeignLibrary> {
     // Traktor exporte parfois des playlists système vides.
     lib.lists.retain(|l| !l.paths.is_empty() && !l.name.starts_with('_'));
     Ok(lib)
+}
+
+/// Volume, dossier (`/:Musique/:House/:`) et nom, à la façon de Traktor.
+fn split(p: &Path) -> (String, String, String) {
+    let mut volume = String::new();
+    let mut dirs: Vec<String> = vec![];
+    for c in p.components() {
+        match c {
+            Component::Prefix(x) => volume = x.as_os_str().to_string_lossy().into_owned(),
+            Component::Normal(n) => dirs.push(n.to_string_lossy().into_owned()),
+            _ => {}
+        }
+    }
+    let file = dirs.pop().unwrap_or_default();
+    if dirs.first().is_some_and(|d| d == "Volumes") && dirs.len() > 1 {
+        volume = dirs[1].clone();
+        dirs.drain(..2);
+    }
+    let dir = dirs.iter().map(|d| format!("/:{d}")).collect::<String>() + "/:";
+    (volume, dir, file)
+}
+
+/// Exporte des morceaux et des playlists en collection Traktor, à importer dans Traktor.
+pub fn write(lib: &Library, out: &Path, tracks: &[Track], lists: &[(String, Vec<i64>)]) -> Result<()> {
+    let io = |e: std::io::Error| LibError::Io(e);
+    let mut w = Writer::new_with_indent(BufWriter::new(File::create(out)?), ' ', 2);
+    let start = |n: &'static str, a: &[(&str, String)]| {
+        let mut e = BytesStart::new(n);
+        a.iter().for_each(|(k, v)| e.push_attribute((*k, v.as_str())));
+        e
+    };
+    let mut put = |e: Event| w.write_event(e).map_err(io);
+    put(Event::Decl(BytesDecl::new("1.0", Some("UTF-8"), Some("no"))))?;
+    put(Event::Start(start("NML", &[("VERSION", "19".into())])))?;
+    put(Event::Empty(start("HEAD", &[("COMPANY", "OpenDeck".into()), ("PROGRAM", "OpenDeck Pro".into())])))?;
+    put(Event::Start(start("COLLECTION", &[("ENTRIES", tracks.len().to_string())])))?;
+    let mut keys = std::collections::HashMap::new();
+    for t in tracks {
+        let (volume, dir, file) = split(Path::new(&t.path));
+        keys.insert(t.id, format!("{volume}{dir}{file}"));
+        put(Event::Start(start("ENTRY", &[("TITLE", t.title.clone()), ("ARTIST", t.artist.clone())])))?;
+        put(Event::Empty(start("LOCATION", &[("DIR", dir), ("FILE", file), ("VOLUME", volume)])))?;
+        put(Event::Empty(start("ALBUM", &[("TITLE", t.album.clone())])))?;
+        let mut info = vec![
+            ("BITRATE", (t.bitrate as u64 * 1_000).to_string()),
+            ("GENRE", t.genre.clone()),
+            ("LABEL", t.label.clone()),
+            ("COMMENT", t.comment.clone()),
+            ("PLAYTIME", (t.duration.round() as i64).to_string()),
+            ("RANKING", (t.rating as u32 * 51).to_string()),
+        ];
+        info.extend(t.year.map(|y| ("RELEASE_DATE", format!("{y}/1/1"))));
+        info.extend(t.key.map(|k| ("KEY", opendeck_analyzer::Key(k).classical())));
+        put(Event::Empty(start("INFO", &info)))?;
+        let grid = lib.grid(t.id)?;
+        let first = grid.as_ref().and_then(|g| g.anchors().first().copied());
+        if let Some(bpm) = first.map(|a| a.bpm).or(t.bpm) {
+            put(Event::Empty(start("TEMPO", &[("BPM", format!("{bpm:.6}")), ("BPM_QUALITY", "100.000000".into())])))?;
+        }
+        if let Some(k) = t.key {
+            put(Event::Empty(start("MUSICAL_KEY", &[("VALUE", k.to_string())])))?;
+        }
+        let mut cue = |name: &str, kind: u8, sec: f64, len: f64, hot: i64| {
+            put(Event::Empty(start(
+                "CUE_V2",
+                &[
+                    ("NAME", if name.is_empty() { "n.n.".into() } else { name.to_string() }),
+                    ("DISPL_ORDER", "0".into()),
+                    ("TYPE", kind.to_string()),
+                    ("START", format!("{:.6}", sec.max(0.0) * 1_000.0)),
+                    ("LEN", format!("{:.6}", len.max(0.0) * 1_000.0)),
+                    ("REPEATS", "-1".into()),
+                    ("HOTCUE", hot.to_string()),
+                ],
+            )))
+        };
+        if let Some(a) = first {
+            // Traktor cale sa grille sur un premier temps : on lui donne le premier du fichier.
+            let step = 60.0 / a.bpm;
+            let lead = (-a.beat).rem_euclid(4.0);
+            let skip = ((-a.pos / step - lead) / 4.0).ceil().max(0.0) * 4.0 + lead;
+            cue("AutoGrid", 4, a.pos + skip * step, 0.0, -1)?;
+        }
+        for c in lib.cues(t.id)?.iter().filter(|c| c.kind != CueKind::Hot || c.idx < 8) {
+            let hot = if c.kind == CueKind::Hot { c.idx as i64 } else { -1 };
+            cue(&c.name, if c.loop_sec > 0.0 { 5 } else { 0 }, c.sec, c.loop_sec, hot)?;
+        }
+        put(Event::End(BytesEnd::new("ENTRY")))?;
+    }
+    put(Event::End(BytesEnd::new("COLLECTION")))?;
+    put(Event::Start(start("PLAYLISTS", &[])))?;
+    put(Event::Start(start("NODE", &[("TYPE", "FOLDER".into()), ("NAME", "$ROOT".into())])))?;
+    put(Event::Start(start("SUBNODES", &[("COUNT", lists.len().to_string())])))?;
+    for (name, ids) in lists {
+        let uuid: String = Sha256::digest(name.as_bytes()).iter().take(16).map(|b| format!("{b:02x}")).collect();
+        put(Event::Start(start("NODE", &[("TYPE", "PLAYLIST".into()), ("NAME", name.clone())])))?;
+        let a = [("ENTRIES", ids.len().to_string()), ("TYPE", "LIST".into()), ("UUID", uuid)];
+        put(Event::Start(start("PLAYLIST", &a)))?;
+        for k in ids.iter().filter_map(|i| keys.get(i)) {
+            put(Event::Start(start("ENTRY", &[])))?;
+            put(Event::Empty(start("PRIMARYKEY", &[("TYPE", "TRACK".into()), ("KEY", k.clone())])))?;
+            put(Event::End(BytesEnd::new("ENTRY")))?;
+        }
+        put(Event::End(BytesEnd::new("PLAYLIST")))?;
+        put(Event::End(BytesEnd::new("NODE")))?;
+    }
+    for n in ["SUBNODES", "NODE", "PLAYLISTS", "NML"] {
+        put(Event::End(BytesEnd::new(n)))?;
+    }
+    w.into_inner().flush()?;
+    Ok(())
 }
