@@ -126,6 +126,20 @@ pub enum Request {
     Search {
         query: Query,
     },
+    /// Morceaux dans l'ordre demandé, sans ceux qui n'existent plus.
+    Tracks {
+        ids: Vec<i64>,
+    },
+    /// Paroles d'un morceau ; `online` autorise la recherche sur internet pour cette demande.
+    Lyrics {
+        id: i64,
+        #[serde(default)]
+        online: bool,
+    },
+    /// Dossiers et fichiers audio d'un emplacement ; sans chemin, les points de départ utiles.
+    Browse {
+        path: Option<PathBuf>,
+    },
     Track {
         id: i64,
     },
@@ -329,7 +343,13 @@ pub enum Request {
     AutomixSet {
         on: bool,
     },
+    /// Lance la transition maintenant.
     AutomixSkip,
+    /// Écarte le titre prévu ensuite.
+    AutomixNext,
+    AutomixSort {
+        by: crate::automix::Order,
+    },
 
     // Enregistrement, diffusion, timeline
     RecordStart {
@@ -629,6 +649,11 @@ impl App {
                 query.limit = query.limit.clamp(1, 1_000);
                 ok(self.lib.search(&query).map_err(text)?)
             }
+            R::Tracks { ids } => {
+                ok(self.lib.tracks_by_ids(&ids.into_iter().take(2_000).collect::<Vec<_>>()).map_err(text)?)
+            }
+            R::Lyrics { id, online } => ok(self.lyrics(id, online)?),
+            R::Browse { path } => ok(self.browse(path.as_deref())?),
             R::Track { id } => ok(self.lib.track(id).map_err(text)?),
             R::TrackDetails { id } => {
                 let a = self.lib.analysis(id).map_err(text)?;
@@ -833,6 +858,8 @@ impl App {
                 unit
             }
             R::AutomixSet { on } => self.automix_set(on).and(unit),
+            R::AutomixNext => self.automix_next().and(unit),
+            R::AutomixSort { by } => self.automix_sort(by).and(unit),
             R::AutomixSkip => {
                 self.automix_skip();
                 unit

@@ -59,6 +59,9 @@ impl Paths {
     pub fn runtime(&self) -> PathBuf {
         self.data.join("onnxruntime")
     }
+    pub fn lyrics(&self) -> PathBuf {
+        self.data.join("paroles")
+    }
     pub fn stems(&self) -> PathBuf {
         self.cache.join("stems")
     }
@@ -170,6 +173,8 @@ pub struct LibraryPrefs {
     pub tempo: TempoOptions,
     pub backups: usize,
     pub sessions: i64,
+    /// Cherche sur internet les paroles absentes du disque. Le titre et l'artiste partent alors chez LRCLIB.
+    pub lyrics_online: bool,
 }
 
 impl Default for LibraryPrefs {
@@ -185,6 +190,7 @@ impl Default for LibraryPrefs {
             tempo: TempoOptions::default(),
             backups: 10,
             sessions: 500,
+            lyrics_online: false,
         }
     }
 }
@@ -258,6 +264,8 @@ pub struct AutomixPrefs {
     pub beats: f64,
     /// Remplit la file avec des suggestions quand elle se vide.
     pub endless: bool,
+    /// Remet en fin de file chaque titre qui en sort.
+    pub repeat: bool,
     /// Rend son tempo d'origine au morceau entrant après la transition.
     pub restore_tempo: bool,
     pub weights: Weights,
@@ -269,6 +277,7 @@ impl Default for AutomixPrefs {
             style: TransitionStyle::BassSwap,
             beats: 32.0,
             endless: false,
+            repeat: false,
             restore_tempo: true,
             weights: Weights::default(),
         }

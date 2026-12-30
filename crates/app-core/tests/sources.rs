@@ -44,6 +44,7 @@ fn playlist(r: &Rig, id: &Value) -> Vec<Value> {
 fn fake(r: &Rig, port: u16) {
     let u = format!("http://127.0.0.1:{port}");
     r.app.set_source_endpoints(Endpoints {
+        lyrics_api: u.clone(),
         spotify_api: format!("{u}/v1"),
         spotify_login: u.clone(),
         deezer_api: u.clone(),
@@ -627,4 +628,38 @@ fn lists_from_files_and_exports_to_other_software() {
     }
     assert!(r.try_call(json!({ "op": "secretSet", "name": "spotify-token", "value": "x" })).is_err());
     assert!(r.try_call(json!({ "op": "sourceBrowse", "source": "spotify", "token": "x" })).is_err());
+}
+
+/// Le fichier posé à côté du morceau passe avant internet, et rien ne sort sans accord.
+#[test]
+fn lyrics_come_from_the_disk_first_and_from_the_web_on_request() {
+    let r = Rig::new();
+    let id = r.import(&[track(&r.path("m"), "Nora & Co - Nuit+Jour.wav", 120.0, 6.0)])[0];
+    let (port, log) = web(|q| match q.path.as_str() {
+        "/api/get" => (404, String::new(), b"{}".to_vec()),
+        "/api/search" => {
+            assert_eq!((q.arg("artist_name"), q.arg("track_name")), ("Nora & Co".into(), "Nuit+Jour".into()));
+            json_ok(json!([
+                { "duration": 240.0, "syncedLyrics": "[00:01.00]autre version" },
+                { "duration": 6.5, "plainLyrics": "sans temps" },
+                { "duration": 7.0, "syncedLyrics": "[00:01.00]La bonne\n[00:03.50]Suite" },
+            ]))
+        }
+        p => panic!("{p}"),
+    });
+    fake(&r, port);
+    let none = r.call(json!({ "op": "lyrics", "id": id }));
+    assert_eq!(none["source"], "");
+    assert!(log.lock().is_empty(), "aucune demande sans accord");
+
+    let web = r.call(json!({ "op": "lyrics", "id": id, "online": true }));
+    assert_eq!(web["source"], "online");
+    assert_eq!(web["lines"], json!([{ "t": 1.0, "text": "La bonne" }, { "t": 3.5, "text": "Suite" }]));
+    let n = log.lock().len();
+    assert_eq!(r.call(json!({ "op": "lyrics", "id": id }))["lines"], web["lines"], "gardées sur le disque");
+    assert_eq!(log.lock().len(), n);
+
+    std::fs::write(r.path("m").join("Nora & Co - Nuit+Jour.lrc"), "[00:02.00]À moi").unwrap();
+    let own = r.call(json!({ "op": "lyrics", "id": id }));
+    assert_eq!((own["source"].as_str(), own["synced"].as_bool()), (Some("file"), Some(true)));
 }

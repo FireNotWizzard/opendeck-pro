@@ -648,3 +648,62 @@ fn a_slow_sound_card_never_holds_the_application() {
     assert!(step(&boot, "audio").ms >= 900, "{:?}", step(&boot, "audio"));
     app.shutdown();
 }
+
+#[test]
+fn the_automix_queue_can_be_sorted_repeated_and_skipped() {
+    let r = Rig::new();
+    let m = r.path("m");
+    let bpms = [128.0, 100.0, 122.0, 126.0];
+    let files: Vec<_> = bpms.iter().enumerate().map(|(i, b)| track(&m, &format!("{i}.wav"), *b, 12.0)).collect();
+    let ids = r.import(&files);
+    let queue = || -> Vec<i64> {
+        r.state()["automix"]["queue"].as_array().unwrap().iter().map(|q| q["trackId"].as_i64().unwrap()).collect()
+    };
+    r.call(json!({ "op": "automixAdd", "ids": ids }));
+    r.call(json!({ "op": "automixSort", "by": "tempo" }));
+    assert_eq!(queue(), [ids[1], ids[2], ids[3], ids[0]]);
+    r.call(json!({ "op": "automixSort", "by": "shuffle" }));
+    let mut same = queue();
+    same.sort();
+    assert_eq!(same, ids, "rien ne se perd en mélangeant");
+
+    // Au plus proche : en partant de 122 BPM, 126 puis 128, et 100 en dernier.
+    r.call(json!({ "op": "automixClear" }));
+    r.call(json!({ "op": "automixAdd", "ids": [ids[2], ids[1], ids[0], ids[3]] }));
+    r.call(json!({ "op": "automixSort", "by": "match" }));
+    assert_eq!(queue(), [ids[2], ids[3], ids[0], ids[1]]);
+
+    r.call(json!({ "op": "settings", "patch": { "automix": { "repeat": true } } }));
+    r.call(json!({ "op": "automixSet", "on": true }));
+    until("deuxième titre préparé", 5.0, || r.state()["automix"]["next"] == ids[3]);
+    assert_eq!(queue(), [ids[0], ids[1], ids[2], ids[3]], "les titres joués reviennent en fin de file");
+    r.call(json!({ "op": "automixNext" }));
+    until("titre écarté", 5.0, || r.state()["automix"]["next"] == ids[0]);
+
+    r.call(json!({ "op": "automixSet", "on": false }));
+    r.call(json!({ "op": "automixClear" }));
+    assert!(r.try_call(json!({ "op": "automixNext" })).is_err(), "file vide");
+}
+
+#[test]
+fn folders_are_explored_without_importing() {
+    let r = Rig::new();
+    let m = r.path("m");
+    let a = track(&m, "b.wav", 120.0, 4.0);
+    track(&m.join("Été"), "c.wav", 120.0, 4.0);
+    std::fs::write(m.join("notes.txt"), "x").unwrap();
+    std::fs::create_dir(m.join(".caché")).unwrap();
+    let id = r.import(&[a])[0];
+    track(&m, "a.wav", 120.0, 4.0);
+    let f = r.call(json!({ "op": "browse", "path": m }));
+    let names = |k: &str| -> Vec<String> {
+        f[k].as_array().unwrap().iter().map(|e| e["name"].as_str().unwrap().to_string()).collect()
+    };
+    assert_eq!((names("dirs"), names("files")), (vec!["Été".to_string()], vec!["a.wav".into(), "b.wav".into()]));
+    assert_eq!((&f["files"][0]["track"], &f["files"][1]["track"]), (&Value::Null, &json!(id)));
+    assert_eq!(f["parent"], json!(r.dir.path().canonicalize().unwrap_or_default()).clone());
+    assert!(!r.call(json!({ "op": "browse", "path": null }))["dirs"].as_array().unwrap().is_empty());
+    assert!(r.try_call(json!({ "op": "browse", "path": "../etc" })).is_err(), "chemin relatif refusé");
+    assert!(r.try_call(json!({ "op": "browse", "path": m.join("rien") })).is_err());
+    assert_eq!(r.call(json!({ "op": "tracks", "ids": [id, 9_999] })).as_array().unwrap().len(), 1);
+}

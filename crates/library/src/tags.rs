@@ -81,6 +81,15 @@ pub fn read(p: &Path) -> Result<Tags> {
     Ok(t)
 }
 
+/// Paroles écrites dans le fichier, brutes : souvent du LRC horodaté.
+pub fn lyrics(p: &Path) -> Option<String> {
+    let f = probe(p).ok()?;
+    let found = f.primary_tag().into_iter().chain(f.tags()).find_map(|t| {
+        [ItemKey::Lyrics, ItemKey::UnsyncLyrics].into_iter().find_map(|k| t.get_string(k)).map(str::to_string)
+    })?;
+    Some(found).filter(|s| !s.trim().is_empty() && s.len() <= 512 << 10)
+}
+
 /// Titre et artiste déduits du nom de fichier `Artiste - Titre.ext` quand les tags sont vides.
 pub fn from_file_name(p: &Path) -> (String, String) {
     let s = p.file_stem().and_then(|s| s.to_str()).unwrap_or("");

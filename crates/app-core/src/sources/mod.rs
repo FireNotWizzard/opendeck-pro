@@ -8,7 +8,7 @@
 mod dav;
 mod deezer;
 mod flow;
-mod http;
+pub(crate) mod http;
 pub mod oauth;
 mod server;
 mod soundcloud;
@@ -207,6 +207,8 @@ pub struct Wanted {
 /// Adresses des services. Seuls les essais automatiques les remplacent, par des serveurs locaux.
 #[derive(Clone, Debug)]
 pub struct Endpoints {
+    /// LRCLIB, base libre de paroles ; elle peut aussi être hébergée chez soi.
+    pub lyrics_api: String,
     pub spotify_api: String,
     pub spotify_login: String,
     pub deezer_api: String,
@@ -226,6 +228,7 @@ pub const CALLBACK_PORT: u16 = 18_457;
 impl Default for Endpoints {
     fn default() -> Self {
         Self {
+            lyrics_api: "https://lrclib.net".into(),
             spotify_api: "https://api.spotify.com/v1".into(),
             spotify_login: "https://accounts.spotify.com".into(),
             deezer_api: "https://api.deezer.com".into(),
@@ -332,7 +335,7 @@ impl App {
         self.sources.providers.lock().clear();
     }
 
-    fn endpoints(&self) -> Endpoints {
+    pub(crate) fn endpoints(&self) -> Endpoints {
         self.sources.endpoints.read().clone()
     }
 

@@ -7,7 +7,7 @@ use opendeck_engine::commands::{CrossSide, DeckCmd, MixerCmd, SyncMode};
 use opendeck_engine::shared::{DeckState, EngineState};
 use opendeck_engine::stemset::{BASS, DRUMS, MELODY, OTHER, VOCALS};
 use opendeck_engine::timeline::TransitionStyle;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::{App, Level, Result, text};
@@ -22,6 +22,17 @@ pub struct Item {
     pub bpm: Option<f64>,
     pub camelot: Option<String>,
     pub duration: f64,
+}
+
+/// Ordres proposés pour la file.
+#[derive(Clone, Copy, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Order {
+    /// Chaque titre s'enchaîne au mieux avec le précédent : tonalité, tempo, énergie.
+    Match,
+    Tempo,
+    Energy,
+    Shuffle,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -189,6 +200,73 @@ impl App {
         self.automix.lock().skip = true;
     }
 
+    /// Écarte le titre prévu ensuite : le suivant de la file prend sa place.
+    pub fn automix_next(&self) -> Result<()> {
+        let endless = self.settings.read().automix.endless;
+        let mut g = self.automix.lock();
+        if g.queue.is_empty() && !endless {
+            return Err(self.tr("Aucun autre titre dans la file.", "No other track in the queue.").into());
+        }
+        match g.phase {
+            Phase::Mixing { .. } => {
+                return Err(self.tr("Une transition est en cours.", "A transition is in progress.").into());
+            }
+            Phase::Playing if g.on => g.next = None,
+            _ if g.queue.is_empty() => {}
+            _ => drop(g.queue.remove(0)),
+        }
+        drop(g);
+        self.touch();
+        Ok(())
+    }
+
+    /// Range la file une fois pour toutes ; elle reste modifiable ensuite.
+    pub fn automix_sort(&self, by: Order) -> Result<()> {
+        let mut g = self.automix.lock();
+        let ids: Vec<i64> = g.queue.iter().map(|i| i.track_id).collect();
+        let from = g.next.or_else(|| g.recent.last().copied());
+        let tracks: std::collections::HashMap<i64, opendeck_library::model::Track> =
+            self.lib.tracks_by_ids(&ids).map_err(text)?.into_iter().map(|t| (t.id, t)).collect();
+        match by {
+            Order::Shuffle => {
+                let mut r = opendeck_engine::synth::Rng::new(self.shuffle_seed());
+                g.queue.sort_by_cached_key(|_| (r.bipolar() * 1e9) as i64);
+            }
+            Order::Tempo => g.queue.sort_by(|a, b| a.bpm.unwrap_or(999.0).total_cmp(&b.bpm.unwrap_or(999.0))),
+            Order::Energy => g.queue.sort_by_key(|i| tracks.get(&i.track_id).and_then(|t| t.energy).unwrap_or(11)),
+            Order::Match => {
+                // De proche en proche : à chaque pas, le titre qui s'enchaîne le mieux avec le précédent.
+                let w = self.settings.read().automix.weights;
+                let mut last = from.and_then(|i| self.lib.track(i).ok());
+                let mut rest = std::mem::take(&mut g.queue);
+                while !rest.is_empty() {
+                    let fit = |i: &Item| match (&last, tracks.get(&i.track_id)) {
+                        (Some(a), Some(b)) => crate::suggest::score(&crate::suggest::compare(a, b).0, &w),
+                        _ => 0.0,
+                    };
+                    let best = (0..rest.len()).max_by(|a, b| fit(&rest[*a]).total_cmp(&fit(&rest[*b])).then(b.cmp(a)));
+                    let it = rest.remove(best.unwrap_or(0));
+                    last = tracks.get(&it.track_id).cloned().or(last);
+                    g.queue.push(it);
+                }
+            }
+        }
+        drop(g);
+        self.touch();
+        Ok(())
+    }
+
+    /// Un titre illisible quitte la file, sinon la répétition le proposerait sans fin.
+    fn automix_drop(&self, id: i64, why: String) {
+        self.automix.lock().queue.retain(|i| i.track_id != id);
+        self.toast(Level::Warning, why);
+    }
+
+    fn shuffle_seed(&self) -> u32 {
+        let t = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
+        t.map_or(1, |d| d.subsec_nanos() ^ d.as_secs() as u32) | 1
+    }
+
     fn reset_deck(&self, d: usize) {
         self.deck_cmd(d, DeckCmd::Eq { band: 0, gain: 1.0 });
         self.deck_cmd(d, DeckCmd::Color { value: 0.0 });
@@ -237,7 +315,13 @@ impl App {
     fn pop_next(self: &Arc<Self>, reference: Option<i64>) -> Option<i64> {
         let mut g = self.automix.lock();
         if !g.queue.is_empty() {
-            return Some(g.queue.remove(0).track_id);
+            let it = g.queue.remove(0);
+            if self.settings.read().automix.repeat {
+                g.uid += 1;
+                let uid = g.uid;
+                g.queue.push(Item { uid, ..it.clone() });
+            }
+            return Some(it.track_id);
         }
         let recent = g.recent.clone();
         drop(g);
@@ -282,7 +366,7 @@ impl App {
                         g.phase = Phase::Playing;
                         g.recent.push(id);
                     }
-                    Err(e) => self.toast(Level::Warning, e),
+                    Err(e) => self.automix_drop(id, e),
                 }
                 self.touch();
             }
@@ -325,7 +409,7 @@ impl App {
                         let n = g.recent.len().saturating_sub(200);
                         g.recent.drain(..n);
                     }
-                    Err(e) => self.toast(Level::Warning, e),
+                    Err(e) => self.automix_drop(id, e),
                 }
                 self.touch();
             } else if !d.playing && d.position > 0.0 {
