@@ -5,9 +5,16 @@ import { num, tr } from '../lib/i18n';
 import { menuUnder, toast, type MenuItem } from '../lib/overlay';
 import { learn } from '../lib/plug';
 import { onEvent } from '../lib/store';
-import type { Binding, CurveKind, Profile } from '../lib/types';
+import type { Binding, CurveKind, Profile, Takeover } from '../lib/types';
 import { Btn, Empty, Field, Select, Switch } from '../ui/controls';
 import { STEMS } from './Stage';
+
+/** Ce que fait un fader quand sa position ne correspond pas à la valeur affichée. */
+export const TAKEOVER = (): { v: Takeover; label: string }[] => [
+  { v: 'jump', label: tr('Immédiat', 'Jump') },
+  { v: 'cross', label: tr('Croisement', 'Pickup') },
+  { v: 'relative', label: tr('Relatif', 'Relative') },
+];
 
 interface Entry { a: Act; label: string; need: Need }
 
@@ -21,7 +28,7 @@ export function catalogue(): { group: string; items: Entry[] }[] {
       e('fader', 'Volume', 'absolute'), e('trim', 'Gain', 'absolute'), ...bands.map((b, band) => e('eq', tr(`Égaliseur ${b}`, `EQ ${b}`), 'absolute', { band })), ...bands.map((b, band) => e('eqKill', tr(`Coupure ${b}`, `Kill ${b}`), 'button', { band })),
       e('filter', tr('Filtre', 'Filter'), 'absolute'), e('pfl', tr('Écoute au casque', 'Headphone cue')),
       e('tempo', 'Tempo', 'any'), e('tempoReset', tr('Tempo d’origine', 'Reset tempo')), e('bendUp', tr('Accélérer (tenir)', 'Bend up (hold)')), e('bendDown', tr('Ralentir (tenir)', 'Bend down (hold)')),
-      e('jog', tr('Jog : rattraper', 'Jog: nudge'), 'relative'), e('scratch', tr('Jog : scratch', 'Jog: scratch'), 'relative'), e('scratchTouch', tr('Plateau touché', 'Platter touched')), e('scratchMode', tr('Mode vinyle', 'Vinyl mode')),
+      e('jog', tr('Jog : rattraper', 'Jog: nudge'), 'relative'), e('scratch', tr('Jog : scratch', 'Jog: scratch'), 'relative'), e('scratchTouch', tr('Plateau touché', 'Platter touched')), e('scratchMode', tr('Mode vinyle', 'Vinyl mode')), e('search', tr('Jog : recherche rapide', 'Jog: fast search'), 'relative'),
       ...Array.from({ length: 8 }, (_, index) => e('hotcue', `Hot cue ${index + 1}`, 'button', { index })), ...Array.from({ length: 8 }, (_, index) => e('hotcueClear', tr(`Effacer hot cue ${index + 1}`, `Clear hot cue ${index + 1}`), 'button', { index })),
       ...[1, 2, 4, 8, 16].map((beats) => e('loopAuto', tr(`Boucle de ${beats} temps`, `${beats}-beat loop`), 'button', { beats })),
       e('loopIn', tr('Début de boucle', 'Loop in')), e('loopOut', tr('Fin de boucle', 'Loop out')), e('loopToggle', tr('Activer la boucle', 'Toggle loop')), e('loopHalve', tr('Boucle / 2', 'Loop / 2')), e('loopDouble', tr('Boucle x 2', 'Loop x 2')),
@@ -29,6 +36,7 @@ export function catalogue(): { group: string; items: Entry[] }[] {
       ...[-16, -4, -1, 1, 4, 16].map((beats) => e('beatJump', tr(`Saut ${beats > 0 ? '+' : ''}${beats} temps`, `Jump ${beats > 0 ? '+' : ''}${beats} beats`), 'button', { beats })),
       e('keylock', tr('Verrouiller la tonalité', 'Key lock')), e('quantize', tr('Quantification', 'Quantize')), e('slip', 'Slip'), e('reverse', tr('Lecture inversée', 'Reverse')), e('censor', tr('Censure (tenir)', 'Censor (hold)')), e('toStart', tr('Retour au début', 'To start')),
       ...[0, 1, 2].flatMap((slot) => [e('fxToggle', tr(`Effet ${slot + 1} : marche`, `Effect ${slot + 1}: on`), 'button', { slot }), e('fxWet', tr(`Effet ${slot + 1} : dosage`, `Effect ${slot + 1}: mix`), 'absolute', { slot })]),
+      ...Array.from({ length: 8 }, (_, index) => e('padFx', tr(`Effet au pad ${index + 1} (tenir)`, `Pad effect ${index + 1} (hold)`), 'button', { index })),
       ...STEMS().flatMap((n, stem) => [e('stemMute', tr(`Couper ${n}`, `Mute ${n}`), 'button', { stem }), e('stemGain', tr(`Niveau ${n}`, `${n} level`), 'absolute', { stem })]),
     ];
   };
@@ -37,9 +45,9 @@ export function catalogue(): { group: string; items: Entry[] }[] {
     ...[0, 1, 2, 3].map((d) => ({ group: `Deck ${d + 1}`, items: deck(d) })),
     { group: tr('Mixage', 'Mixer'), items: [
       g('crossfader', 'Crossfader', 'absolute'), g('crossfaderReverse', tr('Crossfader inversé', 'Crossfader reverse')), g('masterGain', 'Master', 'absolute'), g('boothGain', tr('Retour cabine', 'Booth'), 'absolute'), g('phonesGain', tr('Volume casque', 'Headphone level'), 'absolute'), g('phonesMix', tr('Mélange casque', 'Headphone mix'), 'absolute'),
-      g('splitCue', 'Split cue'), g('mic', tr('Micro', 'Mic')), g('talkover', 'Talkover'), g('record', tr('Enregistrer', 'Record')), g('automix', 'Automix'), g('pattern', tr('Motif rythmique', 'Drum pattern')), ...Array.from({ length: 16 }, (_, slot) => g('sampler', `Sample ${slot + 1}`, 'button', { slot })),
+      g('splitCue', 'Split cue'), g('mic', tr('Micro', 'Mic')), g('talkover', 'Talkover'), g('record', tr('Enregistrer', 'Record')), g('automix', 'Automix'), g('guideToggle', tr('Guide de calage', 'Beatmatch guide')), g('pattern', tr('Motif rythmique', 'Drum pattern')), ...Array.from({ length: 16 }, (_, slot) => g('sampler', `Sample ${slot + 1}`, 'button', { slot })),
     ] },
-    { group: tr('Bibliothèque', 'Library'), items: [g('browseY', tr('Défiler dans la liste', 'Scroll list'), 'any'), g('browseUp', tr('Ligne précédente', 'Previous row')), g('browseDown', tr('Ligne suivante', 'Next row')), g('browseX', tr('Changer de panneau', 'Switch pane'), 'any'), g('browseEnter', tr('Ouvrir ou charger', 'Open or load'))] },
+    { group: tr('Bibliothèque', 'Library'), items: [g('browseY', tr('Défiler dans la liste', 'Scroll list'), 'any'), g('browseUp', tr('Ligne précédente', 'Previous row')), g('browseDown', tr('Ligne suivante', 'Next row')), g('browseX', tr('Changer de panneau', 'Switch pane'), 'any'), g('browseEnter', tr('Ouvrir ou charger', 'Open or load')), g('suggest', tr('Suggestions', 'Suggestions')), g('prepare', tr('Mettre dans la file d’attente', 'Add to the queue'))] },
   ];
 }
 export function labelOf(b: Act): string {
@@ -109,7 +117,7 @@ export function ProfileEditor({ profile: p, onSave }: { profile: Profile; onSave
               {b.kind.type === 'absolute' && (
                 <>
                   <Select<CurveKind> label={tr('Courbe', 'Curve')} value={(b.kind.curve as CurveKind | undefined) ?? 'linear'} options={[{ v: 'linear', label: tr('Linéaire', 'Linear') }, { v: 'slow', label: tr('Douce', 'Slow') }, { v: 'fast', label: tr('Rapide', 'Fast') }, { v: 'sCurve', label: tr('En S', 'S curve') }]} onChange={(curve) => kind({ curve })} />
-                  <Switch on={b.kind.softTakeover === true} onChange={(softTakeover) => kind({ softTakeover })} label={tr('Reprise douce', 'Soft takeover')} />
+                  <Select<Takeover | ''> label={tr('Reprise', 'Takeover')} value={(b.kind.takeover as Takeover | null | undefined) ?? ''} options={[{ v: '', label: tr('Réglage général', 'General setting') }, ...TAKEOVER()]} onChange={(v) => kind({ takeover: v || null })} />
                 </>
               )}
               {b.kind.type === 'relative' && (

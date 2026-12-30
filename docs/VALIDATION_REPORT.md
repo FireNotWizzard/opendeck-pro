@@ -47,6 +47,11 @@ renvoie. Le serveur est ensuite tué puis relancé : la lecture continue, et le 
 - **Aucun pilote de fabricant n'a été essayé** : ils ont chacun leurs habitudes.
 
 ### Contrôleurs
+- **Inpulse 200 MK2 simulé, dans l'application complète** (`app-core/tests/inpulse.rs`) : plus de 1 000 messages par seconde
+  pendant deux secondes sur les faders, le tempo et les plateaux, aucun perdu, chaque fader suivi pendant la rafale, butées
+  exactes ; trois modes de reprise ; flèches, voyants, boucles, pads d'effet et volumes MASTER et casque laissés au matériel.
+- **Rafales** (`hardware/tests/burst.rs`) : 17 000 messages d'affilée sur toutes les commandes, dans les trois modes, sans un
+  cran de plateau perdu ; course entière en trois sauts ou en 128 pas depuis cinq positions de départ.
 - L'apprentissage retrouve boutons, potentiomètres, encodeurs et jogs, en MIDI (7 et 14 bits) comme dans des octets USB
   bruts, malgré les valeurs qui tremblent.
 - L'assistant est parcouru en entier dans Chromium, contre le vrai moteur et un contrôleur virtuel.
@@ -107,6 +112,8 @@ renvoie. Le serveur est ensuite tué puis relancé : la lecture continue, et le 
 ## Ce qui demande du vrai matériel
 
 ### Votre contrôleur
+- **Inpulse 200 MK2** : numéros des boutons et des voyants, sens du fader de tempo, couleurs de l'anneau, réaction sous des
+  gestes très rapides. Marche à suivre dans [HARDWARE_INPULSE_200_MK2.md](HARDWARE_INPULSE_200_MK2.md).
 Peuvent différer de la simulation : le nom du port MIDI, l'effet des voyants, le nombre de crans par tour de jog, le
 comportement du pilote Windows.
 

@@ -40,7 +40,20 @@
 .deck-num b, .deck-num .key, .deck-num .clock { font: 600 19px/1.15 var(--font); letter-spacing: -0.025em; }
 .deck-num > span:not(.key) { font-size: 11px; line-height: 1.4; color: var(--dim); }
 .deck-num .clock { min-width: 74px; text-align: right; }
-.clock [data-end] { color: var(--bad); }
+.clock [data-end] { color: var(--bad); animation: end-soon 1s steps(1) infinite; }
+.clock [data-end='2'] { animation-duration: 0.25s; }
+@keyframes end-soon { 50% { opacity: 0.35; } }
+@media (prefers-reduced-motion: reduce) { .clock [data-end] { animation: none; } }
+/* Guide de calage : mêmes flèches, même place que sur le contrôleur. */
+.beat-guide { display: inline-flex; align-items: center; gap: 1px; flex: none; color: color-mix(in srgb, var(--dim) 55%, transparent); }
+.beat-guide > span:not(.master-tag) { display: grid; }
+.beat-guide svg { stroke-width: 3; transition: color 0.08s linear; }
+.beat-guide svg[data-on] { color: var(--warn); filter: drop-shadow(0 0 calc(5px * var(--glow)) currentcolor); }
+.beat-guide[data-ok] svg { color: var(--ok); opacity: 0.55; }
+.master-tag { flex: none; padding: 3px 6px; border-radius: 5px; background: var(--deck); color: var(--on-text); font: 600 9.5px/1 var(--font); letter-spacing: 0.04em; border: 0; }
+.master-tag.off { background: transparent; box-shadow: inset 0 0 0 1px var(--line); color: var(--dim); margin-left: 5px; }
+.master-tag.off:hover { color: var(--text); }
+@container deck (max-width: 520px) { .beat-guide .master-tag { display: none; } }
 .key { font-weight: 600; color: var(--dim); }
 .overview { position: relative; height: 34px; cursor: pointer; touch-action: none; border-radius: 6px; overflow: hidden; flex: none; }
 .overview canvas { position: absolute; inset: 0; width: 100%; height: 100%; }

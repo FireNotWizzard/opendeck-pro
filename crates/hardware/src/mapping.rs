@@ -812,7 +812,7 @@ impl Mapper {
                 Action::ScratchMode { deck } => self.platters.get(deck as usize).is_some_and(|p| p.vinyl),
                 a => is_lit(a, view),
             };
-            let on = leds.clone().filter(|l| lit(l.action)).last().map(|l| l.on);
+            let on = leds.clone().rfind(|l| lit(l.action)).map(|l| l.on);
             let v = on.or_else(|| leds.clone().next().map(|l| l.off)).unwrap_or(0) & 0x7F;
             // Un voyant pressé de changer attend son tour : seul son dernier état compte.
             if lamp.sent.is_some_and(|(old, t)| old == v || now - t < LED_GAP) {

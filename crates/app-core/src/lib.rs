@@ -77,6 +77,7 @@ pub struct App {
     pub(crate) stems: stems::StemService,
     pub(crate) hub: Mutex<Option<Hub>>,
     pub(crate) hw: Mutex<hw::HwState>,
+    pub(crate) plug: Mutex<Option<opendeck_hardware::Plug>>,
     pub(crate) hw_later: Mutex<Option<std::sync::mpsc::Receiver<hw::Later>>>,
     pub(crate) links: Arc<hw::Links>,
     pub(crate) guide: Mutex<guide::BeatmatchGuideEngine>,
@@ -140,6 +141,7 @@ impl App {
             analysis: Mutex::new(None),
             hub: Mutex::new(None),
             hw: Mutex::new(hw::HwState::default()),
+            plug: Mutex::new(None),
             hw_later: Mutex::new(None),
             links: Arc::default(),
             guide: Mutex::default(),
@@ -203,6 +205,7 @@ impl App {
         *self.portal.lock() = None;
         self.preview.lock().stop(&self.engine);
         *self.watcher.lock() = None;
+        *self.plug.lock() = None;
         *self.hub.lock() = None;
         *self.analysis.lock() = None;
         self.stems.stop_all();

@@ -27,9 +27,9 @@ export function sourceName(s: ControlSource): string {
 
 /** Tant qu'un tour complet n'a pas été mesuré, un plateau est supposé donner 256 crans. */
 export const JOG_STEP = 1 / 256;
-const STEPS: Record<string, number> = { jog: JOG_STEP, scratch: JOG_STEP, tempo: 0.005, browseY: 1, browseX: 1 };
+const STEPS: Record<string, number> = { jog: JOG_STEP, scratch: JOG_STEP, search: JOG_STEP, tempo: 0.005, browseY: 1, browseX: 1 };
 /** Fonctions dont l'état peut allumer le voyant du bouton. */
-const LIT = new Set(['play', 'cue', 'sync', 'keylock', 'hotcue', 'quantize', 'slip', 'loopToggle', 'loopAuto', 'loopIn', 'loopOut', 'fxToggle', 'eqKill', 'pfl', 'record', 'scratchMode']);
+const LIT = new Set(['play', 'cue', 'sync', 'keylock', 'hotcue', 'quantize', 'slip', 'loopToggle', 'loopAuto', 'loopIn', 'loopOut', 'fxToggle', 'eqKill', 'pfl', 'record', 'scratchMode', 'leader', 'stemMute', 'padFx', 'sampler', 'automix', 'guideToggle']);
 
 export const bindingOf = (p: Profile, a: Act) => p.bindings.find((b) => same(b, a));
 /** Fonction déjà donnée à cette commande physique. */
@@ -136,6 +136,25 @@ export function ticker(b: Binding): (bytes: number[]) => number {
     if (b.kind.encoder === 'offset64') return v - 64;
     if (b.kind.encoder === 'signMagnitude') return v >= 64 ? v - 64 : -v;
     return v < 64 ? v : v - 128;
+  };
+}
+
+/** Repère les gestes d'une commande dans les octets reçus : appui, ou mouvement. */
+export function watcher(s: ControlSource): (bytes: number[]) => boolean {
+  let last: number | null = null;
+  return (bytes) => {
+    if (s.type === 'hid') {
+      const v = hidField(bytes, s);
+      const moved = v !== null && last !== null && v !== last;
+      last = v ?? last;
+      return moved;
+    }
+    const [status = 0, n = 0, v = 0] = bytes;
+    if ((status & 15) !== s.channel) return false;
+    const kind = status >> 4;
+    if (s.type === 'pitchBend') return kind === 14;
+    if (s.type === 'note') return kind === 9 && n === s.number && v > 0;
+    return kind === 11 && (n === s.number || (s.type === 'cc14' && n === s.number + 32));
   };
 }
 

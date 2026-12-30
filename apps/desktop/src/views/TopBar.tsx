@@ -1,4 +1,4 @@
-import { Circle, Command, Link2, MonitorPlay, Moon, Radio, Settings as Gear, Sun, Timer, Usb } from 'lucide-react';
+import { Circle, Command, Crosshair, Link2, MonitorPlay, Moon, Radio, Settings as Gear, Sun, Timer, Usb } from 'lucide-react';
 import { useRef } from 'react';
 import { LAYOUTS, cycleMetronome, openSettings, openVisuals, syncAll, toggleDay, toggleRecord } from '../lib/actions';
 import { engineState, mixer, useEngine } from '../lib/engine';
@@ -8,7 +8,7 @@ import { num, tr } from '../lib/i18n';
 import { keyLabel, keyOf } from '../lib/keys';
 import { menuUnder, openMenu, prompt, useOverlay, type MenuItem } from '../lib/overlay';
 import { setPrefs, usePrefs } from '../lib/prefs';
-import { patchSettings, run, useApp } from '../lib/store';
+import { patchSettings, run, useApp, useSettings } from '../lib/store';
 import { cx } from '../ui/controls';
 import { Logo } from '../ui/Logo';
 import { Meter } from '../ui/Meter';
@@ -18,6 +18,7 @@ function Clock() {
   const dots = useRef<HTMLSpanElement>(null);
   const bpm = useEngine((e) => e.clockBpm);
   const met = useEngine((e) => e.metronome);
+  const guide = useSettings((s) => s.controllers.guide);
   useFrame(() => {
     const b = ((Math.floor(engineState().clockBeat) % 4) + 4) % 4;
     dots.current?.setAttribute('data-beat', String(b));
@@ -39,6 +40,7 @@ function Clock() {
         { label: tr('Au casque', 'Headphones'), checked: met === 1, run: () => mixer({ t: 'metronome', out: 'phones' }) },
         { label: tr('Dans la salle', 'Main output'), checked: met === 2, run: () => mixer({ t: 'metronome', out: 'master' }) },
       ])}><Timer size={15} /></button>
+      <button type="button" className={cx('icon', guide && 'on')} data-testid="guide-toggle" aria-pressed={guide} aria-label={tr('Guide de calage', 'Beatmatch guide')} title={tr('Guide de calage : flèches de tempo et de temps sur les decks et le contrôleur', 'Beatmatch guide: tempo and beat arrows on the decks and the controller')} onClick={() => void patchSettings({ controllers: { guide: !guide } })}><Crosshair size={15} /></button>
       <button type="button" className="icon" aria-label={tr('Caler tous les decks', 'Sync all decks')} title={`${tr('Caler tous les decks sur celui qui mène', 'Lock every deck to the lead one')} (${keyLabel(keyOf('syncAll'))})`} onClick={syncAll}><Link2 size={15} /></button>
     </div>
   );

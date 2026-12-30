@@ -3,7 +3,7 @@ import { memo, useEffect, useRef, useState } from 'react';
 import { hotcue, matchKey, openSettings, toggleLoop, toggleSync } from '../lib/actions';
 import { keyColor, musical, name as camName, parse, shift } from '../lib/camelot';
 import { useDrop } from '../lib/drag';
-import { deck, deckOf, engineState, headOf, sampler, useDeck, useEngine } from '../lib/engine';
+import { deck, deckOf, engineState, fx, headOf, sampler, useDeck, useEngine } from '../lib/engine';
 import { beats as beatText, bpm, clamp, percent, time } from '../lib/format';
 import { useCanvasSize, useFrame } from '../lib/hooks';
 import { num, tr } from '../lib/i18n';
@@ -15,6 +15,8 @@ import { SECTION_COLORS, STEM_COLORS, cueColor, useDeckPaint, useDeckStyle } fro
 import { drawOverview } from '../lib/waveform';
 import { Btn, Fader, Hold, Seg, cx } from '../ui/controls';
 import { STEMS } from '../lib/names';
+import { BeatGuide } from './BeatGuide';
+import { nameOf, presetMenu } from './Fx';
 import { GridTools, useWave } from './Waves';
 
 /** Les quatre modes de tous les jours, puis ceux du menu « Plus ». */
@@ -28,6 +30,7 @@ export const PAD_MODES = (): { v: PadMode; label: string }[] => [
   { v: 'jump', label: tr('Sauts', 'Jumps') },
   { v: 'pitch', label: tr('Mélodie', 'Pitch play') },
   { v: 'sampler', label: 'Sampler' },
+  { v: 'padfx', label: 'Pad FX' },
 ];
 const MAIN_MODES = 4;
 const AUTO = [0.125, 0.25, 0.5, 1, 2, 4, 8, 16];
@@ -229,6 +232,7 @@ function Header({ d }: { d: number }) {
       </button>
       <DeckCover d={d} />
       <DeckTitle d={d} />
+      <BeatGuide d={d} />
       {st && st.state === 'failed' && <span className="chip bad" title={st.message ?? ''}>Stems</span>}
       <div className="deck-num opt">
         <DeckClock d={d} />
@@ -421,6 +425,8 @@ function usePads(d: number, mode: PadMode): Pad[] {
   const ringing = useEngine((e) => e.samplerPlaying);
   const samples = useApp((a) => a.sampler[bank]);
   const cueBank = usePrefs((s) => s.cueBank[d as 0] ?? 0) * 8;
+  const held = useDeck(d, (s) => s.padFx);
+  const padFx = useApp((a) => a.mirror.padFx);
   const [mutes, loaded, rev] = [useDeck(d, (s) => s.stemMutes), useDeck(d, (s) => s.stemsLoaded), useDeck(d, (s) => s.reverse)];
   const cue = (kind: 'hot' | 'loop', i: number) => info?.cues.find((c) => c.kind === kind && c.idx === i);
   const beatLen = loopIn !== null && loopOut !== null ? ((loopOut - loopIn) * (info?.track?.bpm ?? 0)) / 60 : 0;
@@ -489,6 +495,12 @@ function usePads(d: number, mode: PadMode): Pad[] {
         quick('Acapella', 0b00001), quick(tr('Instrumental', 'Instrumental'), 0b11110), quick(tr('Batterie', 'Drums'), 0b00010),
       ];
     }
+    case 'padfx':
+      return padFx.map((s, i): Pad => ({
+        label: nameOf(s), sub: tr('tenir', 'hold'), on: ((held >> i) & 1) === 1,
+        down: () => fx({ t: 'pad', deck: d, index: i, on: true }), up: () => fx({ t: 'pad', deck: d, index: i, on: false }),
+        menu: () => presetMenu([], (setup) => fx({ t: 'padSetup', index: i, setup }), s, () => undefined),
+      }));
     case 'slicer':
       return Array.from({ length: 8 }, (_, i) => ({ label: String(i + 1), sub: tr('tranche', 'slice'), on: slice === i, down: () => deck(d, { t: 'slicerPress', index: i }), up: () => deck(d, { t: 'slicerRelease' }) }));
     case 'jump':
@@ -696,7 +708,9 @@ export function DeckClock({ d }: { d: number }) {
     const left = s.duration - headOf(d);
     const t = has ? (remain ? `-${time(Math.max(0, left), true)}` : time(headOf(d), true)) : '--:--';
     if (el.textContent !== t) el.textContent = t;
-    el.toggleAttribute('data-end', has && s.playing && left < 30 && left > 0);
+    const end = has ? (engineState().guide[d]?.ending ?? 0) : 0;
+    if (end) el.dataset.end = String(end);
+    else delete el.dataset.end;
   });
   return <button type="button" className="clock" onClick={() => setPrefs({ remain: !remain })} title={remain ? tr('Temps restant', 'Time remaining') : tr('Temps écoulé', 'Time elapsed')}><span ref={ref}>--:--</span></button>;
 }

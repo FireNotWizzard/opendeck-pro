@@ -4,7 +4,7 @@ import { bind, bindingOf, deduce, fits, owner, padRow, position, sameSource, tic
 import { essentials, settled, steps, type Step } from '../lib/guide';
 import { num, tr } from '../lib/i18n';
 import { confirm } from '../lib/overlay';
-import { learn, listen } from '../lib/plug';
+import { learn, listen, onBytes } from '../lib/plug';
 import { onEvent } from '../lib/store';
 import type { Binding, HwDevice, Profile } from '../lib/types';
 import { Btn, Seg, cx } from '../ui/controls';
@@ -18,7 +18,7 @@ function Measure({ step, b, device, onDone, onSkip }: { step: Step; b: Binding; 
   const turn = step.type === 'turn';
   useEffect(() => {
     const ticks = ticker(b);
-    return onEvent('raw', (e) => {
+    return onBytes((e) => {
       if (e.device !== device) return;
       if (turn) {
         const n = ticks(e.bytes);
@@ -155,7 +155,7 @@ export function Guide({ device, profile: p, onSave, onClose }: { device: HwDevic
     const fire = () => nextRef.current();
     const max = window.setTimeout(fire, 1_600);
     let calm = window.setTimeout(fire, 550);
-    const off = onEvent('raw', () => {
+    const off = onBytes(() => {
       clearTimeout(calm);
       calm = window.setTimeout(fire, 550);
     });

@@ -3,7 +3,7 @@ import { create } from 'zustand';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { num, tr } from '../lib/i18n';
 import { Mk2Reader } from '../lib/mk2';
-import { listen } from '../lib/plug';
+import { listen, onBytes } from '../lib/plug';
 import { setPrefs } from '../lib/prefs';
 import { closeModal, fail, toast } from '../lib/overlay';
 import { catalog, onEvent, patchSettings, run, useApp, useSettings } from '../lib/store';
@@ -184,7 +184,7 @@ export function ConsoleWizard() {
   // Renouvelé à chaque étape : sans nouvelles de l'assistant, la console reprend la main d'elle-même.
   useEffect(() => listen(true), [step]);
   useEffect(() => () => listen(false), []);
-  useEffect(() => onEvent('raw', (e) => {
+  useEffect(() => onBytes((e) => {
     for (const x of reader.read(e.bytes)) {
       const label = layout.controls.find((c) => c.id === x.id)?.label ?? x.id;
       setLast(`${label} : ${x.type === 'button' ? (x.down ? tr('enfoncé', 'down') : tr('relâché', 'up')) : x.type === 'absolute' ? x.value : x.ticks}`);

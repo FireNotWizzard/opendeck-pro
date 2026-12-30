@@ -442,6 +442,14 @@ pub enum Request {
         #[serde(default)]
         value: u8,
     },
+    /// Branche un contrôleur MIDI simulé de ce nom, ou le débranche : essais sans matériel.
+    HwPlug {
+        name: Option<String>,
+    },
+    /// Messages envoyés par le contrôleur simulé ; rend ceux que l'application lui a renvoyés.
+    HwMidi {
+        bytes: Vec<[u8; 3]>,
+    },
     HwRescan,
     /// Lit un profil OpenDeck ou un fichier de contrôleur Mixxx, sans l'enregistrer.
     ProfileRead {
@@ -825,6 +833,18 @@ impl App {
             R::HwSim { input } => self.hub_ok(HubCmd::Sim(input)),
             R::HwLamp { device, source, value } => {
                 self.hub_ok(HubCmd::Lamp { device, light: source.map(|s| (s, value)) })
+            }
+            R::HwPlug { name } => {
+                *self.plug.lock() = None;
+                let new = name.and_then(|n| self.plug_controller(&n));
+                *self.plug.lock() = new;
+                unit
+            }
+            R::HwMidi { bytes } => {
+                let g = self.plug.lock();
+                let p = g.as_ref().ok_or("aucun contrôleur simulé")?;
+                bytes.into_iter().for_each(|b| p.send(b));
+                ok(p.received())
             }
             R::HwRescan => self.hub_ok(HubCmd::Rescan),
             R::ProfileRead { text, path } => ok(read_profile(text, path)?),

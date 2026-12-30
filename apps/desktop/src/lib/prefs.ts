@@ -5,7 +5,7 @@ import type { SortKey } from './types';
 
 export type Layout = 'two' | 'four' | 'prep' | 'timeline' | 'pads' | 'stems' | 'diag';
 export type Dock = 'library' | 'fx' | 'sampler' | 'pattern' | 'jam' | 'assistant' | 'mic';
-export type PadMode = 'cue' | 'loops' | 'auto' | 'roll' | 'slicer' | 'jump' | 'pitch' | 'sampler' | 'stems';
+export type PadMode = 'cue' | 'loops' | 'auto' | 'roll' | 'slicer' | 'jump' | 'pitch' | 'sampler' | 'stems' | 'padfx';
 
 export const PALETTES = {
   signal: { fr: 'Signal', en: 'Signal', colors: ['#4da3ff', '#ffb224', '#35d0a5', '#c08bff'] },

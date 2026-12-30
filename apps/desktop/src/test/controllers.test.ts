@@ -9,7 +9,7 @@ vi.mock('../lib/transport', () => ({ native: false, call: vi.fn(() => Promise.re
 
 const blank = emptyProfile({ name: 'Boîte', usb: null });
 const note = (channel: number, number: number): Learned => ({ source: { type: 'note', channel, number }, kind: { type: 'button', invert: false } });
-const cc = (channel: number, number: number): Learned => ({ source: { type: 'cc', channel, number }, kind: { type: 'absolute', curve: 'linear', invert: false, softTakeover: true } });
+const cc = (channel: number, number: number): Learned => ({ source: { type: 'cc', channel, number }, kind: { type: 'absolute', curve: 'linear', invert: false, takeover: null } });
 const wheel = (channel: number, number: number): Learned => ({ source: { type: 'cc', channel, number }, kind: { type: 'relative', encoder: 'offset64', step: 0.01 } });
 const build = (...all: [Act, Learned][]): Profile => all.reduce((p, [a, l]) => bind(p, a, l), blank);
 

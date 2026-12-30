@@ -131,3 +131,59 @@ test('le serveur local refuse les autres sites', async ({ server }) => {
   expect((await post({ 'Content-Type': 'application/json', Origin: 'https://exemple.test' })).status).toBe(403);
   expect((await post({ 'Content-Type': 'text/plain' })).status).toBe(415);
 });
+
+test('Inpulse 200 MK2 : flèches, moniteur et test des boutons et des voyants', async ({ app, server }) => {
+  const name = 'DJControl Inpulse 200 Mk2';
+  const midi = (...bytes: [number, number, number][]) => server.call<number[][]>('hwMidi', { bytes });
+  await server.call('hwPlug', { name });
+  await expect.poll(async () => (await server.state()).app.hardware.devices.find((d) => d.name === name)?.support).toBe('builtin');
+
+  // Deux morceaux au tempo différent, le premier joue : le deck 2 montre quoi faire.
+  const [a, b] = await server.tracks();
+  await server.call('load', { deck: 0, id: a?.id });
+  await server.call('load', { deck: 1, id: b?.id });
+  await midi([0x91, 7, 127], [0x91, 7, 0]);
+  await expect(deck(app, 1)).toContainText('MASTER');
+  await expect(app.getByTestId('guide-1')).toBeVisible();
+  await expect(app.getByTestId('guide-1')).toHaveAttribute('aria-label', /Ralentir|Accélérer/);
+  await app.screenshot({ path: 'test-results/guide.png' });
+  // Le bouton du contrôleur coupe le guide partout.
+  await midi([0x90, 1, 127], [0x90, 1, 0]);
+  await expect(app.getByTestId('guide-1')).toBeHidden();
+  await app.getByTestId('guide-toggle').click();
+  await expect(app.getByTestId('guide-1')).toBeVisible();
+  // Les boutons de mode du contrôleur changent les pads affichés.
+  await midi([0x92, 0x11, 127], [0x92, 0x11, 0]);
+  await expect(deck(app, 2).getByRole('button', { name: /^Pad 1 Echo/ })).toBeVisible();
+  await midi([0x91, 7, 127], [0x91, 7, 0]);
+
+  await layout(app, 'Diagnostic');
+  await app.getByText('Moniteur MIDI en direct').click();
+  const live = app.getByTestId('midi-monitor');
+  for (let v = 0; v < 128; v++) await midi([0xb1, 0, v], [0xb1, 32, v]);
+  await expect(live).toContainText('B1 00 7F');
+  await expect(live.locator('tr', { hasText: 'Volume' })).toContainText('100,0 %100,0 %suit');
+  await expect(live.locator('.midi-stats')).toContainText('0perdus');
+
+  await app.getByRole('button', { name: 'Tester les boutons et les voyants' }).click();
+  const bench = app.getByTestId('bench');
+  const line = (text: string) => bench.locator('.bench-row', { hasText: text }).first();
+  await expect(line('Deck 1 · CUE')).not.toHaveClass(/ok/);
+  await midi([0x91, 6, 127], [0x91, 6, 0]);
+  await expect(line('Deck 1 · CUE')).toHaveClass(/ok/);
+  // Un numéro qui diffère se corrige en montrant le bon bouton.
+  await line('Deck 1 · CUE').getByRole('button', { name: 'Corriger' }).click();
+  await expect(bench).toContainText('actionnez la bonne commande');
+  await expect.poll(async () => {
+    await midi([0x91, 0x40, 127], [0x91, 0x40, 0]);
+    return (await server.state()).app.settings.profiles[0]?.bindings.some((x) => x.action === 'cue' && x.deck === 0 && 'number' in x.source && x.source.number === 0x40);
+  }).toBe(true);
+  // Un voyant s'allume à la demande.
+  await midi();
+  await bench.getByRole('button', { name: 'Allumer Deck 1 · Flèche ralentir' }).first().click();
+  await expect.poll(async () => (await midi()).some((m) => m[0] === 0x91 && m[1] === 0x1e && m[2] === 127)).toBe(true);
+  await app.screenshot({ path: 'test-results/bench.png' });
+  await bench.getByRole('button', { name: 'Fermer' }).click();
+  await server.call('hwPlug', { name: null });
+  await server.call('settings', { patch: { profiles: [] } });
+});

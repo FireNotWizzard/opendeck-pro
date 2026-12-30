@@ -138,3 +138,15 @@
 - Zone de notification : version claire ou sombre selon la barre des tâches.
 - Preuve : `icons.test.ts` relit chaque fichier et chaque couche `.ico` et `.icns`, coins transparents, dessin ≥ 80 %.
   À confirmer à l'œil sur Windows et macOS.
+
+### C. Inpulse 200 MK2, faders et guide de calage (terminée côté logiciel)
+- **Faders gelés, cause trouvée** : la reprise comparait chaque geste à une copie en retard de l'état, l'octet de poids fort
+  attendait l'octet fin, et le chemin passait par des verrous. Les contrôleurs écrivent maintenant directement dans des cases
+  atomiques lues par le thread audio (`audio-engine/src/direct.rs`), et l'application ne fait que suivre.
+- Reprise **Immédiat**, **Croisement** ou **Relatif**, sur 7 ou 14 bits ; filtre des appuis en double.
+- Profil complet de l'Inpulse 200 MK2 : [docs/HARDWARE_INPULSE_200_MK2.md](docs/HARDWARE_INPULSE_200_MK2.md).
+- Guide de calage pour les quatre decks et tous les contrôleurs, à l'écran et sur les flèches (`app-core/src/guide.rs`).
+- Effets tenus au pad, huit par deck, chacun au choix. Moniteur MIDI et banc de test dans Diagnostic.
+- Preuves : 17 000 messages d'affilée sans perte ni écart, butées exactes en trois sauts ou en 128 pas, 1 000 messages par
+  seconde pendant la lecture avec l'interface limitée à 60 images par seconde, aucune allocation dans le thread audio, et un
+  parcours complet dans Chromium. Jamais essayé sur le vrai contrôleur.

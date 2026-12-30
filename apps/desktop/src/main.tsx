@@ -1,7 +1,7 @@
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
 import { Visuals } from './views/Visuals';
-import { watchControllers } from './lib/plug';
+import { watchControllers, watchGestures } from './lib/plug';
 import { boot } from './lib/store';
 import './styles.css';
 import './controllers.css';
@@ -17,7 +17,10 @@ window.addEventListener('contextmenu', (e) => {
 const visuals = new URLSearchParams(location.search).get('view') === 'visuals';
 const start = () => boot().then(() => {
   createRoot(root).render(visuals ? <Visuals /> : <App />);
-  if (!visuals) watchControllers();
+  if (!visuals) {
+    watchControllers();
+    watchGestures();
+  }
 });
 start().catch((e: unknown) => {
   const box = document.createElement('div');

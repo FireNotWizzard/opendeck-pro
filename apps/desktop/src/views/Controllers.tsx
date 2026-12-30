@@ -4,21 +4,18 @@ import { emptyProfile, profileOf, soundCard } from '../lib/controllers';
 import { useAsync } from '../lib/hooks';
 import { num, tr } from '../lib/i18n';
 import { confirm, fail, menuUnder, pick, prompt, toast, type MenuItem } from '../lib/overlay';
+import { storeProfile } from '../lib/plug';
 import { appState, catalog, patchSettings, run, useApp, useSettings } from '../lib/store';
 import { call } from '../lib/transport';
 import type { DeviceInfo, HwDevice, Mk2Config, Profile } from '../lib/types';
-import { Btn, Empty, Field, Row, Switch } from '../ui/controls';
+import { Btn, Empty, Field, Row, Seg, Switch } from '../ui/controls';
+import { openBench } from './Bench';
 import { openWizard } from './Console';
 import { Guide } from './Guide';
-import { ProfileEditor } from './Mapping';
+import { ProfileEditor, TAKEOVER } from './Mapping';
 
 type View = { at: 'list' } | { at: 'edit'; name: string } | { at: 'guide'; name: string; device: HwDevice };
 
-/** Enregistre un profil à la place de celui du même nom. */
-const store = (p: Profile) => {
-  const all = appState().settings.profiles;
-  return patchSettings({ profiles: all.some((x) => x.name === p.name) ? all.map((x) => (x.name === p.name ? p : x)) : [...all, p] });
-};
 const unique = (name: string) => {
   const used = new Set(appState().settings.profiles.map((p) => p.name));
   let n = name;
@@ -30,7 +27,7 @@ const unique = (name: string) => {
 export function ControllersPage() {
   const [view, setView] = useState<View>({ at: 'list' });
   const profiles = useSettings((s) => s.profiles);
-  const save = useCallback((p: Profile) => void store(p), []);
+  const save = useCallback((p: Profile) => void storeProfile(p), []);
   const back = () => setView({ at: 'list' });
 
   if (view.at !== 'list') {
@@ -64,7 +61,7 @@ function List({ open }: { open: (v: View) => void }) {
     try {
       const given = await call<Profile | null>({ op: 'hwProfile', name: d.profile ?? '' });
       const p = { ...(given ?? emptyProfile(d)), name: unique(given?.name ?? d.name) };
-      await store(p);
+      await storeProfile(p);
       open({ at: 'edit', name: p.name });
     } catch (e) {
       fail(e);
@@ -79,7 +76,7 @@ function List({ open }: { open: (v: View) => void }) {
       const waiting = devices.filter((x) => x.connected && x.support === 'none');
       const to = d ?? (waiting.length === 1 && !devices.some((x) => profileOf(x, [r.profile])) ? waiting[0] : undefined);
       const p = { ...r.profile, ...(to ? { ...(to.usb ? { usb: to.usb } : { ports: [to.name] }) } : {}), name: unique(r.profile.name || to?.name || tr('Profil importé', 'Imported profile')) };
-      await store(p);
+      await storeProfile(p);
       toast(r.skipped ? 'info' : 'success', r.skipped
         ? tr(`${p.bindings.length} commandes reprises. ${r.skipped} autres dépendent d’un script propre à Mixxx : l’assistant peut les compléter.`, `${p.bindings.length} controls imported. ${r.skipped} more rely on a Mixxx-only script: the assistant can fill them in.`)
         : tr(`${p.bindings.length} commandes reprises`, `${p.bindings.length} controls imported`));
@@ -93,7 +90,7 @@ function List({ open }: { open: (v: View) => void }) {
     ...(d ? [{ label: tr('Tout reprendre depuis le début', 'Start over'), run: () => void confirm(tr('Tout reprendre ?', 'Start over?'), tr('Les commandes déjà associées seront oubliées.', 'Controls already mapped will be forgotten.'), tr('Tout reprendre', 'Start over')).then(async (ok) => {
       if (!ok) return;
       const q = { ...p, shift: null, bindings: [], leds: [], script: null };
-      await store(q);
+      await storeProfile(q);
       guide(d, q);
     }) }] : []),
     { label: tr('Renommer', 'Rename'), run: () => void prompt(tr('Nom', 'Name'), p.name).then((name) => {
@@ -135,6 +132,7 @@ function List({ open }: { open: (v: View) => void }) {
                 {d.support === 'none' && <Btn onClick={() => void read(d)}>{tr('Depuis un fichier', 'From a file')}</Btn>}
                 {own && <Btn onClick={() => setup(d)}>{own.bindings.length ? tr('Compléter', 'Complete') : tr('Configurer', 'Set up')}</Btn>}
                 {own && <button type="button" className="icon" aria-label={tr('Autres actions', 'More actions')} onClick={(e) => more(e.currentTarget, own, d)}><MoreHorizontal size={16} /></button>}
+                {d.connected && (d.support === 'builtin' || d.support === 'user') && <Btn onClick={() => openBench(d.name)}>{tr('Tester et corriger', 'Test and fix')}</Btn>}
                 {d.support === 'builtin' && <Btn onClick={() => void customize(d)}>{tr('Personnaliser', 'Customise')}</Btn>}
                 {d.support === 'driver' && <Btn onClick={openWizard}>{tr('Tester et calibrer', 'Test and calibrate')}</Btn>}
                 {d.support === 'driver' && d.transport !== 'hid' && <Btn onClick={() => setup(d)}>{tr('Faire mon réglage', 'Make my own mapping')}</Btn>}
@@ -153,10 +151,11 @@ function List({ open }: { open: (v: View) => void }) {
       {help && <Missing known={profiles} onPick={(d) => {
         const p = profileOf(d, profiles) ?? { ...emptyProfile(d), name: unique(d.name) };
         // L'appareil n'est ouvert qu'une fois désigné ici : le profil, même vide, sert d'accord.
-        void store(p).then(() => guide(d, p));
+        void storeProfile(p).then(() => guide(d, p));
       }} />}
       {away.length > 0 && <h3>{tr('Autres réglages enregistrés', 'Other saved mappings')}</h3>}
       {away.map((p) => <div className="device" key={p.name}><span className="grow">{p.name}<small>{tr(`${num(p.bindings.length)} commandes, contrôleur débranché`, `${num(p.bindings.length)} controls, controller unplugged`)}</small></span><button type="button" className="icon" aria-label={tr(`Actions sur ${p.name}`, `Actions on ${p.name}`)} onClick={(e) => more(e.currentTarget, p)}><MoreHorizontal size={16} /></button></div>)}
+      <Behaviour />
       {driver && <Tuning name={driver.name} />}
       <h3>{tr('Reconnus dès le branchement', 'Recognised as soon as you plug them in')}</h3>
       <div className="ctl-models">{[...new Set(models.map((m) => m.maker))].map((maker) => <div key={maker}><b>{maker}</b><span>{models.filter((m) => m.maker === maker).map((m) => m.name).join(', ')}</span></div>)}</div>
@@ -206,6 +205,25 @@ function Missing({ known, onPick }: { known: Profile[]; onPick: (d: HwDevice) =>
   );
 }
 
+/** Réglages communs à tous les contrôleurs. */
+function Behaviour() {
+  const c = useSettings((s) => s.controllers);
+  const set = (p: Partial<typeof c>) => void patchSettings({ controllers: p });
+  const hints = {
+    jump: tr('Le réglage suit tout de suite la position du fader. Rien ne se bloque jamais.', 'The setting follows the fader at once. Nothing ever gets stuck.'),
+    cross: tr('Le fader n’agit qu’après être passé par la valeur affichée : aucun saut de son.', 'The fader only acts once it has passed the displayed value: no jump in sound.'),
+    relative: tr('Le mouvement du fader s’ajoute à la valeur affichée.', 'Fader movement is added to the displayed value.'),
+  };
+  return (
+    <>
+      <h3>{tr('Comportement', 'Behaviour')}</h3>
+      <Row label={tr('Reprise des faders', 'Fader takeover')} hint={hints[c.takeover]}><Seg label={tr('Reprise des faders', 'Fader takeover')} value={c.takeover} options={TAKEOVER()} onChange={(takeover) => set({ takeover })} /></Row>
+      <Row label={tr('Guide de calage', 'Beatmatch guide')} hint={tr('Flèches pour régler le tempo et le plateau, à l’écran et sur le contrôleur.', 'Arrows for tempo and platter, on screen and on the controller.')}><Switch on={c.guide} onChange={(guide) => set({ guide })} label={tr('Actif', 'On')} /></Row>
+      <Row label={tr('Ignorer les appuis en double', 'Ignore double presses')} hint={tr('En millisecondes. Certains contrôleurs envoient deux fois le même appui. 0 : aucun filtre.', 'In milliseconds. Some controllers send the same press twice. 0: no filter.')}><Field type="number" min={0} max={100} width={90} label={tr('Ignorer les appuis en double', 'Ignore double presses')} value={c.doubleMs} onCommit={(v) => Number(v) >= 0 && set({ doubleMs: Math.min(100, Math.round(Number(v))) })} /></Row>
+    </>
+  );
+}
+
 /** Réglage fin des contrôleurs qui ont un pilote dédié. */
 function Tuning({ name }: { name: string }) {
   const m = useSettings((s) => s.mk2);
@@ -228,7 +246,6 @@ function Tuning({ name }: { name: string }) {
       {n('autoLoop', tr('Boucle automatique', 'Auto loop'), tr('En temps', 'In beats'), 0.25, 64, 0.25)}
       {n('longPressMs', tr('Appui long', 'Long press'), tr('Millisecondes', 'Milliseconds'), 200, 2000)}
       <Row label="Crossfader"><Switch on={m.crossfaderReverse} onChange={(crossfaderReverse) => set({ crossfaderReverse })} label={tr('Inversé (hamster)', 'Reversed (hamster)')} /></Row>
-      <Row label={tr('Reprise douce', 'Soft takeover')} hint={tr('Un potentiomètre n’agit qu’après avoir rejoint la valeur affichée.', 'A knob only acts once it reaches the displayed value.')}><Switch on={m.softTakeover} onChange={(softTakeover) => set({ softTakeover })} label={tr('Active', 'On')} /></Row>
     </details>
   );
 }

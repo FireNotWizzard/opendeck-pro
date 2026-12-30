@@ -65,7 +65,9 @@ export type FxCmd =
   | { t: 'load'; bus: BusId; slot: number; setup: FxSetup }
   | { t: 'enable'; bus: BusId; slot: number; on: boolean }
   | { t: 'wet' | 'beats'; bus: BusId; slot: number; value: number }
-  | { t: 'param'; bus: BusId; slot: number; index: number; value: number };
+  | { t: 'param'; bus: BusId; slot: number; index: number; value: number }
+  | { t: 'pad'; deck: number; index: number; on: boolean }
+  | { t: 'padSetup'; index: number; setup: FxSetup };
 
 export type SampleMode = 'oneShot' | 'gate' | 'loop';
 export type SamplerCmd =
@@ -153,6 +155,20 @@ export interface DeckState {
   dvsSpeed: number;
   slicerSlice: number;
   stretching: boolean;
+  /** Pads d'effet tenus, un bit chacun. */
+  padFx: number;
+}
+
+/** Guide de calage d'un deck, calculé par le cœur. */
+export interface DeckGuide {
+  /** 1 = ralentir, -1 = accélérer. */
+  tempo: number;
+  /** 1 = en retard, pousser ; -1 = en avance, retenir. */
+  beat: number;
+  bpmDiff: number | null;
+  offset: number | null;
+  /** 1 = moins de 30 s, 2 = moins de 15 s. */
+  ending: number;
 }
 
 export interface EngineState {
@@ -190,6 +206,10 @@ export interface EngineState {
   dspPeak: number;
   bufferFrames: number;
   droppedCmds: number;
+  /** Attente du dernier pad avant son calcul, et la pire, en millisecondes. */
+  triggerMs: number;
+  triggerPeakMs: number;
+  guide: DeckGuide[];
   previewSec: number | null;
   /** 0 = éteint, 1 = casque, 2 = salle. */
   metronome: number;
@@ -296,6 +316,7 @@ export interface JamPrefs {
 }
 export interface Mirror {
   fx: { setup: FxSetup; on: boolean }[][];
+  padFx: FxSetup[];
   slots: SlotPrefs[][];
   bank: number;
   quantize: number;
@@ -380,7 +401,6 @@ export interface Mk2Config {
   scratchReleaseMs: number;
   pitchTicks: number;
   crossfaderReverse: boolean;
-  softTakeover: boolean;
   beatJump: number;
   autoLoop: number;
   longPressMs: number;
@@ -390,6 +410,7 @@ export type ControlSource =
   | { type: 'note' | 'cc' | 'cc14'; channel: number; number: number }
   | { type: 'pitchBend'; channel: number }
   | { type: 'hid'; report: number; bit: number; size: number; max: number };
+export type Takeover = 'jump' | 'cross' | 'relative';
 export type CurveKind = 'linear' | 'slow' | 'fast' | 'sCurve';
 export type ControlKind = { type: string; [k: string]: unknown };
 export interface Binding {
@@ -413,6 +434,19 @@ export interface Profile {
   bindings: Binding[];
   leds: ({ action: string; target: ControlSource; on?: number; off?: number } & Partial<Binding>)[];
   script: string | null;
+  /** Canal utilisé quand Shift est tenu, pads annoncés deux fois, messages de départ : repris tels quels. */
+  layers?: unknown[];
+  samePad?: unknown[];
+  init?: number[][];
+}
+/** Une image du moniteur MIDI. */
+export interface MonitorFrame {
+  lines: { device: string; bytes: number[] }[];
+  hidden: number;
+  rate: number;
+  received: number;
+  queue: number;
+  controls: ({ device: string; source: ControlSource; raw: number; dsp: number | null; waiting: boolean } & Omit<Binding, 'source' | 'kind'>)[];
 }
 export interface HwDevice {
   name: string;
@@ -459,6 +493,7 @@ export interface Settings {
     outputs: OutSource[];
     inputs: InSource[];
   };
+  controllers: { takeover: Takeover; doubleMs: number; guide: boolean };
   mk2: Mk2Config;
   profiles: Profile[];
   library: {
@@ -743,8 +778,8 @@ export type AppEvent =
   | { type: 'app'; state: AppState }
   | { type: 'toast'; level: 'info' | 'success' | 'warning' | 'error'; text: string }
   | { type: 'library' }
-  | { type: 'ui'; action: 'browse' | 'pane' | 'load' | 'enter'; deck: number | null; value: number }
+  | { type: 'ui'; action: 'browse' | 'pane' | 'load' | 'enter' | 'padMode' | 'suggest' | 'prepare'; deck: number | null; value: number }
   | { type: 'learned'; device: string; usb: string | null; source: ControlSource; kind: ControlKind }
-  | { type: 'raw'; device: string; bytes: number[] }
+  | { type: 'monitor'; frame: MonitorFrame }
   | { type: 'sim'; state: { values: Record<string, number>; leds: Record<string, boolean> } }
   | { type: 'job'; job: Job };

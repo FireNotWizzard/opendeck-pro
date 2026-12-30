@@ -353,7 +353,7 @@ export function Library({ prep }: { prep?: boolean }) {
       if (e.action === 'browse') step(Math.sign(e.value) * Math.max(1, Math.round(Math.abs(e.value))));
       else if (e.action === 'pane') setPane(e.value < 0 ? 'tree' : 'list');
       else if (e.action === 'enter') setPane((p) => (p === 'tree' ? 'list' : 'tree'));
-      else {
+      else if (e.action === 'load') {
         const t = useStore.getState().selected[0];
         if (t && e.deck !== null) void load(e.deck, t.id);
       }

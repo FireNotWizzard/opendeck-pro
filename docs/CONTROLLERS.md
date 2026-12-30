@@ -13,7 +13,7 @@ une fois. Tout se passe dans **Réglages, Contrôleurs**.
 | Fabricant | Modèles |
 |---|---|
 | Pioneer DJ | DDJ-FLX4, DDJ-400, DDJ-200, DDJ-SB3 |
-| Hercules | DJControl Inpulse 200, 300 et 500, [DJ Console Mk2](controllers/hercules-dj-console-mk2.md) |
+| Hercules | DJControl Inpulse 200, [Inpulse 200 MK2](HARDWARE_INPULSE_200_MK2.md), 300 et 500, [DJ Console Mk2](controllers/hercules-dj-console-mk2.md) |
 
 > **État honnête.** Ces réglages ont été écrits d'après les listes de messages publiées par les fabricants, et vérifiés
 > contre un simulateur. Aucun n'a encore été essayé sur le vrai appareil. Si une commande ne répond pas ou agit à
@@ -40,6 +40,14 @@ pas deviner.
 fonctions que Mixxx confie à un script (souvent les jogs et les pads) ne sont pas reprises. L'application dit
 combien il en manque, et l'assistant les complète. Ces fichiers ne sont pas fournis ici : ils sont sous GPL, OpenDeck Pro
 est sous MIT.
+
+### Tester et corriger
+**Tester et corriger**, sur la ligne du contrôleur, ouvre un banc de test : chaque commande se coche quand vous l'actionnez,
+chaque voyant s'allume à la demande, et un numéro faux se remplace en un clic. La musique n'est pas touchée pendant le test.
+
+### Reprise des faders
+Quand la position d'un fader ne correspond pas à la valeur affichée, **Immédiat** (par défaut) suit le fader, **Croisement**
+attend qu'il passe par la valeur, **Relatif** ajoute son mouvement. Chaque commande peut avoir son propre choix.
 
 ### Corriger une seule commande
 **Voir et corriger chaque commande** ouvre la liste complète : cliquez une fonction, bougez la commande, c'est associé.
