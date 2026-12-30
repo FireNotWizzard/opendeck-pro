@@ -68,6 +68,10 @@ pub enum Action {
     ScratchMode {
         deck: u8,
     },
+    /// Relatif, en tours de plateau : recherche rapide dans le morceau.
+    Search {
+        deck: u8,
+    },
     Hotcue {
         deck: u8,
         index: u8,
@@ -132,6 +136,16 @@ pub enum Action {
         deck: u8,
         slot: u8,
     },
+    /// Effet qui dure tant que le pad est tenu.
+    PadFx {
+        deck: u8,
+        index: u8,
+    },
+    /// Mode choisi pour les pads du contrôleur (0 hot cues, 1 stems, 2 effets, 3 sampler) : l'écran suit.
+    PadMode {
+        deck: u8,
+        mode: u8,
+    },
     StemMute {
         deck: u8,
         stem: u8,
@@ -168,6 +182,30 @@ pub enum Action {
     BrowseUp,
     BrowseDown,
     BrowseEnter,
+    /// Morceaux qui vont avec ce qui joue.
+    Suggest,
+    /// Met le morceau choisi de côté pour plus tard.
+    Prepare,
+    /// Guide de calage au tempo, à l'écran et sur les flèches du contrôleur.
+    GuideToggle,
+
+    // Voyants seuls : ces fonctions ne se déclenchent pas.
+    /// Flèche de tempo : `up` = ralentir, sinon accélérer.
+    TempoArrow {
+        deck: u8,
+        up: bool,
+    },
+    /// Flèche de calage : `left` = en retard, pousser le plateau vers l'avant, sinon le retenir.
+    BeatArrow {
+        deck: u8,
+        left: bool,
+    },
+    /// Fader de tempo au neutre.
+    TempoZero {
+        deck: u8,
+    },
+    /// Allumé tant que l'application tourne.
+    Power,
 }
 
 /// Valeur produite par un contrôle, déjà mise à l'échelle.
@@ -202,52 +240,60 @@ impl ActionEvent {
     }
 }
 
-/// Ce que les contrôleurs doivent savoir de l'application : voyants et reprise en douceur.
+/// Position actuelle (0..1) des réglages continus, lue à l'instant du geste et jamais depuis une copie en retard.
+pub trait Targets: Send + Sync {
+    fn target(&self, a: Action) -> Option<f32>;
+}
+
+/// Aucun réglage connu : tout geste s'applique tel quel.
+impl Targets for () {
+    fn target(&self, _: Action) -> Option<f32> {
+        None
+    }
+}
+
+/// Ce que les contrôleurs doivent savoir de l'application pour leurs voyants.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct DeckView {
     pub loaded: bool,
     pub playing: bool,
-    /// Morceau chargé à l'arrêt : le voyant PLAY invite à lancer.
+    /// Morceau chargé à l'arrêt, posé sur le point CUE.
     pub at_cue: bool,
-    pub ending: bool,
+    /// Fin du morceau : 0 = loin, 1 = moins de 30 s, 2 = moins de 15 s.
+    pub ending: u8,
     pub sync: bool,
+    pub leader: bool,
     pub keylock: bool,
     pub hotcues: u8,
     pub loop_active: bool,
     pub quantize: bool,
     pub slip: bool,
     pub fx: u8,
+    /// Pad d'effet tenu, un bit par pad.
+    pub pad_fx: u8,
     /// Bit 0 = grave, 1 = médium, 2 = aigu.
     pub kills: u8,
     pub pfl: bool,
-    pub fader: f32,
-    pub trim: f32,
-    pub eq: [f32; 3],
-    pub filter: f32,
+    /// Stems audibles ; zéro quand le morceau n'est pas séparé.
+    pub stems: u8,
+    /// Flèches du guide : 1 = ralentir, -1 = accélérer, 0 = éteintes.
+    pub tempo_arrow: i8,
+    /// 1 = en retard (flèche gauche), -1 = en avance (flèche droite), 0 = éteintes.
+    pub beat_arrow: i8,
+    pub tempo_zero: bool,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct AppView {
     pub decks: [DeckView; 4],
-    pub crossfader: f32,
-    pub master: f32,
     pub recording: bool,
-    /// Pulsation à 2 Hz calée sur le tempo maître, pour les clignotements.
+    pub automix: bool,
+    pub guide: bool,
+    /// Emplacements du sampler en lecture.
+    pub sampler: u16,
+    /// Première moitié de chaque temps du deck maître.
     pub blink: bool,
-}
-
-impl AppView {
-    /// Position actuelle (0..1) du paramètre visé par une action absolue.
-    pub fn current(&self, a: Action) -> Option<f32> {
-        let d = |i: u8| self.decks.get(i as usize);
-        Some(match a {
-            Action::Crossfader => self.crossfader,
-            Action::MasterGain => self.master,
-            Action::Fader { deck } => d(deck)?.fader,
-            Action::Trim { deck } => d(deck)?.trim,
-            Action::Filter { deck } => d(deck)?.filter,
-            Action::Eq { deck, band } => *d(deck)?.eq.get(band as usize)?,
-            _ => return None,
-        })
-    }
+    /// Alertes de fin de morceau : une et quatre pulsations par seconde.
+    pub slow: bool,
+    pub fast: bool,
 }

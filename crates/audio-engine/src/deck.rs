@@ -559,7 +559,7 @@ impl Deck {
             eq_s: [s(1.0); 3],
             color: ColorFx {
                 mode: ColorMode::Filter,
-                value: Smoothed::new(0.0, (sr * 0.02) as u32),
+                value: Smoothed::new(0.0, (sr * 0.008) as u32),
                 svf: [Svf::new(sr); 2],
                 rng: Rng::new(99),
                 tick: 0,
@@ -703,6 +703,11 @@ impl Deck {
             }
         }
         self.beat()
+    }
+
+    /// Réglage du fader de tempo, sans la synchro : 0 = vitesse d'origine.
+    pub fn own_tempo(&self) -> f32 {
+        (self.tempo - 1.0) as f32
     }
 
     pub fn synced(&self) -> bool {

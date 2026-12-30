@@ -16,6 +16,8 @@ pub enum BusId {
 
 pub const NUM_BUSES: usize = 11;
 pub const FX_SLOTS: usize = 3;
+/// Pads d'effet par deck.
+pub const PAD_FX: usize = 8;
 
 impl BusId {
     pub fn index(self) -> Option<usize> {
@@ -407,6 +409,17 @@ pub enum FxCmd {
         bus: BusId,
         slot: u8,
         value: f32,
+    },
+    /// Effet joué au pad : actif tant que le pad est tenu, après la chaîne du deck.
+    Pad {
+        deck: u8,
+        index: u8,
+        on: bool,
+    },
+    /// Choisit l'effet d'un pad, le même sur tous les decks.
+    PadSetup {
+        index: u8,
+        setup: crate::fx::FxSetup,
     },
 }
 

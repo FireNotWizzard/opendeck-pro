@@ -9,6 +9,7 @@ use rtrb::{Consumer, Producer, RingBuffer};
 
 use crate::commands::{DeckCmd, EngineCmd};
 use crate::deck::{LoadedTrack, RtEvent};
+use crate::direct::{Direct, HardwarePort, PORT_CAPACITY, Param, is_trigger, now_ns};
 use crate::engine::{CMD_CAPACITY, Engine, Msg};
 use crate::shared::{EngineState, Shared};
 
@@ -17,6 +18,7 @@ struct Inner {
     tx: Mutex<Producer<Msg>>,
     events: Mutex<Consumer<RtEvent>>,
     shared: Arc<Shared>,
+    direct: Arc<Direct>,
     next_load: AtomicU64,
     stop: AtomicBool,
 }
@@ -36,14 +38,18 @@ impl EngineHandle {
     /// Crée le moteur et sa poignée. Un fil dédié libère les morceaux déchargés.
     pub fn new(sample_rate: u32) -> (Engine, EngineHandle) {
         let shared = Arc::new(Shared::new(sample_rate));
+        let direct = Arc::new(Direct::default());
+        // Première lecture ici : le thread audio n'aura plus qu'à consulter l'horloge.
+        now_ns();
         let (tx, rx) = RingBuffer::new(CMD_CAPACITY);
         let (gtx, mut grx) = RingBuffer::<Msg>::new(CMD_CAPACITY);
         let (etx, erx) = RingBuffer::new(1_024);
-        let engine = Engine::build(sample_rate, shared.clone(), rx, gtx, etx);
+        let engine = Engine::build(sample_rate, shared.clone(), direct.clone(), rx, gtx, etx);
         let inner = Arc::new(Inner {
             tx: Mutex::new(tx),
             events: Mutex::new(erx),
             shared,
+            direct,
             next_load: AtomicU64::new(1),
             stop: AtomicBool::new(false),
         });
@@ -74,7 +80,26 @@ impl EngineHandle {
     }
 
     pub fn send(&self, cmd: impl Into<EngineCmd>) -> bool {
-        self.post(Msg::Cmd(cmd.into()))
+        let c = cmd.into();
+        if let Some((p, v)) = Param::of(&c) {
+            self.inner.direct.note(p, v);
+        }
+        if is_trigger(&c) {
+            self.inner.shared.stamp_trigger();
+        }
+        self.post(Msg::Cmd(c))
+    }
+
+    /// Ouvre l'entrée directe des contrôleurs. Une seule sert à la fois : la nouvelle remplace la précédente.
+    pub fn hardware_port(&self) -> HardwarePort {
+        let (tx, rx) = RingBuffer::new(PORT_CAPACITY);
+        self.post(Msg::Hardware(Some(Box::new(rx))));
+        HardwarePort::new(tx, self.inner.shared.clone(), self.inner.direct.clone())
+    }
+
+    /// Position demandée de chaque réglage continu.
+    pub fn direct(&self) -> &Arc<Direct> {
+        &self.inner.direct
     }
 
     /// Envoie une longue série sans saturer la file : attend que le moteur la consomme (une seconde au plus).

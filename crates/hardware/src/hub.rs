@@ -1,16 +1,19 @@
 //! Fil unique qui relie contrôleurs réels, simulateur, profils et application.
 
-use std::collections::HashMap;
-use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
+use std::collections::{HashMap, VecDeque};
+use std::sync::Arc;
+use std::sync::mpsc;
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
+// Sans verrou et sans limite : un message MIDI n'est ni perdu ni retardé, et la file se mesure.
+use crossbeam_channel::{Receiver, RecvTimeoutError, Sender, unbounded};
 use serde::{Deserialize, Serialize};
 
-use crate::action::{ActionEvent, AppView};
+use crate::action::{Action, ActionEvent, AppView, Targets};
 use crate::builtin;
 use crate::learn::{HidLearner, Learned, Learner, Need};
-use crate::mapping::{Mapper, MidiMsg, Profile, UsbId};
+use crate::mapping::{InputPrefs, Mapper, MidiMsg, Profile, Source, UsbId};
 use crate::mk2::{ButtonMode, Decoder, LedState, Mk2Config, Mk2Driver, Mk2Sim, SimInput, SimState, layout};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -26,6 +29,7 @@ pub enum HubCmd {
     View(Box<AppView>),
     Profiles(Vec<Profile>),
     Mk2(Mk2Config),
+    Prefs(InputPrefs),
     /// Démarre l'apprentissage d'une commande de la nature voulue, ou l'arrête.
     Learn(Option<Need>),
     /// Recopie les messages bruts reçus, pour l'écran de diagnostic.
@@ -33,6 +37,11 @@ pub enum HubCmd {
     /// Test de la console : les gestes sont lus sans agir sur les decks. Expire au bout de [`QUIET`] sans
     /// renouvellement : une fenêtre fermée brutalement ne doit pas laisser une console muette en plein set.
     Quiet(bool),
+    /// Allume un voyant de l'appareil nommé, pour le reconnaître. `None` rend la main à l'application.
+    Lamp {
+        device: String,
+        light: Option<(Source, u8)>,
+    },
     Simulator(Option<SimTransport>),
     Sim(SimInput),
     Rescan,
@@ -95,14 +104,91 @@ pub fn clean_name(port: &str) -> String {
     if s.trim().is_empty() { port.trim().to_string() } else { s.trim().to_string() }
 }
 
+/// Une image du moniteur MIDI. Le calcul du son ne passe jamais par ici : tout peut y être regroupé.
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MonitorFrame {
+    /// Derniers messages reçus depuis l'image précédente.
+    pub lines: Vec<RawLine>,
+    /// Messages reçus dans la même période mais non affichés, faute de place à l'écran.
+    pub hidden: u32,
+    /// Messages reçus pendant la dernière seconde.
+    pub rate: u32,
+    /// Total depuis l'ouverture du moniteur.
+    pub received: u64,
+    /// Plus longue file d'attente devant le fil des contrôleurs.
+    pub queue: u32,
+    pub controls: Vec<ControlState>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RawLine {
+    pub device: String,
+    pub bytes: Vec<u8>,
+}
+
+/// Position d'une commande et de son réglage, entre 0 et 1.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ControlState {
+    pub device: String,
+    pub source: Source,
+    #[serde(flatten)]
+    pub action: Action,
+    pub raw: f32,
+    /// Valeur lue dans le moteur.
+    pub dsp: Option<f32>,
+    /// La commande n'a pas encore rejoint le réglage.
+    pub waiting: bool,
+}
+
+const LINES: usize = 40;
+const FRAME: Duration = Duration::from_millis(16);
+
+#[derive(Default)]
+struct Monitor {
+    frame: MonitorFrame,
+    lines: VecDeque<RawLine>,
+    /// Messages par dixième de seconde.
+    history: VecDeque<(Instant, u32)>,
+    last: Option<Instant>,
+}
+
+impl Monitor {
+    fn count(&mut self, now: Instant) {
+        self.frame.received += 1;
+        match self.history.back_mut() {
+            Some((t, n)) if now - *t < Duration::from_millis(100) => *n += 1,
+            _ => self.history.push_back((now, 1)),
+        }
+    }
+
+    fn line(&mut self, l: RawLine) {
+        self.lines.push_back(l);
+        if self.lines.len() > LINES {
+            self.lines.pop_front();
+            self.frame.hidden += 1;
+        }
+    }
+
+    fn rate(&mut self, now: Instant) -> u32 {
+        while self.history.front().is_some_and(|(t, _)| now - *t > Duration::from_secs(1)) {
+            self.history.pop_front();
+        }
+        self.history.iter().map(|x| x.1).sum()
+    }
+}
+
 #[derive(Clone, Debug)]
 pub enum HwEvent {
     Action(ActionEvent),
+    /// Passage régulier, toutes les 5 ms environ.
+    Tick,
     Devices(Vec<DeviceStatus>),
     /// (appareil, commande apprise)
     Learned(DeviceStatus, Learned),
-    /// (appareil, octets)
-    Raw(String, Vec<u8>),
+    Monitor(Box<MonitorFrame>),
     Sim(SimState),
     /// Mode des boutons, mode vinyle et deck visé, par côté : pour l'affichage à l'écran.
     Mk2Mode([(ButtonMode, bool, u8); 2]),
@@ -113,7 +199,7 @@ pub(crate) enum In {
     Cmd(HubCmd),
     #[cfg_attr(not(feature = "native"), allow(dead_code))]
     Midi {
-        port: String,
+        port: Arc<str>,
         data: [u8; 3],
         len: usize,
     },
@@ -128,7 +214,7 @@ pub(crate) enum In {
     Opened {
         key: String,
         status: DeviceStatus,
-        out: Sender<Vec<u8>>,
+        out: mpsc::Sender<Vec<u8>>,
         link: Link,
     },
     #[cfg_attr(not(feature = "native"), allow(dead_code))]
@@ -158,8 +244,10 @@ struct Unit {
     link: Link,
     /// Dernier rapport HID de chaque numéro : sert de point de comparaison.
     reports: HashMap<u8, Vec<u8>>,
-    out: Option<Sender<Vec<u8>>>,
+    out: Option<mpsc::Sender<Vec<u8>>>,
     logic: Logic,
+    /// Un test de voyants est en cours : l'application ne touche plus à ceux-ci.
+    lamp: Option<Instant>,
 }
 
 enum Logic {
@@ -183,13 +271,14 @@ const QUIET: Duration = Duration::from_secs(60);
 
 impl Hub {
     /// `on_event` est appelé depuis le fil du hub : il doit rendre la main vite.
-    pub fn start(on_event: impl FnMut(HwEvent) + Send + 'static) -> std::io::Result<Self> {
-        let (tx, rx) = channel();
+    /// `knobs` donne la position actuelle des réglages, pour les modes de reprise.
+    pub fn start(knobs: Arc<dyn Targets>, on_event: impl FnMut(HwEvent) + Send + 'static) -> std::io::Result<Self> {
+        let (tx, rx) = unbounded();
         let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
         let s = stop.clone();
         let thread = std::thread::Builder::new()
             .name("odp-hardware".into())
-            .spawn(move || Worker::new(Box::new(on_event)).run(rx, &s))?;
+            .spawn(move || Worker::new(knobs, Box::new(on_event)).run(rx, &s))?;
         #[cfg(feature = "native")]
         let scan = crate::native::Scanner::start(tx.clone())
             .map_err(|e| tracing::warn!(error = %e, "recherche de contrôleurs indisponible"))
@@ -205,8 +294,8 @@ impl Hub {
 
     /// Appareils USB sans MIDI parmi lesquels l'utilisateur peut désigner son contrôleur.
     /// La réponse arrive plus tard : l'appelant n'a pas à garder le hub pendant la recherche.
-    pub fn hid_devices(&self) -> Receiver<Vec<HidInfo>> {
-        let (reply, answer) = channel();
+    pub fn hid_devices(&self) -> mpsc::Receiver<Vec<HidInfo>> {
+        let (reply, answer) = mpsc::channel();
         #[cfg(feature = "native")]
         if let Some(s) = &self.scan {
             s.list(reply);
@@ -214,6 +303,16 @@ impl Hub {
         }
         let _ = reply.send(vec![]);
         answer
+    }
+
+    /// Branche un port MIDI de ce nom, comme le ferait le système.
+    pub fn plug(&self, name: &str) -> Plug {
+        let (out, lights) = mpsc::channel();
+        let key: Arc<str> = format!("plug:{name}").into();
+        let status =
+            DeviceStatus { name: name.into(), transport: "midi".into(), connected: true, ..DeviceStatus::default() };
+        let _ = self.tx.send(In::Opened { key: key.to_string(), status, out, link: Link::Midi });
+        Plug { tx: self.tx.clone(), key, lights }
     }
 
     pub fn send(&self, c: HubCmd) {
@@ -229,6 +328,30 @@ impl Hub {
     }
 }
 
+/// Contrôleur branché par le code et non par USB : essais de bout en bout sans matériel.
+pub struct Plug {
+    tx: Sender<In>,
+    key: Arc<str>,
+    lights: mpsc::Receiver<Vec<u8>>,
+}
+
+impl Plug {
+    pub fn send(&self, b: [u8; 3]) {
+        let _ = self.tx.send(In::Midi { port: self.key.clone(), data: b, len: 3 });
+    }
+
+    /// Messages envoyés au contrôleur depuis le dernier appel.
+    pub fn received(&self) -> Vec<Vec<u8>> {
+        self.lights.try_iter().collect()
+    }
+}
+
+impl Drop for Plug {
+    fn drop(&mut self) {
+        let _ = self.tx.send(In::Closed { key: self.key.to_string() });
+    }
+}
+
 impl Drop for Hub {
     fn drop(&mut self) {
         self.stop.store(true, std::sync::atomic::Ordering::Release);
@@ -239,13 +362,15 @@ impl Drop for Hub {
 }
 
 struct Worker {
+    knobs: Arc<dyn Targets>,
+    prefs: InputPrefs,
     emit: Box<dyn FnMut(HwEvent) + Send>,
     units: HashMap<String, Unit>,
     profiles: Vec<Profile>,
     config: Mk2Config,
     view: AppView,
     learner: Option<(Learner, HidLearner, Instant)>,
-    monitor: bool,
+    monitor: Option<Box<Monitor>>,
     quiet: Option<Instant>,
     /// Dernier appareil manipulé pendant un apprentissage.
     touched: Option<String>,
@@ -255,15 +380,17 @@ struct Worker {
 }
 
 impl Worker {
-    fn new(emit: Box<dyn FnMut(HwEvent) + Send>) -> Self {
+    fn new(knobs: Arc<dyn Targets>, emit: Box<dyn FnMut(HwEvent) + Send>) -> Self {
         Self {
+            knobs,
+            prefs: InputPrefs::default(),
             emit,
             units: HashMap::new(),
             profiles: vec![],
             config: Mk2Config::default(),
             view: AppView::default(),
             learner: None,
-            monitor: false,
+            monitor: None,
             quiet: None,
             touched: None,
             sim: None,
@@ -281,13 +408,24 @@ impl Worker {
         while !stop.load(std::sync::atomic::Ordering::Acquire) {
             let wait = next.saturating_duration_since(Instant::now());
             match rx.recv_timeout(wait) {
-                Ok(m) => self.handle(m),
+                Ok(m) => {
+                    if let Some(x) = &mut self.monitor {
+                        x.frame.queue = x.frame.queue.max(rx.len() as u32 + 1);
+                    }
+                    self.handle(m);
+                }
                 Err(RecvTimeoutError::Timeout) => {}
-                Err(RecvTimeoutError::Disconnected) => return,
+                Err(RecvTimeoutError::Disconnected) => break,
             }
             if Instant::now() >= next {
                 next = Instant::now() + Duration::from_millis(5);
                 self.tick();
+            }
+        }
+        // Le contrôleur ne reste pas allumé comme si l'application tournait encore.
+        for u in self.units.values() {
+            if let (Logic::Mapped(m), Some(o)) = (&u.logic, &u.out) {
+                m.dark().into_iter().for_each(|f| drop(o.send(f.to_vec())));
             }
         }
     }
@@ -300,24 +438,72 @@ impl Worker {
     }
 
     /// Les octets sont signés du nom que l'utilisateur voit dans la liste des contrôleurs.
-    fn raw(&mut self, key: &str, bytes: Vec<u8>) {
-        let name = self.units.get(key).map_or_else(|| key.to_string(), |u| u.status.name.clone());
-        (self.emit)(HwEvent::Raw(name, bytes));
+    fn raw(&mut self, key: &str, bytes: &[u8]) {
+        let Some(m) = &mut self.monitor else { return };
+        m.count(Instant::now());
+        let device = self.units.get(key).map_or_else(|| key.to_string(), |u| u.status.name.clone());
+        m.line(RawLine { device, bytes: bytes[..bytes.len().min(64)].to_vec() });
+    }
+
+    /// Envoie au plus soixante images par seconde à l'interface, la dernière valeur de chaque commande l'emporte.
+    fn show(&mut self) {
+        let Some(m) = &mut self.monitor else { return };
+        let now = Instant::now();
+        if m.last.is_some_and(|t| now - t < FRAME) {
+            return;
+        }
+        let rate = m.rate(now);
+        let mut controls = vec![];
+        for u in self.units.values_mut() {
+            let Logic::Mapped(map) = &mut u.logic else { continue };
+            let Some(t) = &mut map.trace else { continue };
+            for (i, x) in std::mem::take(t) {
+                let b = &map.profile.bindings[i];
+                controls.push(ControlState {
+                    device: u.status.name.clone(),
+                    source: b.source,
+                    action: b.action,
+                    raw: x.raw,
+                    dsp: self.knobs.target(b.action),
+                    waiting: x.out.is_none(),
+                });
+            }
+        }
+        if m.lines.is_empty() && controls.is_empty() && rate == m.frame.rate {
+            return;
+        }
+        m.last = Some(now);
+        m.frame.rate = rate;
+        let frame = MonitorFrame { lines: m.lines.drain(..).collect(), controls, ..m.frame.clone() };
+        m.frame.hidden = 0;
+        (self.emit)(HwEvent::Monitor(Box::new(frame)));
+    }
+
+    /// Règle les interprètes sur les préférences et l'état du moniteur.
+    fn tune(&mut self) {
+        for u in self.units.values_mut() {
+            match &mut u.logic {
+                Logic::Mapped(m) => {
+                    m.prefs = self.prefs;
+                    if self.monitor.is_some() != m.trace.is_some() {
+                        m.trace = self.monitor.is_some().then(HashMap::new);
+                    }
+                }
+                Logic::Mk2 { driver, .. } => driver.takeover = self.prefs.takeover,
+                Logic::Unknown => {}
+            }
+        }
     }
 
     fn handle(&mut self, m: In) {
         match m {
             In::Cmd(c) => self.command(c),
             In::Midi { port, data, len } => {
-                if self.monitor {
-                    self.raw(&port, data[..len].to_vec());
-                }
+                self.raw(&port, &data[..len]);
                 self.midi(&port, &data[..len]);
             }
             In::Hid { key, data, numbered } => {
-                if self.monitor {
-                    self.raw(&key, data.clone());
-                }
+                self.raw(&key, &data);
                 self.hid(&key, &data, numbered);
             }
             In::Opened { key, status, out, link } => self.open(key, status, Some(out), link),
@@ -341,6 +527,7 @@ impl Worker {
                                     reports: HashMap::new(),
                                     out: None,
                                     logic: Logic::Unknown,
+                                    lamp: None,
                                 },
                             );
                         }
@@ -386,7 +573,7 @@ impl Worker {
         }
     }
 
-    fn open(&mut self, key: String, mut status: DeviceStatus, out: Option<Sender<Vec<u8>>>, link: Link) {
+    fn open(&mut self, key: String, mut status: DeviceStatus, out: Option<mpsc::Sender<Vec<u8>>>, link: Link) {
         let port = std::mem::take(&mut status.name);
         status.name = clean_name(&port);
         self.attach(key, status, port, out, link);
@@ -397,7 +584,7 @@ impl Worker {
         key: String,
         mut status: DeviceStatus,
         port: String,
-        out: Option<Sender<Vec<u8>>>,
+        out: Option<mpsc::Sender<Vec<u8>>>,
         link: Link,
     ) {
         let (logic, support) = self.logic_for(&status, &port, link);
@@ -411,8 +598,30 @@ impl Worker {
             // Demande au boîtier la position actuelle de ses potentiomètres.
             let _ = o.send(layout().midi.init.to_vec());
         }
-        self.units.insert(key, Unit { status, port, link, reports: HashMap::new(), out, logic });
+        if let (Logic::Mapped(m), Some(o)) = (&logic, &out) {
+            m.profile.init.iter().for_each(|x| drop(o.send(x.to_vec())));
+        }
+        self.units.insert(key, Unit { status, port, link, reports: HashMap::new(), out, logic, lamp: None });
+        self.tune();
         self.publish();
+    }
+
+    fn lamp(&mut self, device: &str, light: Option<(Source, u8)>) {
+        for u in self.units.values_mut().filter(|u| u.status.name == device) {
+            u.lamp = light.map(|_| Instant::now());
+            match light {
+                Some((s, v)) => {
+                    if let (Some(m), Some(o)) = (s.message(v), &u.out) {
+                        let _ = o.send(m.to_vec());
+                    }
+                }
+                None => {
+                    if let Logic::Mapped(m) = &mut u.logic {
+                        m.reset_leds();
+                    }
+                }
+            }
+        }
     }
 
     /// `port` absent : la commande vient du dernier appareil manipulé.
@@ -457,7 +666,15 @@ impl Worker {
             HubCmd::Learn(need) => {
                 self.learner = need.map(|n| (Learner::new(n), HidLearner::new(n), Instant::now()));
             }
-            HubCmd::Monitor(on) => self.monitor = on,
+            HubCmd::Prefs(p) => {
+                self.prefs = p;
+                self.tune();
+            }
+            HubCmd::Monitor(on) => {
+                self.monitor = on.then(Box::default);
+                self.tune();
+            }
+            HubCmd::Lamp { device, light } => self.lamp(&device, light),
             HubCmd::Quiet(on) => self.quiet = on.then(Instant::now),
             HubCmd::Simulator(t) => {
                 self.sim = t.map(|t| (Mk2Sim::new(), t));
@@ -490,18 +707,14 @@ impl Worker {
                         // Les contrôles absents du MIDI (joystick, Source) passent toujours en HID.
                         match (*t, midi) {
                             (SimTransport::Midi, Some(m)) => {
-                                if self.monitor {
-                                    self.raw(SIM, m.to_vec());
-                                }
+                                self.raw(SIM, &m);
                                 self.midi(SIM, &m);
                             }
                             (SimTransport::Midi, None) => {
                                 tracing::debug!("ce contrôle n'existe pas en MIDI");
                             }
                             (SimTransport::Hid, _) => {
-                                if self.monitor {
-                                    self.raw(SIM, report.clone());
-                                }
+                                self.raw(SIM, &report);
                                 self.hid(SIM, &report, true);
                             }
                         }
@@ -522,7 +735,7 @@ impl Worker {
 
     fn hid(&mut self, key: &str, data: &[u8], numbered: bool) {
         let now = self.now();
-        let view = self.view;
+        let knobs = self.knobs.clone();
         let (report, body) = match data {
             [id, body @ ..] if numbered => (*id, body),
             _ => (0, data),
@@ -546,10 +759,10 @@ impl Worker {
         match &mut u.logic {
             Logic::Mk2 { decoder, driver, .. } => {
                 for e in decoder.hid(data) {
-                    ev.extend(driver.event(&e, now, &view));
+                    ev.extend(driver.event(&e, now, &*knobs));
                 }
             }
-            Logic::Mapped(m) => ev = m.hid(report, body, old.as_deref(), &view),
+            Logic::Mapped(m) => ev = m.hid(report, body, old.as_deref(), &*knobs),
             Logic::Unknown => {}
         }
         self.act(ev);
@@ -567,29 +780,38 @@ impl Worker {
             return;
         }
         let now = self.now();
-        let view = self.view;
+        let knobs = self.knobs.clone();
         // Si le Mk2 est déjà lu en HID, son port MIDI répéterait chaque geste.
         let hid_mk2 = self.units.iter().any(|(k, u)| k != SIM && matches!(u.logic, Logic::Mk2 { midi: false, .. }));
         let mut ev = vec![];
         match self.units.get_mut(port).map(|u| &mut u.logic) {
             Some(Logic::Mk2 { decoder, driver, .. }) if port == SIM || !hid_mk2 => {
                 if let Some(e) = decoder.midi(m) {
-                    ev = driver.event(&e, now, &view);
+                    ev = driver.event(&e, now, &*knobs);
                 }
             }
-            Some(Logic::Mapped(map)) => ev = map.midi(m, &view),
+            Some(Logic::Mapped(map)) => ev = map.midi(m, &*knobs),
             _ => {}
         }
         self.act(ev);
     }
 
     fn tick(&mut self) {
+        (self.emit)(HwEvent::Tick);
+        self.show();
         let now = self.now();
         let mut ev = vec![];
         let mut sim_out: Vec<Vec<u8>> = vec![];
         let mut mode = None;
         for (k, u) in &mut self.units {
             let mut frames: Vec<Vec<u8>> = vec![];
+            // Un test de voyants abandonné ne laisse pas le contrôleur figé.
+            if u.lamp.is_some_and(|t| t.elapsed() > QUIET) {
+                u.lamp = None;
+                if let Logic::Mapped(m) = &mut u.logic {
+                    m.reset_leds();
+                }
+            }
             match &mut u.logic {
                 Logic::Mk2 { driver, leds, midi, .. } => {
                     ev.extend(driver.tick(now));
@@ -606,7 +828,9 @@ impl Worker {
                 }
                 Logic::Mapped(m) => {
                     ev.extend(m.tick());
-                    frames.extend(m.leds(&self.view).into_iter().map(|m| m.to_vec()));
+                    if u.lamp.is_none() {
+                        frames.extend(m.leds(&self.view).into_iter().map(|m| m.to_vec()));
+                    }
                 }
                 Logic::Unknown => {}
             }
@@ -654,18 +878,21 @@ impl Worker {
 
 #[cfg(test)]
 mod tests {
-    use std::sync::mpsc::Receiver;
+    use std::sync::mpsc::{Receiver, channel};
 
     use super::*;
     use crate::action::{Action, Value};
-    use crate::mapping::{Binding, Kind, Source};
+    use crate::mapping::{Binding, Kind};
 
     /// Hub sans fil ni périphérique : on lui donne les messages qu'enverrait un vrai port.
     fn worker() -> (Worker, Receiver<HwEvent>) {
         let (tx, rx) = channel();
-        let w = Worker::new(Box::new(move |e| {
-            let _ = tx.send(e);
-        }));
+        let w = Worker::new(
+            Arc::new(()),
+            Box::new(move |e| {
+                let _ = tx.send(e);
+            }),
+        );
         (w, rx)
     }
 
@@ -764,7 +991,7 @@ mod tests {
 
         let fader = Binding {
             source: Source::Hid { report: 1, bit: 16, size: 8, max: 0 },
-            kind: Kind::Absolute { curve: Default::default(), invert: false, soft_takeover: false },
+            kind: Kind::Absolute { curve: Default::default(), invert: false, takeover: None },
             action: Action::Crossfader,
             shift: None,
         };

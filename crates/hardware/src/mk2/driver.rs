@@ -9,8 +9,8 @@ use std::collections::HashSet;
 use serde::{Deserialize, Serialize};
 
 use super::protocol::{LedState, Mk2Event};
-use crate::action::{Action, ActionEvent, AppView, Value};
-use crate::mapping::Takeover;
+use crate::action::{Action, ActionEvent, AppView, Targets, Value};
+use crate::mapping::{Takeover, TakeoverMode};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -49,7 +49,6 @@ pub struct Mk2Config {
     /// Crans de l'encodeur de pitch pour parcourir toute la plage.
     pub pitch_ticks: f32,
     pub crossfader_reverse: bool,
-    pub soft_takeover: bool,
     pub beat_jump: f64,
     pub auto_loop: f64,
     pub long_press_ms: u32,
@@ -65,7 +64,6 @@ impl Default for Mk2Config {
             scratch_release_ms: 110,
             pitch_ticks: 200.0,
             crossfader_reverse: false,
-            soft_takeover: true,
             beat_jump: 4.0,
             auto_loop: 4.0,
             long_press_ms: 400,
@@ -119,6 +117,7 @@ struct Side {
 
 pub struct Mk2Driver {
     pub config: Mk2Config,
+    pub takeover: TakeoverMode,
     sides: [Side; 2],
     held: HashSet<&'static str>,
     cross: Takeover,
@@ -139,6 +138,7 @@ impl Mk2Driver {
     pub fn new(config: Mk2Config) -> Self {
         Self {
             config: config.sanitized(),
+            takeover: TakeoverMode::default(),
             sides: Default::default(),
             held: HashSet::new(),
             cross: Takeover::default(),
@@ -166,12 +166,12 @@ impl Mk2Driver {
         self.held.contains(["a.source", "b.source"][side])
     }
 
-    pub fn event(&mut self, e: &Mk2Event, now_ms: u64, view: &AppView) -> Vec<ActionEvent> {
+    pub fn event(&mut self, e: &Mk2Event, now_ms: u64, knobs: &dyn Targets) -> Vec<ActionEvent> {
         self.now = self.now.max(now_ms);
         let mut out = vec![];
         match e {
             Mk2Event::Button { id, down } => self.button(id, *down, &mut out),
-            Mk2Event::Absolute { id, value } => self.absolute(id, *value, view, &mut out),
+            Mk2Event::Absolute { id, value } => self.absolute(id, *value, knobs, &mut out),
             Mk2Event::Relative { id, ticks } => self.relative(id, *ticks, &mut out),
         }
         out
@@ -290,15 +290,14 @@ impl Mk2Driver {
         side.takeover.iter_mut().for_each(Takeover::release);
     }
 
-    fn absolute(&mut self, id: &'static str, v: u8, view: &AppView, out: &mut Vec<ActionEvent>) {
+    fn absolute(&mut self, id: &'static str, v: u8, knobs: &dyn Targets, out: &mut Vec<ActionEvent>) {
         let x = v as f32 / 255.0;
-        let soft = self.config.soft_takeover;
+        let mode = self.takeover;
         match Self::split(id) {
             (None, "crossfader") => {
                 let x = if self.config.crossfader_reverse { 1.0 - x } else { x };
-                if self.cross.feed(x, view.current(Action::Crossfader).filter(|_| soft)) {
-                    out.push(ActionEvent::new(Action::Crossfader, Value::Abs(x)));
-                }
+                let a = Action::Crossfader;
+                out.extend(self.cross.feed(x, knobs.target(a), mode).map(|x| ActionEvent::new(a, Value::Abs(x))));
             }
             (None, "joyX") => self.joy[0] = v as i32 - 128,
             (None, "joyY") => self.joy[1] = v as i32 - 128,
@@ -320,9 +319,8 @@ impl Mk2Driver {
                     out.push(ActionEvent::new(Action::Filter { deck }, Value::Abs(x)));
                     return;
                 }
-                if self.sides[s].takeover[slot].feed(x, view.current(a).filter(|_| soft)) {
-                    out.push(ActionEvent::new(a, Value::Abs(x)));
-                }
+                let v = self.sides[s].takeover[slot].feed(x, knobs.target(a), mode);
+                out.extend(v.map(|x| ActionEvent::new(a, Value::Abs(x))));
             }
             _ => {}
         }
@@ -457,7 +455,7 @@ impl Mk2Driver {
             let ids = &IDS[s];
             l.set(ids[0], d.playing);
             // Clignotement matériel : morceau prêt à partir, ou fin imminente.
-            l.set(ids[7], d.loaded && (!d.playing || d.ending));
+            l.set(ids[7], d.loaded && (!d.playing || d.ending > 0));
             l.set(ids[1], d.loaded && d.at_cue);
             l.set(ids[2], d.sync);
             // Fixe = Master Tempo. En mode vinyle le voyant pulse pour rappeler que le jog scratche.

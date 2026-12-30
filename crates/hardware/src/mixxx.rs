@@ -319,7 +319,7 @@ fn binding(i: &Item, fine: &[Source]) -> Option<Binding> {
             _ => return None,
         },
         (Nature::Absolute { flip }, None) => {
-            let kind = Kind::Absolute { curve: Curve::Linear, invert: i.has("invert") != flip, soft_takeover: true };
+            let kind = Kind::Absolute { curve: Curve::Linear, invert: i.has("invert") != flip, takeover: None };
             match src {
                 Source::Cc { channel, number }
                     if number < 32 && fine.contains(&Source::Cc { channel, number: number + 32 }) =>
@@ -389,7 +389,7 @@ mod tests {
         assert_eq!(i.skipped, 2, "le script et le volume sur encodeur");
         let find = |a: A| i.profile.bindings.iter().find(|b| b.action == a).map(|b| (b.source, b.kind)).unwrap();
         assert_eq!(find(A::Play { deck: 0 }).0, Source::Note { channel: 0, number: 11 });
-        let abs = |invert| Kind::Absolute { curve: Curve::Linear, invert, soft_takeover: true };
+        let abs = |invert| Kind::Absolute { curve: Curve::Linear, invert, takeover: None };
         assert_eq!(find(A::Tempo { deck: 1 }), (Source::Cc14 { channel: 1, number: 0 }, abs(true)));
         assert_eq!(find(A::Eq { deck: 1, band: 2 }), (Source::Cc { channel: 1, number: 7 }, abs(true)));
         assert_eq!(find(A::Filter { deck: 0 }).1, abs(false));

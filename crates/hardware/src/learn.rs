@@ -60,7 +60,7 @@ impl Learner {
         let last = *self.seen.last()?;
         let src = last.source()?;
         let same: Vec<MidiMsg> = self.seen.iter().copied().filter(|m| m.source() == Some(src)).collect();
-        let abs = Kind::Absolute { curve: Default::default(), invert: false, soft_takeover: true };
+        let abs = Kind::Absolute { curve: Default::default(), invert: false, takeover: None };
         match src {
             Source::Note { .. } => {
                 // Appui et relâchement vus, ou geste terminé.
@@ -270,7 +270,7 @@ impl HidLearner {
             }
             None => at(bit, 8, top(v.iter().copied().max().unwrap_or(0) as u32)),
         };
-        Some(Learned { source, kind: Kind::Absolute { curve: Default::default(), invert: false, soft_takeover: true } })
+        Some(Learned { source, kind: Kind::Absolute { curve: Default::default(), invert: false, takeover: None } })
     }
 }
 

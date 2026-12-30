@@ -3920,6 +3920,7 @@ dependencies = [
 name = "opendeck-hardware"
 version = "0.1.0"
 dependencies = [
+ "crossbeam-channel",
  "hidapi",
  "midir",
  "quick-xml 0.43.0",

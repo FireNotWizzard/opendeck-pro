@@ -17,6 +17,7 @@ use opendeck_engine::pattern::{PATTERNS, STEPS, TRACKS};
 use opendeck_engine::synth::DRUM_NAMES;
 use opendeck_engine::timeline::{Project, TransitionStyle};
 use opendeck_hardware::hub::{HubCmd, SimTransport};
+use opendeck_hardware::mapping::Source;
 use opendeck_hardware::mk2::{SimInput, layout};
 use opendeck_hardware::{Need, builtin, mixxx as mixxx_map};
 use opendeck_library::health::FixField;
@@ -434,6 +435,13 @@ pub enum Request {
     HwSim {
         input: SimInput,
     },
+    /// Allume un voyant du contrôleur nommé ; sans `source`, rend la main à l'application.
+    HwLamp {
+        device: String,
+        source: Option<Source>,
+        #[serde(default)]
+        value: u8,
+    },
     HwRescan,
     /// Lit un profil OpenDeck ou un fichier de contrôleur Mixxx, sans l'enregistrer.
     ProfileRead {
@@ -815,6 +823,9 @@ impl App {
             R::HwSimulator { transport } => self.hub_ok(HubCmd::Simulator(transport)),
             R::HwSimState => Ok(self.hw.lock().sim.clone()),
             R::HwSim { input } => self.hub_ok(HubCmd::Sim(input)),
+            R::HwLamp { device, source, value } => {
+                self.hub_ok(HubCmd::Lamp { device, light: source.map(|s| (s, value)) })
+            }
             R::HwRescan => self.hub_ok(HubCmd::Rescan),
             R::ProfileRead { text, path } => ok(read_profile(text, path)?),
             R::Diagnostic => self.diagnostic(),

@@ -13,6 +13,7 @@ pub mod config;
 mod decks;
 pub mod diag;
 pub mod dmx;
+mod guide;
 mod hw;
 pub mod logs;
 mod mirror;
@@ -76,6 +77,10 @@ pub struct App {
     pub(crate) stems: stems::StemService,
     pub(crate) hub: Mutex<Option<Hub>>,
     pub(crate) hw: Mutex<hw::HwState>,
+    pub(crate) hw_later: Mutex<Option<std::sync::mpsc::Receiver<hw::Later>>>,
+    pub(crate) links: Arc<hw::Links>,
+    pub(crate) guide: Mutex<guide::BeatmatchGuideEngine>,
+    pub(crate) started: Instant,
     pub(crate) automix: Mutex<automix::Automix>,
     pub(crate) recording: Mutex<Option<record::Active>>,
     pub(crate) broadcast: Mutex<Option<broadcast::Broadcast>>,
@@ -135,6 +140,10 @@ impl App {
             analysis: Mutex::new(None),
             hub: Mutex::new(None),
             hw: Mutex::new(hw::HwState::default()),
+            hw_later: Mutex::new(None),
+            links: Arc::default(),
+            guide: Mutex::default(),
+            started: Instant::now(),
             automix: Mutex::new(automix::Automix::default()),
             recording: Mutex::new(None),
             broadcast: Mutex::new(None),
@@ -238,11 +247,13 @@ impl App {
 
     fn tick(self: &Arc<Self>, due: &mut Cadence) {
         self.poll_engine();
+        self.poll_hardware();
         self.poll_loads();
         let st = self.engine.state();
         self.automix_tick(&st);
         // Toutes les 20 ms : l'interface extrapole la position entre deux instantanés.
         if due.every(0, 20).is_some() {
+            self.guide.lock().update(&st);
             self.push_view(&st);
             self.push_engine(&st);
         }
@@ -270,11 +281,16 @@ impl App {
 
     /// Commande moteur venant de l'interface ou d'un contrôleur : mémorisée puis transmise.
     pub fn engine_cmd(&self, c: EngineCmd) -> Result<()> {
-        if self.mirror.lock().observe(&c) {
+        self.note_cmd(&c);
+        if self.engine.send(c) { Ok(()) } else { Err("le moteur audio est saturé".into()) }
+    }
+
+    /// Garde trace d'une commande pour l'interface et le prochain démarrage.
+    pub(crate) fn note_cmd(&self, c: &EngineCmd) {
+        if self.mirror.lock().observe(c) {
             self.touch();
         }
-        self.remember(&c);
-        if self.engine.send(c) { Ok(()) } else { Err("le moteur audio est saturé".into()) }
+        self.remember(c);
     }
 
     pub(crate) fn deck_cmd(&self, deck: usize, c: DeckCmd) {
@@ -351,6 +367,7 @@ impl App {
                 }
             }
         }
+        self.links.set_ranges(&new.decks.pitch_range);
         if new.library.workers != old.library.workers {
             self.start_analysis(new.library.workers);
         }
@@ -358,6 +375,9 @@ impl App {
             self.start_watch(&new);
         }
         if let Some(h) = &*self.hub.lock() {
+            if new.controllers.input != old.controllers.input {
+                h.send(HubCmd::Prefs(new.controllers.input));
+            }
             if new.mk2 != old.mk2 {
                 h.send(HubCmd::Mk2(new.mk2.clone()));
             }

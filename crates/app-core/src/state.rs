@@ -86,6 +86,7 @@ impl App {
             o.insert("previewSec".into(), json!(self.preview.lock().position()));
             o.insert("cpu".into(), json!(cpu.round()));
             o.insert("ramMb".into(), json!(ram));
+            o.insert("guide".into(), json!(self.guide.lock().decks()));
         }
         v
     }

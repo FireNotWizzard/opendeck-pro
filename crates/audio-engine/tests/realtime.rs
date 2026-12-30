@@ -14,6 +14,7 @@ use std::time::Instant;
 use opendeck_engine::buffer::TrackBuffer;
 use opendeck_engine::commands::*;
 use opendeck_engine::deck::LoadedTrack;
+use opendeck_engine::direct::{NUM_PARAMS, Param};
 use opendeck_engine::engine::Msg;
 use opendeck_engine::fx::{FxSetup, PRESETS};
 use opendeck_engine::grid::BeatGrid;
@@ -169,6 +170,15 @@ fn no_allocation_in_the_audio_callback() {
         h.send(FxCmd::Enable { bus, slot: (i % 3) as u8, on: true });
         m.run(&mut e, &mut out, 0.08);
     }
+    // Pads d'effet : tenus à plusieurs, réglés, lâchés.
+    for index in 0..8u8 {
+        h.send(FxCmd::PadSetup { index, setup: PRESETS[index as usize * 7].setup });
+        h.send(FxCmd::Pad { deck: index % 4, index, on: true });
+        h.send(FxCmd::Pad { deck: index % 4, index: (index + 1) % 8, on: true });
+        m.run(&mut e, &mut out, 0.05);
+        h.send(FxCmd::Pad { deck: index % 4, index, on: false });
+        h.send(FxCmd::Pad { deck: index % 4, index: (index + 1) % 8, on: false });
+    }
     // Toutes les familles de commandes pendant la lecture.
     use DeckCmd::*;
     let cmds = [
@@ -217,8 +227,14 @@ fn no_allocation_in_the_audio_callback() {
         CueUp,
         Play,
     ];
+    let mut port = h.hardware_port();
     for (i, c) in cmds.into_iter().enumerate() {
         h.deck(i % 4, c);
+        // Le même geste par la voie des contrôleurs, et tous les faders en mouvement.
+        port.push(EngineCmd::deck((i + 1) % 4, c));
+        for p in (0..NUM_PARAMS).filter_map(Param::from_index) {
+            port.set(p, (i % 5) as f32 * 0.1);
+        }
         h.send(SamplerCmd::Press { slot: (i % 16) as u8 });
         m.run(&mut e, &mut out, 0.04);
         while rec_rx.pop().is_ok() {}

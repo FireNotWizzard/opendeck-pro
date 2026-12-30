@@ -6,6 +6,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::Frame;
+use crate::commands::PAD_FX;
 use crate::dsp::filter::exp_freq;
 use crate::dsp::reverb::Reverb;
 use crate::dsp::{Biquad, BiquadCoef, Isolator3, Smoothed, Svf, SvfMode, sane_frame, soft_clip};
@@ -184,6 +185,12 @@ pub const PRESETS: &[FxPreset] = presets![
     ("backspin", "Backspin", "transition", Backspin, [0.6, 0.8, 0.5], 1.0, 2.0),
     ("backspin-fast", "Fast Backspin", "transition", Backspin, [1.0, 0.9, 0.7], 1.0, 1.0),
 ];
+
+/// Effets des huit pads avant tout choix de l'utilisateur, par ordre d'usage.
+pub fn pad_setups() -> [FxSetup; PAD_FX] {
+    ["echo-34", "hall", "masher-14", "flanger", "gate-18", "bitcrusher", "riser-short", "brake"]
+        .map(|id| PRESETS.iter().find(|p| p.id == id).map(|p| p.setup).unwrap_or_default())
+}
 
 /// Contexte rythmique d'un sous-bloc.
 #[derive(Clone, Copy, Debug)]
@@ -881,6 +888,61 @@ impl FxChain {
     }
 }
 
+/// Effet joué au pad. Un seul sonne à la fois : le dernier pad enfoncé.
+pub struct PadUnit {
+    unit: FxUnit,
+    /// Pads tenus, du plus ancien au plus récent.
+    held: [u8; PAD_FX],
+    count: usize,
+}
+
+impl PadUnit {
+    pub fn new(sr: f32) -> Self {
+        Self { unit: FxUnit::new(sr), held: [0; PAD_FX], count: 0 }
+    }
+
+    pub fn press(&mut self, index: u8, on: bool, setups: &[FxSetup; PAD_FX]) {
+        if index as usize >= PAD_FX {
+            return;
+        }
+        let before = self.current();
+        // Retire le pad de la liste, puis le remet en tête s'il est enfoncé.
+        let mut n = 0;
+        for k in 0..self.count {
+            if self.held[k] != index {
+                self.held[n] = self.held[k];
+                n += 1;
+            }
+        }
+        if on {
+            self.held[n] = index;
+            n += 1;
+        }
+        self.count = n;
+        match self.current() {
+            Some(i) if before != Some(i) => {
+                self.unit.load(setups[i as usize]);
+                self.unit.set_enabled(true);
+            }
+            Some(_) => {}
+            None => self.unit.set_enabled(false),
+        }
+    }
+
+    fn current(&self) -> Option<u8> {
+        self.count.checked_sub(1).map(|k| self.held[k])
+    }
+
+    /// Pads tenus, un bit chacun.
+    pub fn bits(&self) -> u8 {
+        self.held[..self.count].iter().fold(0, |a, i| a | 1 << i)
+    }
+
+    pub fn process(&mut self, buf: &mut [Frame], ctx: &FxCtx) {
+        self.unit.process(buf, ctx);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -907,6 +969,25 @@ mod tests {
     fn music(i: usize) -> f32 {
         let t = i as f32 / SR;
         0.4 * (std::f32::consts::TAU * 110.0 * t).sin() + 0.25 * (std::f32::consts::TAU * 1_330.0 * t).sin()
+    }
+
+    #[test]
+    fn the_last_pad_held_wins_and_none_stays_stuck() {
+        let setups = pad_setups();
+        assert!(setups.iter().all(|s| s.kind != FxKind::None));
+        let mut p = PadUnit::new(SR);
+        let mut on = |i, down| {
+            p.press(i, down, &setups);
+            (p.bits(), p.current(), p.unit.enabled())
+        };
+        assert_eq!(on(1, true), (0b10, Some(1), true));
+        assert_eq!(on(4, true), (0b10010, Some(4), true));
+        assert_eq!(on(4, true), (0b10010, Some(4), true), "un appui répété ne compte qu'une fois");
+        assert_eq!(on(1, false), (0b10000, Some(4), true));
+        assert_eq!(on(2, true), (0b10100, Some(2), true));
+        assert_eq!(on(2, false), (0b10000, Some(4), true), "le pad encore tenu reprend");
+        assert_eq!(on(4, false), (0, None, false));
+        assert_eq!(on(9, true), (0, None, false));
     }
 
     #[test]

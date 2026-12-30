@@ -1,10 +1,10 @@
 //! Copie de l'état que le moteur ne republie pas : effets, sampler, motifs, options du mixeur.
 
 use opendeck_engine::commands::{
-    ArpMode, BusId, DeckCmd, EngineCmd, FX_SLOTS, FxCmd, JamCmd, MixerCmd, NUM_BUSES, PatternCmd, SampleMode,
+    ArpMode, BusId, DeckCmd, EngineCmd, FX_SLOTS, FxCmd, JamCmd, MixerCmd, NUM_BUSES, PAD_FX, PatternCmd, SampleMode,
     SamplerCmd,
 };
-use opendeck_engine::fx::{FxKind, FxSetup};
+use opendeck_engine::fx::{FxKind, FxSetup, pad_setups};
 use opendeck_engine::jam::PATCHES;
 use opendeck_engine::pattern::{PATTERNS, PatternData, STEPS, TRACKS, factory_patterns};
 use opendeck_engine::{NUM_SAMPLER_BANKS, NUM_SAMPLER_SLOTS};
@@ -69,6 +69,8 @@ impl JamPrefs {
 #[serde(rename_all = "camelCase", default)]
 pub struct Mirror {
     pub fx: [[FxSlot; FX_SLOTS]; NUM_BUSES],
+    /// Effet de chaque pad, le même sur tous les decks.
+    pub pad_fx: [FxSetup; PAD_FX],
     /// Par banque puis par emplacement.
     pub slots: Vec<Vec<SlotPrefs>>,
     pub bank: u8,
@@ -96,6 +98,7 @@ impl Default for Mirror {
     fn default() -> Self {
         Self {
             fx: Default::default(),
+            pad_fx: pad_setups(),
             slots: vec![vec![SlotPrefs::default(); NUM_SAMPLER_SLOTS]; NUM_SAMPLER_BANKS],
             bank: 0,
             quantize: 1.0,
@@ -140,6 +143,11 @@ impl Mirror {
                     | FxCmd::Wet { bus, slot, .. }
                     | FxCmd::Param { bus, slot, .. }
                     | FxCmd::Beats { bus, slot, .. } => (bus, slot),
+                    FxCmd::PadSetup { index, setup } => {
+                        let pad = self.pad_fx.get_mut(index as usize);
+                        return pad.map(|p| *p = setup).is_some();
+                    }
+                    FxCmd::Pad { .. } => return false,
                 };
                 let Some((b, s)) = slot(bus, s) else { return false };
                 let f = &mut self.fx[b][s];
@@ -158,6 +166,7 @@ impl Mirror {
                         }
                     }
                     FxCmd::Beats { value, .. } => f.setup.beats = value,
+                    FxCmd::Pad { .. } | FxCmd::PadSetup { .. } => {}
                 }
                 true
             }
@@ -252,6 +261,9 @@ impl Mirror {
             self.stem_fx_mask.iter().enumerate().map(|(d, m)| EngineCmd::deck(d, DeckCmd::StemFxMask { mask: *m })),
         );
         out.extend(self.jam.commands().map(EngineCmd::from));
+        out.extend(
+            self.pad_fx.iter().enumerate().map(|(i, s)| EngineCmd::from(FxCmd::PadSetup { index: i as u8, setup: *s })),
+        );
         for (b, bank) in self.slots.iter().enumerate() {
             out.push(SamplerCmd::Bank { index: b as u8 }.into());
             for (s, p) in bank.iter().enumerate().filter(|(_, p)| **p != SlotPrefs::default()) {

@@ -6,8 +6,8 @@ use opendeck_analyzer::TempoOptions;
 use opendeck_engine::commands::{ColorMode, CrossSide, InSource, OutSource};
 use opendeck_engine::encode::AudioFormat;
 use opendeck_engine::timeline::TransitionStyle;
-use opendeck_hardware::Profile;
 use opendeck_hardware::mk2::Mk2Config;
+use opendeck_hardware::{InputPrefs, Profile};
 use opendeck_stems::Provider;
 use serde::{Deserialize, Serialize};
 
@@ -426,6 +426,22 @@ impl Default for PortalPrefs {
     }
 }
 
+/// Comportement commun à tous les contrôleurs.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ControllerPrefs {
+    #[serde(flatten)]
+    pub input: InputPrefs,
+    /// Guide de calage au tempo, à l'écran et sur les flèches du contrôleur.
+    pub guide: bool,
+}
+
+impl Default for ControllerPrefs {
+    fn default() -> Self {
+        Self { input: InputPrefs::default(), guide: true }
+    }
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Settings {
@@ -433,6 +449,7 @@ pub struct Settings {
     pub audio: DeviceConfig,
     pub decks: DeckPrefs,
     pub mixer: MixerPrefs,
+    pub controllers: ControllerPrefs,
     pub mk2: Mk2Config,
     pub profiles: Vec<Profile>,
     pub library: LibraryPrefs,
@@ -481,6 +498,7 @@ impl Settings {
         fix(&mut m.mic_gate_db, -90.0, 0.0, -50.0);
         m.outputs.truncate(8);
         m.inputs.truncate(2);
+        self.controllers.input.double_ms = self.controllers.input.double_ms.min(100);
         self.mk2 = self.mk2.sanitized();
         self.profiles.truncate(32);
         let l = &mut self.library;

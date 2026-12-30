@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 
-use crate::action::{Action, ActionEvent, AppView, Value};
+use crate::action::{Action, ActionEvent, AppView, Targets, Value};
 
 /// Origine d'un geste, indépendante de sa valeur : message MIDI ou champ d'un rapport USB HID.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -130,8 +130,9 @@ pub enum Kind {
         curve: Curve,
         #[serde(default)]
         invert: bool,
-        #[serde(default = "yes")]
-        soft_takeover: bool,
+        /// Absent : le choix général des réglages s'applique.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        takeover: Option<TakeoverMode>,
     },
     Relative {
         #[serde(default)]
@@ -142,9 +143,6 @@ pub enum Kind {
     },
 }
 
-fn yes() -> bool {
-    true
-}
 fn tick() -> f32 {
     0.01
 }
@@ -190,8 +188,53 @@ pub struct Profile {
     pub shift: Option<SourceOpt>,
     pub bindings: Vec<Binding>,
     pub leds: Vec<Led>,
+    /// Le contrôleur change de message quand sa touche Shift est tenue.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub layers: Vec<ShiftLayer>,
+    /// Pads dont un même appui peut arriver sous plusieurs numéros selon le micrologiciel.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub same_pad: Vec<SamePad>,
+    /// Messages envoyés au branchement, par exemple pour demander la position des faders.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub init: Vec<[u8; 3]>,
     /// Script Rhai facultatif, exécuté en bac à sable.
     pub script: Option<String>,
+}
+
+/// Note envoyée à la place d'une autre quand Shift est tenu. Un bouton pressé sur une couche et relâché sur
+/// l'autre reste le même bouton : sans cela, un pad ou un plateau resterait enfoncé.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ShiftLayer {
+    pub channel: u8,
+    /// Canal de la même touche sans Shift.
+    pub base: u8,
+    /// Bits du numéro ajoutés par Shift.
+    #[serde(default)]
+    pub bits: u8,
+}
+
+/// Notes d'un canal qui désignent le même pad quand leurs bits `mask` sont égaux.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SamePad {
+    pub channel: u8,
+    pub mask: u8,
+}
+
+/// Réglages communs à tous les contrôleurs.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct InputPrefs {
+    pub takeover: TakeoverMode,
+    /// Deux appuis identiques plus rapprochés que cela n'en font qu'un. 0 = aucun filtre.
+    pub double_ms: u16,
+}
+
+impl Default for InputPrefs {
+    fn default() -> Self {
+        Self { takeover: TakeoverMode::Jump, double_ms: 8 }
+    }
 }
 
 pub type SourceOpt = Source;
@@ -227,8 +270,11 @@ impl Profile {
             return Err("profil trop volumineux".into());
         }
         let p: Self = serde_json::from_str(json).map_err(|e| format!("profil illisible : {e}"))?;
-        if p.bindings.len() + p.leds.len() > 4_000 {
+        if p.bindings.len() + p.leds.len() > 4_000 || p.layers.len() + p.same_pad.len() + p.init.len() > 64 {
             return Err("profil trop long".into());
+        }
+        if p.init.iter().any(|m| MidiMsg::parse(m).is_none()) {
+            return Err("message de démarrage invalide".into());
         }
         for b in &p.bindings {
             if let Kind::Relative { step, .. } = b.kind
@@ -290,51 +336,157 @@ impl MidiMsg {
     }
 }
 
-/// Seuil de rattrapage de la reprise en douceur (environ 4 % de la course).
-const PICKUP: f32 = 0.04;
+/// Ce que fait une commande physique qui n'est pas à la position affichée à l'écran.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum TakeoverMode {
+    /// Le réglage saute à la position de la commande.
+    #[default]
+    Jump,
+    /// La commande n'agit qu'après avoir croisé la valeur affichée.
+    Cross,
+    /// La valeur affichée suit les mouvements, et rejoint la commande au plus tard en butée.
+    Relative,
+}
 
-/// État d'une reprise en douceur : le contrôle n'agit qu'après avoir croisé la valeur actuelle.
+/// Écart entre la dernière valeur envoyée et celle du moteur, dû au seul calcul en virgule flottante.
+const SAME: f32 = 0.002;
+
+/// Accord entre une commande physique et le réglage qu'elle pilote.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Takeover {
-    last: Option<f32>,
-    engaged: bool,
-    sent: f32,
+    prev: Option<f32>,
+    /// Dernière valeur appliquée par cette commande, tant qu'elle tient le réglage.
+    sent: Option<f32>,
 }
 
 impl Takeover {
-    pub fn feed(&mut self, v: f32, current: Option<f32>) -> bool {
-        let Some(cur) = current else {
-            self.last = Some(v);
-            return true;
+    /// Valeur à appliquer quand la commande arrive en `v`, `None` tant qu'elle n'a pas pris la main.
+    ///
+    /// `target` est lue dans le moteur au moment même : un mouvement rapide ne peut plus être pris pour une
+    /// intervention extérieure, ce qui figeait la commande.
+    pub fn feed(&mut self, v: f32, target: Option<f32>, mode: TakeoverMode) -> Option<f32> {
+        let prev = self.prev.replace(v);
+        let Some(target) = target.filter(|_| mode != TakeoverMode::Jump) else {
+            self.sent = Some(v);
+            return self.sent;
         };
-        // La valeur a bougé ailleurs (souris, autre contrôleur) : il faut la rattraper de nouveau.
-        if self.engaged && (cur - self.sent).abs() > PICKUP * 1.5 {
-            self.engaged = false;
-        }
-        if !self.engaged {
-            let crossed = self.last.is_some_and(|l| (l - cur) * (v - cur) <= 0.0);
-            self.engaged = crossed || (v - cur).abs() <= PICKUP;
-        }
-        self.last = Some(v);
-        if self.engaged {
-            self.sent = v;
-        }
-        self.engaged
+        // Quelqu'un d'autre a déplacé le réglage (souris, autre contrôleur) : la commande le lâche.
+        let held = self.sent.filter(|s| (s - target).abs() <= SAME);
+        self.sent = match mode {
+            TakeoverMode::Relative => {
+                let from = held.unwrap_or(target);
+                let prev = prev?;
+                // Le reste de la course physique couvre le reste de la course du réglage.
+                Some(if v == prev {
+                    from
+                } else if v >= 1.0 {
+                    1.0
+                } else if v <= 0.0 {
+                    0.0
+                } else if v > prev {
+                    from + (1.0 - from) * (v - prev) / (1.0 - prev)
+                } else {
+                    from * v / prev
+                })
+            }
+            _ => {
+                let crossed = prev.is_some_and(|p| (p <= target && v >= target) || (p >= target && v <= target));
+                (held.is_some() || crossed).then_some(v)
+            }
+        };
+        self.sent
     }
 
+    /// La commande pilote maintenant autre chose : elle devra reprendre la main.
     pub fn release(&mut self) {
-        self.engaged = false;
+        self.sent = None;
     }
+}
+
+/// Position 0..1 d'une valeur MIDI. Le centre tombe juste : 64 sur 7 bits et 8 192 sur 14 bits valent 0,5.
+fn unit(v: u16, bits: u32) -> f32 {
+    let (mid, top) = (1u16 << (bits - 1), (1u16 << bits) - 1);
+    if v <= mid { v as f32 / (2 * mid) as f32 } else { 0.5 + (v - mid) as f32 / (2 * (top - mid)) as f32 }
+}
+
+/// Un cran central mécanique ne tombe jamais exactement au milieu.
+fn detent(a: Action, v: f32) -> f32 {
+    let play = match a {
+        Action::Filter { .. } => 0.015,
+        Action::Tempo { .. } => 0.004,
+        _ => return v,
+    };
+    if (v - 0.5).abs() <= play { 0.5 } else { v }
+}
+
+/// Commande 14 bits en deux messages, le poids fort puis le poids faible.
+#[derive(Clone, Copy, Debug, Default)]
+struct Wide {
+    msb: Option<u8>,
+    lsb: u8,
+    /// L'appareil envoie bien des poids faibles.
+    fine: bool,
+}
+
+impl Wide {
+    fn value(&self) -> Option<f32> {
+        let m = self.msb? as u16;
+        Some(if self.fine { unit(m << 7 | self.lsb as u16, 14) } else { unit(m, 7) })
+    }
+
+    /// Le poids fort agit tout de suite. En attendant l'autre moitié, on prend le bord de la nouvelle case le plus
+    /// proche du mouvement : la valeur n'oscille pas, et rien ne reste bloqué si le second message n'arrive jamais.
+    fn coarse(&mut self, m: u8) -> Option<f32> {
+        match self.msb {
+            Some(old) if m > old => self.lsb = 0,
+            Some(old) if m < old => self.lsb = 127,
+            _ => {}
+        }
+        self.msb = Some(m);
+        self.value()
+    }
+
+    fn fine(&mut self, l: u8) -> Option<f32> {
+        (self.lsb, self.fine) = (l, true);
+        self.value()
+    }
+}
+
+/// Dernier passage d'une commande, pour le moniteur de l'écran Diagnostic.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Trace {
+    pub raw: f32,
+    pub out: Option<f32>,
+}
+
+/// Temps minimal entre deux messages vers le même voyant.
+const LED_GAP: Duration = Duration::from_millis(15);
+
+struct Lamp {
+    target: Source,
+    /// Voyants du profil qui partagent cette lampe ; le dernier allumé donne sa valeur.
+    leds: Vec<usize>,
+    sent: Option<(u8, Instant)>,
 }
 
 /// Interprète un profil pour un port donné.
 pub struct Mapper {
     pub profile: Profile,
     index: HashMap<Source, Vec<usize>>,
+    pub prefs: InputPrefs,
     takeover: HashMap<usize, Takeover>,
-    msb: HashMap<(u8, u8), u8>,
+    /// Pour chaque association, celle qui tient l'état de reprise : un fader reste le même avec ou sans Shift.
+    home: Vec<usize>,
+    wide: HashMap<(u8, u8), Wide>,
     shift: bool,
-    lit: HashMap<usize, bool>,
+    lamps: Vec<Lamp>,
+    /// Boutons enfoncés, par touche physique : le relâchement vise la même fonction que l'appui.
+    down: HashMap<(u8, u8), Vec<Action>>,
+    /// Appuis des dernières millisecondes, contre les messages en double.
+    recent: Vec<(Action, Option<(u8, u8)>, Instant)>,
+    /// Mouvements des commandes absolues depuis le dernier relevé, si le moniteur est ouvert.
+    pub trace: Option<HashMap<usize, Trace>>,
     script: Option<crate::script::Script>,
     /// Dernière position transmise de chaque commande HID absolue.
     settled: HashMap<usize, f32>,
@@ -375,13 +527,35 @@ impl Mapper {
         let script = profile.script.as_deref().and_then(|s| {
             crate::script::Script::compile(s).map_err(|e| tracing::warn!(error = %e, "script de profil ignoré")).ok()
         });
+        let home = |b: &Binding, i: usize| {
+            let base = |ch: u8| profile.layers.iter().find(|l| l.channel == ch && l.bits == 0).map(|l| l.base);
+            let twin = match b.source {
+                Source::Cc { channel, number } => base(channel).map(|channel| Source::Cc { channel, number }),
+                Source::Cc14 { channel, number } => base(channel).map(|channel| Source::Cc14 { channel, number }),
+                _ => None,
+            };
+            twin.and_then(|t| profile.bindings.iter().position(|o| o.source == t && o.action == b.action)).unwrap_or(i)
+        };
+        let home = profile.bindings.iter().enumerate().map(|(i, b)| home(b, i)).collect();
+        let mut lamps: Vec<Lamp> = vec![];
+        for (i, l) in profile.leds.iter().enumerate() {
+            match lamps.iter_mut().find(|x| x.target == l.target) {
+                Some(x) => x.leds.push(i),
+                None => lamps.push(Lamp { target: l.target, leds: vec![i], sent: None }),
+            }
+        }
         Self {
             index,
             profile,
+            prefs: InputPrefs::default(),
             takeover: HashMap::new(),
-            msb: HashMap::new(),
+            home,
+            wide: HashMap::new(),
             shift: false,
-            lit: HashMap::new(),
+            lamps,
+            down: HashMap::new(),
+            recent: vec![],
+            trace: None,
             script,
             settled: HashMap::new(),
             platters,
@@ -450,12 +624,38 @@ impl Mapper {
     }
 
     /// Rapport d'un contrôleur sans MIDI : seuls les champs qui diffèrent du précédent, `old`, produisent une action.
-    pub fn hid(&mut self, report: u8, data: &[u8], old: Option<&[u8]>, view: &AppView) -> Vec<ActionEvent> {
-        let ev = self.read_hid(report, data, old, view);
+    pub fn hid(&mut self, report: u8, data: &[u8], old: Option<&[u8]>, knobs: &dyn Targets) -> Vec<ActionEvent> {
+        let ev = self.read_hid(report, data, old, knobs);
         self.spin(ev)
     }
 
-    fn read_hid(&mut self, report: u8, data: &[u8], old: Option<&[u8]>, view: &AppView) -> Vec<ActionEvent> {
+    /// Position d'une commande absolue, passée par sa courbe et la règle de reprise.
+    fn absolute(&mut self, i: usize, x: f32, knobs: &dyn Targets) -> Option<ActionEvent> {
+        let b = &self.profile.bindings[i];
+        let Kind::Absolute { curve, invert, takeover } = b.kind else { return None };
+        let v = detent(b.action, curve.apply(if invert { 1.0 - x } else { x }));
+        let mode = takeover.unwrap_or(self.prefs.takeover);
+        let out = self.takeover.entry(self.home[i]).or_default().feed(v, knobs.target(b.action), mode);
+        if let Some(t) = &mut self.trace {
+            t.insert(i, Trace { raw: v, out });
+        }
+        out.map(|v| ActionEvent::new(b.action, Value::Abs(v)))
+    }
+
+    /// Vrai si cet appui n'est que l'écho du précédent.
+    fn echo(&mut self, a: Action, key: Option<(u8, u8)>) -> bool {
+        let gap = Duration::from_millis(self.prefs.double_ms.into());
+        let now = Instant::now();
+        self.recent.retain(|(_, _, t)| now - *t < gap);
+        let pad = key.filter(|(c, _)| self.profile.same_pad.iter().any(|p| p.channel == *c));
+        let twice = self.recent.iter().any(|(b, k, _)| *b == a || (pad.is_some() && *k == pad));
+        if !twice && !gap.is_zero() {
+            self.recent.push((a, pad, now));
+        }
+        twice
+    }
+
+    fn read_hid(&mut self, report: u8, data: &[u8], old: Option<&[u8]>, knobs: &dyn Targets) -> Vec<ActionEvent> {
         let mut out = vec![];
         let read = |s: Source| match s {
             Source::Hid { report: r, bit, size, max } if r == report => {
@@ -467,7 +667,8 @@ impl Mapper {
         if let Some((now, ..)) = self.profile.shift.and_then(&read) {
             self.shift = now > 0;
         }
-        for (i, b) in self.profile.bindings.iter().enumerate() {
+        for i in 0..self.profile.bindings.len() {
+            let b = self.profile.bindings[i].clone();
             let Some((now, was, size, max)) = read(b.source) else { continue };
             if b.shift.is_some_and(|s| s != self.shift) {
                 continue;
@@ -479,7 +680,7 @@ impl Mapper {
                         out.push(ActionEvent::button(b.action, (now > 0) != invert));
                     }
                 }
-                Kind::Absolute { curve, invert, soft_takeover } => {
+                Kind::Absolute { .. } => {
                     let top = if max > 0 { max } else { ((1u64 << size) - 1) as u32 };
                     let x = (now as f32 / top as f32).min(1.0);
                     let still = self.settled.get(&i).is_some_and(|s| (s - x).abs() < HID_NOISE && x > 0.0 && x < 1.0);
@@ -487,10 +688,7 @@ impl Mapper {
                         continue;
                     }
                     self.settled.insert(i, x);
-                    let v = curve.apply(if invert { 1.0 - x } else { x });
-                    if self.takeover.entry(i).or_default().feed(v, view.current(b.action).filter(|_| soft_takeover)) {
-                        out.push(ActionEvent::new(b.action, Value::Abs(v)));
-                    }
+                    out.extend(self.absolute(i, x, knobs));
                 }
                 Kind::Relative { step, .. } => {
                     let t = was.map_or(0, |w| hid_ticks(w, now, size));
@@ -503,12 +701,39 @@ impl Mapper {
         out
     }
 
-    pub fn midi(&mut self, m: MidiMsg, view: &AppView) -> Vec<ActionEvent> {
-        let ev = self.read_midi(m, view);
+    pub fn midi(&mut self, m: MidiMsg, knobs: &dyn Targets) -> Vec<ActionEvent> {
+        let ev = self.read_midi(m, knobs);
         self.spin(ev)
     }
 
-    fn read_midi(&mut self, m: MidiMsg, view: &AppView) -> Vec<ActionEvent> {
+    /// Touche physique d'une note, la même avec ou sans Shift.
+    fn key(&self, s: Source) -> Option<(u8, u8)> {
+        let (Source::Note { channel, number } | Source::Cc { channel, number }) = s else { return None };
+        let layer = self.profile.layers.iter().find(|l| {
+            l.channel == channel && matches!(s, Source::Note { .. }) && (l.bits == 0 || number & l.bits == l.bits)
+        });
+        Some(layer.map_or((channel, number), |l| (l.base, number & !l.bits)))
+    }
+
+    fn press(&mut self, src: Source, action: Action, out: &mut Vec<ActionEvent>) {
+        let key = self.key(src);
+        let pad = key.map(|(c, n)| {
+            let mask = self.profile.same_pad.iter().find(|p| p.channel == c).map_or(0x7F, |p| p.mask);
+            (c, n & mask)
+        });
+        if self.echo(action, pad) {
+            return;
+        }
+        if let Some(k) = key {
+            let held = self.down.entry(k).or_default();
+            if !held.contains(&action) {
+                held.push(action);
+            }
+        }
+        out.push(ActionEvent::press(action));
+    }
+
+    fn read_midi(&mut self, m: MidiMsg, knobs: &dyn Targets) -> Vec<ActionEvent> {
         let mut out = vec![];
         let Some(src) = m.source() else { return out };
         if self.profile.shift == Some(src) {
@@ -529,39 +754,43 @@ impl Mapper {
                 }
             }
         }
-        // Contrôleurs 14 bits : le LSB arrive sur number + 32.
-        let mut wide = None;
-        if let Source::Cc { channel, number } = src {
-            if number < 32 && self.index.contains_key(&Source::Cc14 { channel, number }) {
-                self.msb.insert((channel, number), m.d2);
-                return out;
+        let mut key = src;
+        let mut abs = unit(m.d2.into(), 7);
+        match src {
+            Source::PitchBend { .. } => abs = unit((m.d2 as u16) << 7 | m.d1 as u16, 14),
+            Source::Cc { channel, number } if number < 64 => {
+                let base = Source::Cc14 { channel, number: number % 32 };
+                // Un numéro qui a sa propre fonction n'est pas la moitié d'une autre commande.
+                if self.index.contains_key(&base) && !self.index.contains_key(&src) {
+                    let w = self.wide.entry((channel, number % 32)).or_default();
+                    let Some(v) = (if number < 32 { w.coarse(m.d2) } else { w.fine(m.d2) }) else { return out };
+                    (key, abs) = (base, v);
+                }
             }
-            if (32..64).contains(&number)
-                && let Some(hi) = self.msb.get(&(channel, number - 32))
-            {
-                let k = Source::Cc14 { channel, number: number - 32 };
-                wide = Some((k, ((*hi as u32) << 7 | m.d2 as u32) as f32 / 16_383.0));
-            }
+            _ => {}
         }
-        let (key, abs) = match (wide, src) {
-            (Some(w), _) => w,
-            (None, Source::PitchBend { .. }) => (src, ((m.d2 as u32) << 7 | m.d1 as u32) as f32 / 16_383.0),
-            _ => (src, m.d2 as f32 / 127.0),
-        };
+        // Le relâchement d'une touche dont l'appui est connu, même si Shift a changé de position entre-temps.
+        if !m.is_down()
+            && let Some(held) = self.key(src).and_then(|k| self.down.remove(&k))
+        {
+            out.extend(held.into_iter().map(|a| ActionEvent::button(a, false)));
+            return out;
+        }
         for i in self.index.get(&key).cloned().unwrap_or_default() {
             let b = &self.profile.bindings[i];
             if b.shift.is_some_and(|s| s != self.shift) {
                 continue;
             }
             match b.kind {
-                Kind::Button { invert } => out.push(ActionEvent::button(b.action, m.is_down() != invert)),
-                Kind::Absolute { curve, invert, soft_takeover } => {
-                    let v = curve.apply(if invert { 1.0 - abs } else { abs });
-                    let cur = view.current(b.action).filter(|_| soft_takeover);
-                    if self.takeover.entry(i).or_default().feed(v, cur) {
-                        out.push(ActionEvent::new(b.action, Value::Abs(v)));
+                Kind::Button { invert } => {
+                    let a = b.action;
+                    if m.is_down() != invert {
+                        self.press(src, a, &mut out);
+                    } else {
+                        out.push(ActionEvent::button(a, false));
                     }
                 }
+                Kind::Absolute { .. } => out.extend(self.absolute(i, abs, knobs)),
                 Kind::Relative { encoder, step } => {
                     let t = encoder.decode(m.d2);
                     if t != 0 {
@@ -573,44 +802,69 @@ impl Mapper {
         out
     }
 
-    /// Messages à envoyer pour mettre les voyants à jour (uniquement les changements).
+    /// Messages à envoyer pour mettre les voyants à jour : seulement les changements, et jamais en rafale.
     pub fn leds(&mut self, view: &AppView) -> Vec<[u8; 3]> {
         let mut out = vec![];
-        for (i, l) in self.profile.leds.iter().enumerate() {
-            // Les voyants d'un contrôleur sans MIDI dépendent de chaque modèle : rien à envoyer.
-            if matches!(l.target, Source::Hid { .. }) {
-                continue;
-            }
-            let on = match l.action {
+        let now = Instant::now();
+        for lamp in &mut self.lamps {
+            let leds = lamp.leds.iter().map(|i| &self.profile.leds[*i]);
+            let lit = |a: Action| match a {
                 Action::ScratchMode { deck } => self.platters.get(deck as usize).is_some_and(|p| p.vinyl),
                 a => is_lit(a, view),
             };
-            if self.lit.insert(i, on) == Some(on) {
+            let on = leds.clone().filter(|l| lit(l.action)).last().map(|l| l.on);
+            let v = on.or_else(|| leds.clone().next().map(|l| l.off)).unwrap_or(0) & 0x7F;
+            // Un voyant pressé de changer attend son tour : seul son dernier état compte.
+            if lamp.sent.is_some_and(|(old, t)| old == v || now - t < LED_GAP) {
                 continue;
             }
-            let v = if on { l.on } else { l.off } & 0x7F;
-            out.push(match l.target {
-                Source::Note { channel, number } => [0x90 | (channel & 15), number & 0x7F, v],
-                Source::Cc { channel, number } | Source::Cc14 { channel, number } => {
-                    [0xB0 | (channel & 15), number & 0x7F, v]
-                }
-                Source::PitchBend { channel } => [0xE0 | (channel & 15), 0, v],
-                Source::Hid { .. } => continue,
-            });
+            // Les voyants d'un contrôleur sans MIDI dépendent de chaque modèle : rien à envoyer.
+            if let Some(m) = lamp.target.message(v) {
+                lamp.sent = Some((v, now));
+                out.push(m);
+            }
         }
         out
     }
 
-    /// Oublie l'état des voyants, par exemple après une reconnexion.
+    /// Éteint tout, à la fermeture de l'application.
+    pub fn dark(&self) -> Vec<[u8; 3]> {
+        let off = |l: &Lamp| l.leds.first().map_or(0, |i| self.profile.leds[*i].off);
+        self.lamps.iter().filter(|l| l.sent.is_some()).filter_map(|l| l.target.message(off(l))).collect()
+    }
+
+    /// Oublie l'état des voyants, par exemple après un test : tous seront renvoyés.
     pub fn reset_leds(&mut self) {
-        self.lit.clear();
+        self.lamps.iter_mut().for_each(|l| l.sent = None);
+    }
+}
+
+impl Source {
+    /// Message qui donne la valeur `v` à ce voyant.
+    pub fn message(self, v: u8) -> Option<[u8; 3]> {
+        Some(match self {
+            Self::Note { channel, number } => [0x90 | (channel & 15), number & 0x7F, v & 0x7F],
+            Self::Cc { channel, number } | Self::Cc14 { channel, number } => {
+                [0xB0 | (channel & 15), number & 0x7F, v & 0x7F]
+            }
+            Self::PitchBend { channel } => [0xE0 | (channel & 15), 0, v & 0x7F],
+            Self::Hid { .. } => return None,
+        })
     }
 }
 
 pub fn is_lit(a: Action, v: &AppView) -> bool {
     let d = |i: u8| v.decks.get(i as usize).copied().unwrap_or_default();
     match a {
-        Action::Play { deck } => d(deck).playing && !(d(deck).ending && v.blink),
+        // En lecture, fixe puis de plus en plus pressé à l'approche de la fin. À l'arrêt, il bat le temps du maître.
+        Action::Play { deck } => match d(deck) {
+            d if d.playing => match d.ending {
+                0 => true,
+                1 => v.slow,
+                _ => v.fast,
+            },
+            d => d.loaded && v.blink,
+        },
         Action::Cue { deck } => d(deck).loaded && !d(deck).playing,
         Action::Sync { deck } => d(deck).sync,
         Action::Keylock { deck } => d(deck).keylock,
@@ -624,7 +878,17 @@ pub fn is_lit(a: Action, v: &AppView) -> bool {
         Action::FxToggle { deck, slot } => d(deck).fx >> slot.min(7) & 1 == 1,
         Action::EqKill { deck, band } => d(deck).kills >> band.min(2) & 1 == 1,
         Action::Pfl { deck } => d(deck).pfl,
+        Action::Leader { deck } => d(deck).leader,
+        Action::PadFx { deck, index } => d(deck).pad_fx >> index.min(7) & 1 == 1,
+        Action::StemMute { deck, stem } => d(deck).stems >> stem.min(7) & 1 == 1,
+        Action::TempoArrow { deck, up } => d(deck).tempo_arrow == if up { 1 } else { -1 },
+        Action::BeatArrow { deck, left } => d(deck).beat_arrow == if left { 1 } else { -1 },
+        Action::TempoZero { deck } => d(deck).tempo_zero,
+        Action::Sampler { slot } => v.sampler >> slot.min(15) & 1 == 1,
         Action::Record => v.recording,
+        Action::Automix => v.automix,
+        Action::GuideToggle => v.guide,
+        Action::Power => true,
         _ => false,
     }
 }
@@ -644,11 +908,14 @@ mod tests {
         };
         let bindings =
             sources.iter().map(|(s, a)| Binding { source: *s, kind: kind(*s), action: *a, shift: None }).collect();
-        Mapper::new(Profile { bindings, ..Profile::default() })
+        let mut m = Mapper::new(Profile { bindings, ..Profile::default() });
+        // Les messages du test se suivent à la microseconde près.
+        m.prefs.double_ms = 0;
+        m
     }
 
     fn send(m: &mut Mapper, b: [u8; 3]) -> Vec<ActionEvent> {
-        m.midi(MidiMsg::parse(&b).unwrap(), &AppView::default())
+        m.midi(MidiMsg::parse(&b).unwrap(), &())
     }
 
     #[test]

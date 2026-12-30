@@ -9,7 +9,18 @@ use opendeck_hardware::mapping::{Binding, Curve, Kind, Led, Mapper, MidiMsg, Sou
 use opendeck_hardware::mk2::*;
 use opendeck_hardware::*;
 
+/// Réglages de l'application, tous au même endroit sauf ceux que le test déplace.
+#[derive(Default)]
+struct Knobs(Vec<(Action, f32)>);
+
+impl Targets for Knobs {
+    fn target(&self, a: Action) -> Option<f32> {
+        self.0.iter().find(|x| x.0 == a).map(|x| x.1)
+    }
+}
+
 struct Rig {
+    knobs: Knobs,
     sim: Mk2Sim,
     dec: Decoder,
     drv: Mk2Driver,
@@ -21,6 +32,7 @@ struct Rig {
 impl Rig {
     fn new(midi: bool) -> Self {
         let mut r = Self {
+            knobs: Knobs::default(),
             sim: Mk2Sim::new(),
             dec: Decoder::default(),
             drv: Mk2Driver::new(Mk2Config { jog_inertia: 0.0, ..Default::default() }),
@@ -28,8 +40,6 @@ impl Rig {
             now: 1_000,
             midi,
         };
-        r.view.decks.iter_mut().for_each(|d| (d.fader, d.eq, d.trim, d.filter) = (1.0, [0.5; 3], 0.5, 0.5));
-        r.view.crossfader = 0.5;
         if !midi {
             let rep = r.sim.report().to_vec();
             r.dec.hid(&rep);
@@ -45,7 +55,7 @@ impl Rig {
         } else {
             self.dec.hid(&hid)
         };
-        ev.iter().flat_map(|e| self.drv.event(e, self.now, &self.view)).collect()
+        ev.iter().flat_map(|e| self.drv.event(e, self.now, &self.knobs)).collect()
     }
 
     fn press(&mut self, id: &str) -> Vec<ActionEvent> {
@@ -81,7 +91,6 @@ fn every_control_produces_an_action_on_both_transports() {
             let id = c.id.clone();
             let mut ev = match c.kind {
                 ControlKind::Button => r.tap(&id),
-                // Balayage complet pour franchir la reprise en douceur.
                 ControlKind::Absolute => {
                     (0..=255).step_by(5).flat_map(|v| r.put(SimInput::Absolute { id: id.clone(), value: v })).collect()
                 }
@@ -152,7 +161,7 @@ fn jog_bends_or_scratches_and_ignores_bounces() {
     // Rebond : un cran inverse isolé et rapproché est effacé, deux crans inverses passent.
     let ev = |r: &mut Rig, t: i32, dt: u64| {
         r.now += dt;
-        r.drv.event(&Mk2Event::Relative { id: "a.jog", ticks: t }, r.now, &r.view)
+        r.drv.event(&Mk2Event::Relative { id: "a.jog", ticks: t }, r.now, &r.knobs)
     };
     ev(&mut r, 1, 200);
     assert!(ev(&mut r, -1, 5).is_empty());
@@ -186,7 +195,9 @@ fn encoders_wrap_and_first_report_is_only_a_reference() {
 #[test]
 fn soft_takeover_prevents_jumps() {
     let mut r = Rig::new(false);
-    r.view.decks[2].fader = 0.2;
+    r.drv.takeover = TakeoverMode::Cross;
+    let fader = Action::Fader { deck: 2 };
+    r.knobs.0 = vec![(fader, 0.2)];
     // Passage au deck 3 : le fader physique est à fond, le deck 3 est à 20 %.
     r.press("a.source");
     r.tap("a.mode");
@@ -195,7 +206,7 @@ fn soft_takeover_prevents_jumps() {
     assert!(vol(&mut r, 240).is_empty() && vol(&mut r, 120).is_empty());
     let ev = vol(&mut r, 50);
     assert_eq!(ev[0].action, Action::Fader { deck: 2 });
-    r.view.decks[2].fader = 50.0 / 255.0;
+    r.knobs.0 = vec![(fader, 50.0 / 255.0)];
     assert!(!vol(&mut r, 70).is_empty(), "une fois accroché, il suit");
 }
 
@@ -233,7 +244,7 @@ fn wait<T>(rx: &Receiver<HwEvent>, mut f: impl FnMut(HwEvent) -> Option<T>) -> T
 fn hub_drives_the_simulator_end_to_end() {
     for t in [SimTransport::Hid, SimTransport::Midi] {
         let (tx, rx) = channel();
-        let hub = Hub::start(move |e| {
+        let hub = Hub::start(std::sync::Arc::new(()), move |e| {
             let _ = tx.send(e);
         })
         .unwrap();
@@ -253,9 +264,11 @@ fn hub_drives_the_simulator_end_to_end() {
         hub.send(HubCmd::Sim(SimInput::Button { id: "b.play".into(), down: true }));
         hub.send(HubCmd::Sim(SimInput::Button { id: "b.play".into(), down: false }));
         let mut raw = 0;
-        while let Ok(e) = rx.recv_timeout(std::time::Duration::from_millis(200)) {
+        let end = std::time::Instant::now() + Duration::from_millis(200);
+        while std::time::Instant::now() < end {
+            let Ok(e) = rx.recv_timeout(Duration::from_millis(50)) else { continue };
             assert!(!matches!(e, HwEvent::Action(_)), "{e:?}");
-            raw += usize::from(matches!(e, HwEvent::Raw(..)));
+            raw += if let HwEvent::Monitor(m) = e { m.lines.len() } else { 0 };
         }
         assert!(raw >= 2, "{raw}");
         hub.send(HubCmd::Quiet(false));
@@ -290,13 +303,13 @@ fn declarative_profiles_curves_shift_and_leds() {
             },
             Binding {
                 source: cc(7),
-                kind: Kind::Absolute { curve: Curve::Slow, invert: true, soft_takeover: false },
+                kind: Kind::Absolute { curve: Curve::Slow, invert: true, takeover: None },
                 action: Action::Fader { deck: 0 },
                 shift: None,
             },
             Binding {
                 source: Source::Cc14 { channel: 0, number: 8 },
-                kind: Kind::Absolute { curve: Curve::Linear, invert: false, soft_takeover: false },
+                kind: Kind::Absolute { curve: Curve::Linear, invert: false, takeover: None },
                 action: Action::Tempo { deck: 0 },
                 shift: None,
             },
@@ -313,6 +326,9 @@ fn declarative_profiles_curves_shift_and_leds() {
             on: 127,
             off: 1,
         }],
+        layers: vec![],
+        same_pad: vec![],
+        init: vec![],
         script: None,
     };
     let json = serde_json::to_string(&prof).unwrap();
@@ -320,17 +336,19 @@ fn declarative_profiles_curves_shift_and_leds() {
     assert!(prof.matches("Korg Mini Kontrol 28:0") && !prof.matches("Autre"));
     let mut m = Mapper::new(prof);
     let v = AppView::default();
-    let mut go = |s, a, b| m.midi(MidiMsg::parse(&[s, a, b]).unwrap(), &v);
+    let mut go = |s, a, b| m.midi(MidiMsg::parse(&[s, a, b]).unwrap(), &());
     assert_eq!(go(0x90, 1, 100), [p(Action::Play { deck: 0 })]);
     go(0x90, 99, 127);
     assert_eq!(go(0x90, 1, 100), [p(Action::Censor { deck: 0 })]);
     go(0x80, 99, 0);
     assert_eq!(go(0xB0, 7, 0)[0].value, Value::Abs(1.0));
     assert_eq!(go(0xB0, 7, 127)[0].value, Value::Abs(0.0));
-    assert!(go(0xB0, 8, 64).is_empty());
-    let Value::Abs(x) = go(0xB0, 40, 0)[0].value else { panic!() };
-    assert!((x - 0.5).abs() < 1e-3);
+    // Le poids fort agit seul, l'autre moitié affine.
+    assert_eq!(go(0xB0, 8, 64)[0].value, Value::Abs(0.5));
+    let Value::Abs(x) = go(0xB0, 40, 127)[0].value else { panic!() };
+    assert!(x > 0.5 && x < 0.508, "{x}");
     assert_eq!(go(0xB0, 20, 126)[0].value, Value::Rel(-2.0));
+    std::thread::sleep(Duration::from_millis(16));
     assert_eq!(m.leds(&v), [[0x90, 1, 1]]);
     assert!(m.leds(&v).is_empty());
     for bad in [

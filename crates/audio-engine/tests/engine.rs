@@ -5,6 +5,7 @@ use std::sync::Arc;
 use opendeck_engine::buffer::TrackBuffer;
 use opendeck_engine::commands::*;
 use opendeck_engine::deck::{FlipSeq, LoadedTrack, RtEvent};
+use opendeck_engine::direct::{NUM_PARAMS, Param};
 use opendeck_engine::engine::Msg;
 use opendeck_engine::grid::BeatGrid;
 use opendeck_engine::stemset::StemSet;
@@ -787,4 +788,132 @@ fn scratching_the_leader_leaves_followers_steady() {
         r.run(6.0);
         assert!(phase_err(&r, 0, 1) < 0.01, "both={both}");
     }
+}
+
+#[test]
+fn controller_moves_reach_the_engine_whatever_their_speed() {
+    let mut r = Rig::new();
+    let mut port = r.h.hardware_port();
+    r.load(0, 120.0);
+    let all: Vec<Param> = (0..NUM_PARAMS).filter_map(Param::from_index).collect();
+    let dsp = |r: &Rig, p: Param| -> Option<f32> {
+        let s = r.h.state();
+        let d = |i: u8| s.decks[i as usize].clone();
+        Some(match p {
+            Param::Tempo(i) => d(i).tempo as f32 - 1.0,
+            Param::Trim(i) => d(i).trim_db,
+            Param::Eq(i, b) => d(i).eq[b as usize],
+            Param::Color(i) => d(i).color,
+            Param::Fader(i) => d(i).fader,
+            Param::StemGain(i, s) => d(i).stem_gains[s as usize],
+            Param::Crossfader => s.crossfader,
+            Param::Master => s.master_db,
+            Param::Booth => s.booth_db,
+            Param::Phones => s.phones_db,
+            Param::PhonesMix => s.phones_mix,
+            Param::FxWet(..) => return None,
+        })
+    };
+    // Mille messages par seconde et par commande, sur toutes les commandes à la fois, blocs de 48 trames.
+    for step in 0..1_000u32 {
+        for (i, p) in all.iter().enumerate() {
+            port.set(*p, ((step * 7 + i as u32) % 128) as f32 / 127.0);
+        }
+        port.push(EngineCmd::deck(0, DeckCmd::Nudge { beats: 0.001 }));
+        if step % 4 == 0 {
+            r.run(0.001);
+        }
+    }
+    for (i, p) in all.iter().enumerate() {
+        port.set(*p, (i % 11) as f32 / 11.0);
+    }
+    r.run(0.03);
+    for (i, p) in all.iter().enumerate() {
+        let want = (i % 11) as f32 / 11.0;
+        assert_eq!(r.h.direct().get(*p), want, "{p:?}");
+        assert!(dsp(&r, *p).is_none_or(|v| (v - want).abs() < 1e-6), "{p:?} : {:?} au lieu de {want}", dsp(&r, *p));
+    }
+    let s = r.h.shared();
+    assert_eq!(s.hw_dropped.load(std::sync::atomic::Ordering::Relaxed), 0);
+}
+
+#[test]
+fn a_stopped_engine_keeps_controller_gestures_for_later() {
+    let mut r = Rig::new();
+    let mut port = r.h.hardware_port();
+    r.load(0, 120.0);
+    r.run(0.02);
+    let before = r.pos(0);
+    // Trois fois la taille de la file, sans qu'un seul bloc soit calculé.
+    for _ in 0..12_000 {
+        port.push(EngineCmd::deck(0, DeckCmd::SeekBy { sec: 0.001 }));
+    }
+    for _ in 0..4 {
+        port.flush();
+        r.run(0.01);
+    }
+    assert!((r.pos(0) - before - 12.0).abs() < 0.02, "{}", r.pos(0) - before);
+    assert_eq!(r.h.state().dropped_cmds, 0);
+}
+
+#[test]
+fn the_requested_position_follows_every_source() {
+    let mut r = Rig::new();
+    let mut port = r.h.hardware_port();
+    r.load(0, 120.0);
+    let get = |r: &Rig, p| r.h.direct().get(p);
+    // Interface : visible tout de suite, avant même le prochain bloc.
+    r.d(0, DeckCmd::Trim { db: 4.0 });
+    assert_eq!(get(&r, Param::Trim(0)), 4.0);
+    r.run(0.01);
+    // Un chargement remet le gain à zéro, la case le suit.
+    r.load(0, 126.0);
+    assert_eq!((get(&r, Param::Trim(0)), r.h.state().decks[0].trim_db), (0.0, 0.0));
+    // Quitter la synchro garde la vitesse atteinte : c'est elle qu'un fader devra rejoindre.
+    r.load(1, 120.0);
+    r.d(1, DeckCmd::Play);
+    r.run(0.05);
+    r.d(0, DeckCmd::SetSync { mode: SyncMode::Smart });
+    r.d(0, DeckCmd::Play);
+    r.run(0.1);
+    r.d(0, DeckCmd::SetSync { mode: SyncMode::Off });
+    r.run(0.01);
+    assert!((get(&r, Param::Tempo(0)) - (120.0 / 126.0 - 1.0)).abs() < 1e-4, "{}", get(&r, Param::Tempo(0)));
+    port.set(Param::Tempo(0), 0.01);
+    r.run(0.01);
+    assert!((r.h.state().decks[0].tempo - 1.01).abs() < 1e-6);
+}
+
+#[test]
+fn trigger_latency_is_measured_from_the_gesture() {
+    let mut r = Rig::new();
+    let mut port = r.h.hardware_port();
+    r.load(0, 120.0);
+    port.push(EngineCmd::deck(0, DeckCmd::TogglePlay));
+    std::thread::sleep(std::time::Duration::from_millis(6));
+    r.run(0.001);
+    let ms = r.h.state().trigger_ms;
+    assert!((5.9..200.0).contains(&ms), "{ms}");
+}
+
+#[test]
+fn a_held_pad_changes_the_sound_and_gives_it_back() {
+    let mut r = Rig::new();
+    r.load(0, 120.0);
+    r.h.deck(0, DeckCmd::Play);
+    r.run(1.0);
+    let pad = |r: &Rig, on| r.h.send(FxCmd::Pad { deck: 0, index: 4, on });
+    // Gate au demi-temps : la moitié du son disparaît.
+    let open = rms(&r.run(1.0));
+    pad(&r, true);
+    r.run(0.2);
+    let gated = r.run(1.0);
+    assert_eq!(r.h.state().decks[0].pad_fx, 1 << 4);
+    let quiet = gated.chunks(480).filter(|c| rms(c) < 0.01).count();
+    assert!(quiet > 20, "{quiet} tranches muettes sur 100");
+    pad(&r, false);
+    r.run(0.2);
+    let back = r.run(1.0);
+    assert_eq!(r.h.state().decks[0].pad_fx, 0);
+    assert!((rms(&back) / open - 1.0).abs() < 0.15, "{} contre {open}", rms(&back));
 }

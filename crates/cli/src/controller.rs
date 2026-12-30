@@ -1,6 +1,7 @@
 //! Contrôleurs depuis le terminal : écouter ce qui est branché, jouer un scénario sur le contrôleur virtuel.
 
 use std::collections::HashMap;
+use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
@@ -157,7 +158,7 @@ fn monitor(seconds: Option<u64>) -> Res {
         return Err("cette version a été compilée sans accès aux contrôleurs".into());
     }
     let mut seen: HashMap<String, bool> = HashMap::new();
-    let hub = Hub::start(move |e| match e {
+    let hub = Hub::start(Arc::new(()), move |e| match e {
         HwEvent::Devices(d) => {
             for x in d {
                 let state = match &x.problem {
@@ -169,9 +170,14 @@ fn monitor(seconds: Option<u64>) -> Res {
                 }
             }
         }
-        HwEvent::Raw(name, bytes) => {
-            let hex: Vec<String> = bytes.iter().map(|b| format!("{b:02x}")).collect();
-            println!("{name} > {}", hex.join(" "));
+        HwEvent::Monitor(m) => {
+            if m.hidden > 0 {
+                println!("… {} messages de plus", m.hidden);
+            }
+            for l in &m.lines {
+                let hex: Vec<String> = l.bytes.iter().map(|b| format!("{b:02x}")).collect();
+                println!("{} > {}", l.device, hex.join(" "));
+            }
         }
         HwEvent::Action(a) => println!("  {}", serde_json::to_string(&a).unwrap_or_default()),
         _ => {}

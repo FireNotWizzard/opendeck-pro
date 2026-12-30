@@ -7,15 +7,16 @@ use std::time::Instant;
 use rtrb::{Consumer, Producer};
 
 use crate::commands::{BusId, CrossSide, EngineCmd, FxCmd, InSource, MixerCmd, OutSource, StemFx};
-use crate::commands::{DeckCmd, DvsMode, MetronomeOut, SyncMode};
+use crate::commands::{DeckCmd, DvsMode, MetronomeOut, PAD_FX, SyncMode};
 use crate::deck::{Deck, FlipSeq, LoadedTrack, RtEvent, SyncRef};
+use crate::direct::{Direct, DirectReader, Param, now_ns};
 use crate::dsp::eq::{Biquad, BiquadCoef};
 use crate::dsp::limiter::Limiter;
 use crate::dsp::loudness::Loudness;
 use crate::dsp::reverb::Reverb;
 use crate::dsp::{Smoothed, db_to_lin, sane};
 use crate::dvs::{CARRIER_HZ, TimecodeDecoder};
-use crate::fx::{FxChain, FxCtx};
+use crate::fx::{FxChain, FxCtx, FxSetup, PadUnit, pad_setups};
 use crate::grid::BeatGrid;
 use crate::jam::{Jam, Metronome};
 use crate::pattern::PatternPlayer;
@@ -65,6 +66,8 @@ pub enum Msg {
     /// Casque envoyé à une seconde carte son (mode agrégé).
     PhonesLink(Option<Box<Producer<Frame>>>),
     Input(Option<Box<Consumer<InFrame>>>),
+    /// File des gestes des contrôleurs.
+    Hardware(Option<Box<Consumer<EngineCmd>>>),
     DvsCalibrate {
         deck: u8,
     },
@@ -112,6 +115,8 @@ pub struct Engine {
     rx: Consumer<Msg>,
     garbage: Producer<Msg>,
     events: Producer<RtEvent>,
+    hardware: Option<Box<Consumer<EngineCmd>>>,
+    direct: DirectReader,
 
     decks: Vec<Deck>,
     leader: Option<usize>,
@@ -126,6 +131,8 @@ pub struct Engine {
     metronome: Metronome,
     metronome_out: MetronomeOut,
     deck_fx: Vec<FxChain>,
+    pad_fx: Vec<PadUnit>,
+    pad_setups: [FxSetup; PAD_FX],
     master_fx: FxChain,
     mic_fx: FxChain,
     sampler_fx: FxChain,
@@ -170,6 +177,7 @@ impl Engine {
     pub fn build(
         sample_rate: u32,
         shared: Arc<Shared>,
+        direct: Arc<Direct>,
         rx: Consumer<Msg>,
         garbage: Producer<Msg>,
         events: Producer<RtEvent>,
@@ -187,6 +195,8 @@ impl Engine {
             rx,
             garbage,
             events,
+            hardware: None,
+            direct: DirectReader::new(direct),
             decks: (0..NUM_DECKS).map(|i| Deck::new(i as u8, sample_rate)).collect(),
             leader: None,
             clock: ClockRef { beat: 0.0, bpm: 120.0, beats_per_sample: 2.0 / sample_rate as f64 },
@@ -198,6 +208,8 @@ impl Engine {
             metronome: Metronome::new(sr),
             metronome_out: MetronomeOut::Off,
             deck_fx: (0..NUM_DECKS).map(|_| FxChain::new(sr)).collect(),
+            pad_fx: (0..NUM_DECKS).map(|_| PadUnit::new(sr)).collect(),
+            pad_setups: pad_setups(),
             master_fx: FxChain::new(sr),
             mic_fx: FxChain::new(sr),
             sampler_fx: FxChain::new(sr),
@@ -270,6 +282,7 @@ impl Engine {
         while done < frames {
             let n = (frames - done).min(MAX_BLOCK);
             self.drain_messages();
+            self.drain_hardware();
             self.block(&mut out[done * channels..(done + n) * channels], channels, n);
             done += n;
         }
@@ -294,6 +307,10 @@ impl Engine {
                         continue;
                     };
                     let old = d.load(track);
+                    self.direct.settle(Param::Trim(deck), 0.0);
+                    for s in 0..crate::NUM_STEMS as u8 {
+                        self.direct.settle(Param::StemGain(deck, s), 1.0);
+                    }
                     if old.is_some() {
                         self.recycle(Msg::Load { deck, track: old });
                     }
@@ -346,6 +363,10 @@ impl Engine {
                     let old = std::mem::replace(&mut self.input, s);
                     self.recycle(Msg::Input(old));
                 }
+                Msg::Hardware(s) => {
+                    let old = std::mem::replace(&mut self.hardware, s);
+                    self.recycle(Msg::Hardware(old));
+                }
                 Msg::DvsCalibrate { deck } => {
                     if let Some(d) = self.dvs.get_mut(deck as usize) {
                         d.calibrate();
@@ -356,6 +377,33 @@ impl Engine {
                         d.set_carrier(hz);
                     }
                 }
+            }
+        }
+    }
+
+    /// Gestes des contrôleurs, puis position de leurs faders et potentiomètres.
+    fn drain_hardware(&mut self) {
+        if let Some(mut q) = self.hardware.take() {
+            let n = q.slots();
+            self.shared.hw_queue_peak.fetch_max(n as u32, Relaxed);
+            for _ in 0..n {
+                let Ok(c) = q.pop() else { break };
+                self.command(c);
+            }
+            self.hardware = Some(q);
+        }
+        let mut from = 0;
+        while let Some((i, p, v)) = self.direct.next(from) {
+            self.command(p.command(v));
+            from = i + 1;
+        }
+        let at = self.shared.trigger_at.swap(0, Relaxed);
+        if at > 0 {
+            let ms = now_ns().saturating_sub(at) as f32 / 1e6;
+            // Au-delà d'une seconde, la carte son était arrêtée : ce n'est pas une latence.
+            if ms < 1_000.0 {
+                self.shared.trigger_ms.set(ms);
+                self.shared.trigger_peak_ms.set(self.shared.trigger_peak_ms.get().max(ms));
             }
         }
     }
@@ -376,6 +424,9 @@ impl Engine {
                 self.decks[i].command(cmd, &mut |e| {
                     let _ = ev.push(e);
                 });
+                if matches!(cmd, DeckCmd::AdjustTempo { .. } | DeckCmd::SetTempo { .. } | DeckCmd::SetSync { .. }) {
+                    self.direct.settle(Param::Tempo(deck), self.decks[i].own_tempo());
+                }
             }
             EngineCmd::Mixer { cmd } => self.mixer_command(cmd),
             EngineCmd::Fx { cmd } => self.fx_command(cmd),
@@ -423,6 +474,7 @@ impl Engine {
         self.leader = l;
         for (i, d) in self.decks.iter_mut().enumerate() {
             d.set_leader(Some(i) == l);
+            self.direct.settle(Param::Tempo(i as u8), d.own_tempo());
         }
     }
 
@@ -443,14 +495,32 @@ impl Engine {
             | FxCmd::Wet { bus, slot, .. }
             | FxCmd::Param { bus, slot, .. }
             | FxCmd::Beats { bus, slot, .. } => (bus, slot as usize),
+            FxCmd::Pad { deck, index, on } => {
+                if let Some(p) = self.pad_fx.get_mut(deck as usize) {
+                    p.press(index, on, &self.pad_setups);
+                }
+                return;
+            }
+            FxCmd::PadSetup { index, setup } => {
+                if let Some(s) = self.pad_setups.get_mut(index as usize) {
+                    *s = setup;
+                }
+                return;
+            }
         };
         let Some(u) = self.chain(bus).and_then(|c| c.slots.get_mut(slot)) else { return };
         match c {
-            FxCmd::Load { setup, .. } => u.load(setup),
+            FxCmd::Load { setup, .. } => {
+                u.load(setup);
+                if let BusId::Deck(d) = bus {
+                    self.direct.settle(Param::FxWet(d, slot as u8), setup.wet);
+                }
+            }
             FxCmd::Enable { on, .. } => u.set_enabled(on),
             FxCmd::Wet { value, .. } => u.set_wet(value),
             FxCmd::Param { index, value, .. } => u.set_param(index as usize, value),
             FxCmd::Beats { value, .. } => u.set_beats(value),
+            FxCmd::Pad { .. } | FxCmd::PadSetup { .. } => {}
         }
     }
 
@@ -599,6 +669,7 @@ impl Engine {
                 self.seek_budget -= 1;
             }
             self.deck_fx[i].process(buf, &ctx);
+            self.pad_fx[i].process(buf, &ctx);
             let ch = &mut d.channel;
             ch.cross_gain.set(match ch.side {
                 CrossSide::A => ga,
@@ -797,8 +868,11 @@ impl Engine {
 
     fn publish(&mut self, frames: usize, t0: Instant) {
         let s = &self.shared;
-        for (d, sh) in self.decks.iter().zip(&s.decks) {
+        for (((d, fx), pads), sh) in self.decks.iter().zip(&self.deck_fx).zip(&self.pad_fx).zip(&s.decks) {
             d.publish(sh);
+            let on = fx.slots.iter().enumerate().fold(0, |a, (k, u)| a | u8::from(u.enabled()) << k);
+            sh.fx_on.store(on, Relaxed);
+            sh.pad_fx.store(pads.bits(), Relaxed);
         }
         self.sampler.publish(s);
         self.pattern.publish(s);

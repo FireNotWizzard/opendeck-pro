@@ -7,6 +7,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
+use crossbeam_channel::Sender as InSender;
 use hidapi::HidApi;
 use midir::{Ignore, MidiInput, MidiInputConnection, MidiOutput, MidiOutputConnection};
 
@@ -28,7 +29,7 @@ pub struct Scanner {
 }
 
 enum Ctl {
-    Add { id: u64, tx: Sender<In>, now: Arc<AtomicBool>, wanted: Wanted },
+    Add { id: u64, tx: InSender<In>, now: Arc<AtomicBool>, wanted: Wanted },
     List { reply: Sender<Vec<HidInfo>> },
     Remove { id: u64, done: Sender<()> },
 }
@@ -89,7 +90,7 @@ fn serve(rx: &Receiver<Ctl>) {
 }
 
 impl Scanner {
-    pub fn start(tx: Sender<In>) -> std::io::Result<Self> {
+    pub fn start(tx: InSender<In>) -> std::io::Result<Self> {
         static NEXT: AtomicU64 = AtomicU64::new(1);
         let (id, now) = (NEXT.fetch_add(1, Ordering::Relaxed), Arc::new(AtomicBool::new(true)));
         let (ctl, wanted) = (service()?, Wanted::default());
@@ -176,7 +177,7 @@ fn numbered(desc: &[u8]) -> bool {
 }
 
 struct HidScan {
-    tx: Sender<In>,
+    tx: InSender<In>,
     wanted: Wanted,
     api: Option<HidApi>,
     /// Appareils ouverts : le drapeau passe à faux quand la lecture s'arrête, ou pour l'arrêter.
@@ -194,7 +195,7 @@ impl Drop for HidScan {
 }
 
 impl HidScan {
-    fn new(tx: Sender<In>, wanted: Wanted) -> Self {
+    fn new(tx: InSender<In>, wanted: Wanted) -> Self {
         // Seuls les contrôleurs connus ou demandés sont énumérés ensuite (`scan`).
         HidApi::disable_device_discovery();
         let api = HidApi::new().map_err(|e| tracing::warn!(error = %e, "HID indisponible")).ok();
@@ -262,7 +263,7 @@ impl HidScan {
     }
 }
 
-fn hid_loop(dev: &hidapi::HidDevice, key: &str, tx: &Sender<In>, out: &Receiver<Vec<u8>>, alive: &AtomicBool) {
+fn hid_loop(dev: &hidapi::HidDevice, key: &str, tx: &InSender<In>, out: &Receiver<Vec<u8>>, alive: &AtomicBool) {
     let mut buf = [0u8; 1_024];
     let numbered = {
         let mut desc = [0u8; 4_096];
@@ -289,12 +290,12 @@ fn hid_loop(dev: &hidapi::HidDevice, key: &str, tx: &Sender<In>, out: &Receiver<
 }
 
 struct MidiScan {
-    tx: Sender<In>,
+    tx: InSender<In>,
     open: HashMap<String, MidiInputConnection<()>>,
 }
 
 impl MidiScan {
-    fn new(tx: Sender<In>) -> Self {
+    fn new(tx: InSender<In>) -> Self {
         Self { tx, open: HashMap::new() }
     }
 
@@ -322,7 +323,7 @@ impl MidiScan {
             }
             let Ok(mut inp) = MidiInput::new("OpenDeck Pro") else { return };
             inp.ignore(Ignore::All);
-            let (tx, id) = (self.tx.clone(), k.clone());
+            let (tx, id) = (self.tx.clone(), Arc::<str>::from(k.as_str()));
             let conn = inp.connect(
                 &port,
                 "opendeck-in",
@@ -409,7 +410,7 @@ mod tests {
             .map(|_| {
                 std::thread::spawn(|| {
                     for _ in 0..5 {
-                        let (tx, _rx) = channel();
+                        let (tx, _rx) = crossbeam_channel::unbounded();
                         let s = Scanner::start(tx).unwrap();
                         s.rescan();
                         std::thread::sleep(Duration::from_millis(30));

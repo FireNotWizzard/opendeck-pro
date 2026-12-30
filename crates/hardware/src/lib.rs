@@ -11,7 +11,7 @@ pub mod mk2;
 mod native;
 pub mod script;
 
-pub use action::{Action, ActionEvent, AppView, DeckView, Value};
-pub use hub::{DeviceStatus, Hub, HubCmd, HwEvent};
+pub use action::{Action, ActionEvent, AppView, DeckView, Targets, Value};
+pub use hub::{DeviceStatus, Hub, HubCmd, HwEvent, Plug};
 pub use learn::Need;
-pub use mapping::{Profile, UsbId};
+pub use mapping::{InputPrefs, Profile, TakeoverMode, UsbId};

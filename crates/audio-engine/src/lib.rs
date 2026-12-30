@@ -13,6 +13,7 @@ pub mod deck;
 pub mod decode;
 #[cfg(feature = "device")]
 pub mod device;
+pub mod direct;
 pub mod dsp;
 pub mod dvs;
 pub mod encode;
@@ -42,4 +43,5 @@ pub const NUM_SAMPLER_BANKS: usize = 4;
 
 pub use commands::{BusId, DeckCmd, EngineCmd, MixerCmd};
 pub use control::EngineHandle;
+pub use direct::{Direct, HardwarePort, Param};
 pub use engine::Engine;

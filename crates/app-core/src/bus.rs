@@ -49,9 +49,9 @@ pub enum Event {
         source: Value,
         kind: Value,
     },
-    Raw {
-        device: String,
-        bytes: Vec<u8>,
+    /// Moniteur MIDI, soixante images par seconde au plus.
+    Monitor {
+        frame: Box<opendeck_hardware::hub::MonitorFrame>,
     },
     Sim {
         state: Value,

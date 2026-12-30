@@ -89,6 +89,10 @@ pub struct DeckShared {
     pub dvs_speed: AF32,
     pub slicer_slice: AtomicU8,
     pub stretching: AtomicBool,
+    /// Effets allumés, un bit par emplacement.
+    pub fx_on: AtomicU8,
+    /// Pads d'effet tenus, un bit chacun.
+    pub pad_fx: AtomicU8,
 }
 
 #[derive(Default)]
@@ -131,6 +135,15 @@ pub struct Shared {
     pub buffer_frames: AtomicU32,
     pub dropped_cmds: AtomicU64,
     pub record_overflow: AtomicU64,
+    /// Plus longue file de gestes trouvée par le moteur au début d'un bloc.
+    pub hw_queue_peak: AtomicU32,
+    /// Gestes perdus parce que le moteur était arrêté trop longtemps.
+    pub hw_dropped: AtomicU64,
+    /// Instant du plus ancien déclenchement pas encore pris en compte, 0 = aucun.
+    pub trigger_at: AtomicU64,
+    /// Attente entre la réception d'un déclenchement et son calcul, en millisecondes : dernière et pire.
+    pub trigger_ms: AF32,
+    pub trigger_peak_ms: AF32,
 }
 
 impl Shared {
@@ -146,6 +159,12 @@ impl Shared {
             }
         }
         s
+    }
+}
+
+impl Shared {
+    pub(crate) fn stamp_trigger(&self) {
+        let _ = self.trigger_at.compare_exchange(0, crate::direct::now_ns(), Relaxed, Relaxed);
     }
 }
 
@@ -212,13 +231,25 @@ pub struct DeckState {
     pub dvs_speed: f32,
     pub slicer_slice: i32,
     pub stretching: bool,
+    /// Pads d'effet tenus, un bit chacun.
+    pub pad_fx: u8,
+}
+
+/// Mode à demander sur un appui SYNC : un deck libre ou décalé se cale, un deck déjà calé se libère.
+fn sync_press(sync: u8, playing: bool, phase: Option<f64>) -> SyncMode {
+    let drifted = sync == 2 && playing && phase.is_some_and(|p| p.abs() > 0.03);
+    if sync == 0 || drifted { SyncMode::Smart } else { SyncMode::Off }
 }
 
 impl DeckState {
-    /// Mode à demander sur un appui SYNC : un deck libre ou décalé se cale, un deck déjà calé se libère.
     pub fn sync_press(&self) -> SyncMode {
-        let drifted = self.sync == 2 && self.playing && self.phase.is_some_and(|p| p.abs() > 0.03);
-        if self.sync == 0 || drifted { SyncMode::Smart } else { SyncMode::Off }
+        sync_press(self.sync, self.playing, self.phase)
+    }
+}
+
+impl DeckShared {
+    pub fn sync_press(&self) -> SyncMode {
+        sync_press(self.sync.load(Relaxed), self.playing.load(Relaxed), opt(self.phase.get()))
     }
 }
 
@@ -261,6 +292,9 @@ pub struct EngineState {
     pub dsp_peak: f32,
     pub buffer_frames: u32,
     pub dropped_cmds: u64,
+    /// Attente du dernier pad avant son calcul, et la pire, en millisecondes.
+    pub trigger_ms: f32,
+    pub trigger_peak_ms: f32,
 }
 
 impl Shared {
@@ -300,7 +334,9 @@ impl Shared {
             dsp_load: self.dsp_load.get(),
             dsp_peak: self.dsp_peak.get(),
             buffer_frames: self.buffer_frames.load(Relaxed),
-            dropped_cmds: self.dropped_cmds.load(Relaxed),
+            dropped_cmds: self.dropped_cmds.load(Relaxed) + self.hw_dropped.load(Relaxed),
+            trigger_ms: self.trigger_ms.get(),
+            trigger_peak_ms: self.trigger_peak_ms.get(),
         }
     }
 }
@@ -349,6 +385,7 @@ impl DeckShared {
             assign: self.assign.load(Relaxed),
             stem_gains: std::array::from_fn(|i| self.stem_gains[i].get()),
             stem_mutes: self.stem_mutes.load(Relaxed),
+            pad_fx: self.pad_fx.load(Relaxed),
             stem_solos: self.stem_solos.load(Relaxed),
             stem_fx: self.stem_fx.load(Relaxed),
             stems_loaded: self.stems_loaded.load(Relaxed),
