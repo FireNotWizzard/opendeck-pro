@@ -828,8 +828,15 @@ impl Deck {
         }
     }
 
+    /// Une boucle part du morceau et le dépasse de dix minutes au plus. Une commande abîmée
+    /// enverrait sinon la lecture à l'envers à une position qui n'existe pas.
+    fn loop_fits(&self, start: f64, end: f64) -> bool {
+        let len = self.track.as_ref().map_or(0.0, |t| t.audio.len() as f64);
+        (-60.0 * self.sr..=len).contains(&start) && end >= start && end <= len + 600.0 * self.sr
+    }
+
     fn set_loop(&mut self, start: f64, end: f64, active: bool) {
-        if !(start.is_finite() && end.is_finite()) || end - start < 32.0 {
+        if !self.loop_fits(start, end) || end - start < 32.0 {
             return;
         }
         self.lp = LoopRegion { active, start, end };
@@ -854,6 +861,9 @@ impl Deck {
     }
 
     fn temp_loop(&mut self, start: f64, len: f64) {
+        if !self.loop_fits(start, start + len.max(64.0)) {
+            return;
+        }
         if self.saved_loop.is_none() {
             self.saved_loop = Some(self.lp);
         }
@@ -1130,11 +1140,12 @@ impl Deck {
                 }
             }
             LoopSet { start_sec, end_sec, active } => {
-                if start_sec.is_finite() && end_sec.is_finite() && start_sec >= 0.0 {
-                    if active && (self.pos < start_sec * sr || self.pos >= end_sec * sr) {
-                        self.perform_jump(start_sec * sr);
+                let (start, end) = (start_sec * sr, end_sec * sr);
+                if start >= 0.0 && self.loop_fits(start, end) {
+                    if active && !(start..end).contains(&self.pos) {
+                        self.perform_jump(start);
                     }
-                    self.set_loop(start_sec * sr, end_sec * sr, active);
+                    self.set_loop(start, end, active);
                 }
             }
             RollBegin { beats } => {
@@ -1379,7 +1390,7 @@ impl Deck {
     }
 
     fn fit_into(&mut self, start: f64, len: f64, active: bool) {
-        if active && self.pos >= start + len {
+        if active && self.pos >= start + len && len > 0.0 && self.loop_fits(start, start + len) {
             let p = start + (self.pos - start) % len;
             self.lp = LoopRegion { active, start, end: start + len };
             self.jump(p);
@@ -1391,7 +1402,7 @@ impl Deck {
     fn move_loop(&mut self, beats: f64) {
         let d = self.beats_to_frames(self.lp.start, beats);
         let l = self.lp;
-        if l.start + d < 0.0 {
+        if l.start + d < 0.0 || !self.loop_fits(l.start + d, l.end + d) {
             return;
         }
         self.lp = LoopRegion { start: l.start + d, end: l.end + d, ..l };

@@ -326,6 +326,25 @@ fn brake_and_backspin_stop_the_record_or_give_it_back_in_slip() {
     assert!(r.h.state().decks[0].playing);
 }
 
+/// Trouvé par les commandes au hasard : une boucle sans fin renvoyait la lecture à l'envers hors de toute position.
+#[test]
+fn a_damaged_loop_is_refused() {
+    let mut r = Rig::new();
+    r.load(0, 120.0);
+    r.d(0, DeckCmd::Seek { sec: 2.0 });
+    r.run(0.1);
+    let before = r.h.state().decks[0].position;
+    for (start_sec, end_sec) in [(1.0, 1e30), (1e12, 1e12 + 4.0), (-1e9, 4.0), (1.0, f64::INFINITY)] {
+        r.d(0, DeckCmd::LoopSet { start_sec, end_sec, active: true });
+        r.run(0.1);
+        assert!(!r.h.state().decks[0].loop_active, "boucle de {start_sec} à {end_sec} s");
+        assert_eq!(r.h.state().decks[0].position, before, "la lecture ne bouge pas");
+    }
+    r.d(0, DeckCmd::LoopSet { start_sec: 1.0, end_sec: 3.0, active: true });
+    r.run(0.1);
+    assert!(r.h.state().decks[0].loop_active);
+}
+
 #[test]
 fn a_cue_loop_starts_on_the_cue_and_stays_there() {
     let mut r = Rig::new();

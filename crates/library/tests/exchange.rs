@@ -84,7 +84,7 @@ fn remote_tracks_are_never_lost() {
 #[test]
 fn serato_traktor_and_cue_round_trips() {
     let d = tempfile::tempdir().unwrap();
-    let dir = d.path().canonicalize().unwrap();
+    let dir = dunce::canonicalize(d.path()).unwrap();
     let l = Library::in_memory().unwrap();
     let files = [wav(&dir, "Zoé - Lagon.wav", 5.0), wav(&dir, "Ida & Max - Forêt.wav", 4.0)];
     let ids: Vec<i64> = files.iter().map(|f| add(&l, f)).collect();

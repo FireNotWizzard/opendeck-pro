@@ -38,14 +38,14 @@ impl App {
             format: format.unwrap_or(p.format),
             split: split.unwrap_or(p.split),
         };
-        let rec = Recording::start(&self.engine, config).map_err(text)?;
         // Les titres déjà à l'antenne ouvrent la tracklist.
         let st = self.engine.state();
-        for (d, slot) in self.decks.lock().iter().enumerate() {
-            if let Some(t) = slot.track.as_ref().filter(|_| crate::decks::audible(&st.decks[d], st.crossfader)) {
-                rec.mark(&t.title, &t.artist);
-            }
-        }
+        let on_air = |d: usize| crate::decks::audible(&st.decks[d], st.crossfader);
+        let decks = self.decks.lock();
+        let titles = decks.iter().enumerate().filter(|(d, _)| on_air(*d)).filter_map(|(_, s)| s.track.as_ref());
+        let opening = titles.map(|t| (t.title.clone(), t.artist.clone())).collect();
+        drop(decks);
+        let rec = Recording::start(&self.engine, config, opening).map_err(text)?;
         *g = Some(Active { rec, started: Instant::now() });
         drop(g);
         self.touch();

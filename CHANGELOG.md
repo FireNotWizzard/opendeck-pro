@@ -36,6 +36,8 @@ Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), ver
 ### Solidité
 - Mesures en direct en bas de l'écran, diagnostic anonyme plus complet.
 - La barre du haut tient toujours dans la fenêtre.
+- Une boucle abîmée ne peut plus envoyer la lecture hors du morceau.
+- Le premier titre d'un enregistrement commence toujours à zéro dans la feuille CUE.
 - Deux failles de `zbus` et `zvariant` corrigées par leur mise à jour.
 
 ## [0.1.0] - 2026-12-28

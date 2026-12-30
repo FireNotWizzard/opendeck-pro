@@ -46,13 +46,15 @@ system_packages() {
       if have apt-get; then
         root apt-get update
         root apt-get install -y build-essential cmake pkg-config curl file git patchelf ffmpeg \
-          libasound2-dev libjack-jackd2-dev libdbus-1-dev libudev-dev libgtk-3-dev libwebkit2gtk-4.1-dev librsvg2-dev
+          libasound2-dev libjack-jackd2-dev libdbus-1-dev libudev-dev libgtk-3-dev libwebkit2gtk-4.1-dev \
+          libayatana-appindicator3-dev librsvg2-dev
       elif have dnf; then
         root dnf install -y gcc gcc-c++ cmake pkgconf-pkg-config curl file git patchelf \
-          alsa-lib-devel pipewire-jack-audio-connection-kit-devel systemd-devel dbus-devel gtk3-devel webkit2gtk4.1-devel librsvg2-devel
+          alsa-lib-devel pipewire-jack-audio-connection-kit-devel systemd-devel dbus-devel gtk3-devel webkit2gtk4.1-devel libappindicator-gtk3-devel \
+          librsvg2-devel
       elif have pacman; then
         root pacman -S --needed --noconfirm base-devel cmake pkgconf curl file git patchelf ffmpeg \
-          alsa-lib systemd-libs dbus gtk3 webkit2gtk-4.1 librsvg
+          alsa-lib systemd-libs dbus gtk3 webkit2gtk-4.1 libayatana-appindicator librsvg
         # jack2 et pipewire-jack s'excluent : on garde celui qui est là.
         pkg-config --exists jack || root pacman -S --needed --noconfirm pipewire-jack
       else

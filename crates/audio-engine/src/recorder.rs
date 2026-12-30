@@ -53,7 +53,12 @@ pub struct Recording {
 }
 
 impl Recording {
-    pub fn start(handle: &EngineHandle, config: RecordConfig) -> Result<Self, EncodeError> {
+    /// `opening` : titre et artiste des morceaux déjà à l'antenne, placés à zéro.
+    pub fn start(
+        handle: &EngineHandle,
+        config: RecordConfig,
+        opening: Vec<(String, String)>,
+    ) -> Result<Self, EncodeError> {
         std::fs::create_dir_all(&config.dir)?;
         let sr = handle.sample_rate();
         let file = config.dir.join(format!("{}.{}", config.name, config.format.extension()));
@@ -61,6 +66,9 @@ impl Recording {
         // Six secondes de marge : un disque lent ne perd pas de son.
         let (p, c) = RingBuffer::new(sr as usize * 6);
         let (tx, rx) = channel();
+        for (title, artist) in opening {
+            let _ = tx.send(Ctl::Mark { title, artist });
+        }
         let cfg = config.clone();
         let thread =
             std::thread::Builder::new().name("odp-record".into()).spawn(move || writer(cfg, file, main, c, rx, sr))?;
@@ -114,21 +122,7 @@ fn writer(
     let mut stopping = false;
     let mut buf: Vec<Frame> = Vec::with_capacity(65_536);
     loop {
-        buf.clear();
-        let n = rx.slots().min(65_536);
-        if let Ok(c) = rx.read_chunk(n) {
-            let (a, b) = c.as_slices();
-            buf.extend_from_slice(a);
-            buf.extend_from_slice(b);
-            c.commit_all();
-        }
-        if !buf.is_empty() {
-            main.write(&buf)?;
-            if let Some(s) = &mut split {
-                s.enc.write(&buf)?;
-            }
-            written += buf.len() as u64;
-        }
+        // Les titres d'abord : ceux donnés au départ tombent ainsi sur la toute première trame.
         loop {
             match ctl.try_recv() {
                 Ok(Ctl::Mark { title, artist }) => {
@@ -152,6 +146,21 @@ fn writer(
                 }
                 Err(TryRecvError::Empty) => break,
             }
+        }
+        buf.clear();
+        let n = rx.slots().min(65_536);
+        if let Ok(c) = rx.read_chunk(n) {
+            let (a, b) = c.as_slices();
+            buf.extend_from_slice(a);
+            buf.extend_from_slice(b);
+            c.commit_all();
+        }
+        if !buf.is_empty() {
+            main.write(&buf)?;
+            if let Some(s) = &mut split {
+                s.enc.write(&buf)?;
+            }
+            written += buf.len() as u64;
         }
         if buf.is_empty() {
             if stopping {

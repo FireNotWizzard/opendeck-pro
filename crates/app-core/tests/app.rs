@@ -737,7 +737,7 @@ fn folders_are_explored_without_importing() {
     };
     assert_eq!((names("dirs"), names("files")), (vec!["Été".to_string()], vec!["a.wav".into(), "b.wav".into()]));
     assert_eq!((&f["files"][0]["track"], &f["files"][1]["track"]), (&Value::Null, &json!(id)));
-    assert_eq!(f["parent"], json!(r.dir.path().canonicalize().unwrap_or_default()).clone());
+    assert_eq!(f["parent"], json!(r.dir.path()));
     assert!(!r.call(json!({ "op": "browse", "path": null }))["dirs"].as_array().unwrap().is_empty());
     assert!(r.try_call(json!({ "op": "browse", "path": "../etc" })).is_err(), "chemin relatif refusé");
     assert!(r.try_call(json!({ "op": "browse", "path": m.join("rien") })).is_err());
