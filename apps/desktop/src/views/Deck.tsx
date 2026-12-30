@@ -5,7 +5,7 @@ import { keyColor, musical, name as camName, parse, shift } from '../lib/camelot
 import { useDrop } from '../lib/drag';
 import { deck, deckOf, engineState, fx, headOf, sampler, useDeck, useEngine } from '../lib/engine';
 import { beats as beatText, bpm, clamp, percent, time } from '../lib/format';
-import { useCanvasSize, useFrame } from '../lib/hooks';
+import { useCanvasSize, useFit, useFrame } from '../lib/hooks';
 import { num, tr } from '../lib/i18n';
 import { askColor, menuUnder, openMenu, prompt, type MenuItem } from '../lib/overlay';
 import { prefs, setPrefs, usePrefs, type PadMode } from '../lib/prefs';
@@ -608,6 +608,8 @@ export function Pads({ d, big, pro }: { d: number; big?: boolean; pro?: boolean 
   const from = !four ? 0 : mode === 'cue' || mode === 'cueloop' ? page * 4 : (FOUR[mode] ?? 0);
   const pads = usePads(d, mode).slice(from, four ? from + 4 : undefined);
   const all = PAD_MODES();
+  // Les onglets qui ne tiennent pas partent, du dernier au premier : le menu « Plus » les contient tous.
+  const fit = useFit(6);
   const set = (v: PadMode) => {
     const n: typeof modes = [...modes];
     n[d as 0] = v;
@@ -619,8 +621,8 @@ export function Pads({ d, big, pro }: { d: number; big?: boolean; pro?: boolean 
   const other = shown.some((m) => m.v === mode) ? undefined : all.find((m) => m.v === mode);
   return (
     <div className={cx('pads-box', big && 'big', four && 'one')}>
-      <div className="pad-modes" role="tablist" aria-label={tr('Mode des pads', 'Pad mode')}>
-        {shown.map((m) => <button type="button" key={m.v} role="tab" aria-selected={m.v === mode} className={cx(m.v === mode && 'on')} onClick={() => set(m.v)}>{m.label}</button>)}
+      <div className="pad-modes" role="tablist" aria-label={tr('Mode des pads', 'Pad mode')} ref={big ? undefined : fit}>
+        {shown.map((m, i) => <button type="button" key={m.v} role="tab" data-rank={shown.length - i} aria-selected={m.v === mode} className={cx(m.v === mode && 'on')} onClick={() => set(m.v)}>{m.label}</button>)}
         {!big && <button type="button" className={cx(other && 'on')} aria-haspopup="menu" onClick={(e) => menuUnder(e.currentTarget, [
           ...all.map((m): MenuItem => ({ label: m.label, checked: m.v === mode, run: () => set(m.v) })), { sep: true, label: '' },
           { label: tr('Une seule rangée de pads', 'Single row of pads'), checked: four, run: () => setPrefs({ fourPads: !four }) },

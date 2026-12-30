@@ -212,3 +212,14 @@
 - **Trouvé et corrigé** : « En faire une playlist » échouait sur une soirée sans nom, et ces soirées s'affichaient sans titre.
 - Preuves : `e2e/pro.spec.ts` et `e2e/browser.spec.ts` agissent sur le vrai moteur ; `every_automation_curve_reaches_the_sound`
   mesure chaque courbe de la Timeline ; l'essai à quatre decks vérifie aussi la découpe des enregistrements et la feuille CUE.
+
+### I. Livraison (terminée côté logiciel)
+- **Trouvé et corrigé** : avec un contrôleur branché, le bouton Réglages sortait de l'écran sous 1 600 pixels. La barre du haut
+  se resserre maintenant par étapes, en mesurant ce qui dépasse.
+- **Trouvé et corrigé** : deux failles de `zbus` et `zvariant`, publiées la veille, dans la version Linux.
+- Mesures en direct en bas de tous les écrans, compteurs MIDI toujours actifs, diagnostic avec latences et trafic des
+  contrôleurs.
+- Déjà en place, revérifié : politique de sécurité stricte, neuf commandes exposées, chemins, archives, étiquettes et requêtes
+  SQL piégés, dossiers surveillés, sauvegardes tournantes, nettoyage des caches, règle `udev`, minuteur `systemd`, journaux.
+- `scripts/verify-local.sh` : 16 contrôles, tous verts. Application vérifiée pour Windows par compilation croisée.
+- Version 0.2.0.

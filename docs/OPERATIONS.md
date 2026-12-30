@@ -78,7 +78,6 @@ vérifie sa signature, l'installe et relance l'application. Si la musique joue o
 que vous ayez fini. Bibliothèque et réglages sont conservés, et la base est sauvegardée à chaque fermeture.
 
 - L'accord est demandé une fois. Il se change dans *Réglages, À propos*, où l'on peut aussi chercher tout de suite.
-- La version 0.1.0 n'a pas cette fonction : installez la suivante à la main, par-dessus.
 - Paquet `.deb` : le système demande votre mot de passe. AppImage : le fichier doit être dans un dossier où vous pouvez
   écrire.
 - Une copie compilée à la main ne se met pas à jour seule.

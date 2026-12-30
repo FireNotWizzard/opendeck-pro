@@ -20,6 +20,10 @@ test('écran « 2-Deck Pro » : chaque commande agit sur le vrai moteur', async 
     const over = await one.evaluate((el) => Math.max(...[...el.querySelectorAll('.pro-body > *, .pro-head > *')].map((c) => c.getBoundingClientRect().right)) - el.getBoundingClientRect().right);
     expect(over, `contenu du deck à ${w}`).toBeLessThanOrEqual(0);
     await expect(app.getByTestId('settings')).toBeInViewport({ ratio: 1 });
+    // Le menu de tous les modes de pads et la rangée de repères ne sont jamais coupés.
+    const cut = await one.locator('.pad-modes').evaluate((el) => el.scrollWidth - el.clientWidth);
+    expect(cut, `modes de pads à ${w}`).toBeLessThanOrEqual(0);
+    await expect(one.locator('.pad-modes [aria-haspopup=menu]')).toBeVisible();
   }
   await app.locator('.live-btn').first().click();
   await server.call('hwPlug', { name: null });

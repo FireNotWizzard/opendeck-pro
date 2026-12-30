@@ -103,6 +103,12 @@
 .pad-modes button:hover { color: var(--text); }
 .pad-modes button.on { color: var(--text); background: var(--key); }
 .pad-modes svg { vertical-align: -2px; }
+.pad-modes[data-tight~='1'] > [data-rank='1']:not(.on),
+.pad-modes[data-tight~='2'] > [data-rank='2']:not(.on),
+.pad-modes[data-tight~='3'] > [data-rank='3']:not(.on),
+.pad-modes[data-tight~='4'] > [data-rank='4']:not(.on),
+.pad-modes[data-tight~='5'] > [data-rank='5']:not(.on),
+.pad-modes[data-tight~='6'] > [data-rank='6']:not(.on) { display: none; }
 .pads { flex: 1; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: minmax(34px, 1fr); gap: 5px; }
 .pad { flex-direction: column; gap: 1px; padding: 2px 8px; min-height: 0; touch-action: none; overflow: visible; background: var(--key); border-radius: 8px; align-items: flex-start; text-align: left; transition: none; }
 .pad b { font: 500 12.5px/1.2 var(--font); max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
@@ -162,7 +168,6 @@
   .tools .btn { padding: 2px 5px; }
   .group > .btn { min-width: 22px; }
   .tools .reloop, .foot-tools .slip, .foot-tools .match { display: none; }
-  .pad-modes [role='tab']:nth-child(n + 3):not(.on) { display: none; }
   .pad-modes button { padding: 5px 6px; }
   .transport { gap: 4px; }
   .transport .btn { padding: 4px 8px; min-width: 46px; }
