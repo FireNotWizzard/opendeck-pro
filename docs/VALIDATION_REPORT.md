@@ -1,6 +1,6 @@
 # Rapport de validation
 
-Version 0.1.0, 28 décembre 2026. Ce rapport sépare ce qui est prouvé par des tests automatiques de ce qui demande encore du
+Version 0.2.0, 30 décembre 2026. Ce rapport sépare ce qui est prouvé par des tests automatiques de ce qui demande encore du
 vrai matériel. Rien n'y est supposé.
 
 ## En bref
@@ -10,7 +10,7 @@ vrai matériel. Rien n'y est supposé.
 | Moteur audio, analyse, bibliothèque, réseau | **Prouvé** par des tests automatiques sous Linux |
 | Interface et application de bureau | **Prouvé** dans Chromium et dans la vraie fenêtre Tauri sous Linux |
 | Sortie audio réelle | **Prouvé** à travers JACK, avec une carte factice ; jamais entendu sur une enceinte |
-| Windows et macOS | **Prouvé** par les mêmes tests automatiques sur Windows Server 2025 et macOS 15 (Apple Silicon), avec une sortie audio virtuelle ; jamais essayé avec une vraie carte son. Les parcours complets de l'interface ne tournent que sous Linux |
+| Windows et macOS | **Prouvé pour la 0.1.0** par les mêmes tests automatiques sur Windows Server 2025 et macOS 15 (Apple Silicon), avec une sortie audio virtuelle ; refait à chaque publication, avant que les paquets soient proposés. Jamais essayé avec une vraie carte son. Les parcours complets de l'interface ne tournent que sous Linux |
 | Contrôleurs | **Simulés** au niveau des octets USB et des messages MIDI ; aucun vrai appareil |
 | ASIO sous Windows | **Simulé** avec un pilote d'essai, sous Linux et sous Wine ; aucun vrai pilote |
 | Platines à timecode, carte graphique, vraies cartes multivoies | **Non essayé** |
@@ -30,6 +30,8 @@ Machine de mesure : Linux, 4 cœurs, sans carte son ni carte graphique.
 | Le limiteur ne laisse rien dépasser | `never_exceeds_ceiling_even_on_brutal_input` |
 | LUFS conforme aux signaux de référence EBU Tech 3341 | `ebu_tech_3341_reference_tones` |
 | Tonalité verrouillée : hauteur juste et distorsion faible | `keylock_keeps_pitch_at_every_tempo`, `total_harmonic_distortion_is_low` |
+| Frein, backspin et repères en boucle | `brake_and_backspin_stop_the_record_or_give_it_back_in_slip`, `a_cue_loop_starts_on_the_cue_and_stays_there` |
+| Chaque courbe de la Timeline s'entend : volume, égaliseur, filtre, effet, cinq stems | `every_automation_curve_reaches_the_sound` |
 | Commandes au hasard | 285 000 commandes de 110 sortes, aucun plantage, aucun son hors limites |
 
 ### Sortie audio
@@ -97,7 +99,11 @@ renvoie. Le serveur est ensuite tué puis relancé : la lecture continue, et le 
   dépendances indirectes de Tauri et de `keyring`.
 
 ### Interface
-- 57 tests unitaires et 26 parcours complets dans Chromium, contre le vrai moteur.
+- 86 tests unitaires et 41 parcours complets dans Chromium, contre le vrai moteur.
+- L'écran « 2-Deck Pro » est parcouru en entier, à sept largeurs de 1 100 à 1 920 pixels, avec un contrôleur branché et un
+  enregistrement en cours : rien ne dépasse. Automix, Sidelist, Proches, Infos, Paroles, historique et dossiers sont essayés
+  sur la vraie bibliothèque.
+- Les paroles LRCLIB sont essayées contre un serveur local écrit pour le test, jamais contre le vrai service.
 - La télécommande est pilotée par un second navigateur à la taille d'un téléphone, jamais par un vrai téléphone.
 - Dans la vraie fenêtre Tauri, sous WebKitGTK : ouverture, lecture, visuels, second lancement, confirmation avant de
   fermer pendant un set, politique de sécurité effective.

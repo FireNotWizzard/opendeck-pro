@@ -8,10 +8,12 @@
 Application DJ libre pour Linux, Windows et macOS. Tout se passe sur votre ordinateur : pas de compte, pas
 d'abonnement, pas de télémétrie, pas de DRM.
 
-![Vue 2 decks](docs/images/deux-decks.jpg)
+![Écran 2-Deck Pro](docs/images/deux-decks-pro.jpg)
 
+- **Un écran « 2-Deck Pro »** : formes d'onde en couleurs, decks, table, musique, Automix, paroles et suggestions, sans
+  changer de page. Vues à 4 decks, pads, stems, préparation et timeline à côté
 - **2 ou 4 decks** : Sync en un clic (tempo, temps et mesure), accord des tonalités, transposition, boucles, roll,
-  slicer, censure, slip, 16 repères, séquences de repères
+  slicer, censure, slip, frein vinyle, backspin, 16 repères, séquences de repères
 - **Stems** : voix, batterie, basse et mélodie, coupées ou traitées séparément, sans rien envoyer sur internet
 - **Effets, sampler, motifs rythmiques**, synthé **Jam** toujours dans la tonalité, métronome, limiteur, mesure LUFS
 - **Bibliothèque** : tempo, tonalité Camelot, énergie, phrases, pochettes, playlists intelligentes, recherche par
@@ -21,11 +23,13 @@ d'abonnement, pas de télémétrie, pas de DRM.
 - **Vos serveurs** Navidrome, Jellyfin, Subsonic ou Nextcloud, joués sans copie, et une **télécommande** sur téléphone
 - **Playlists Spotify, Deezer et SoundCloud** reliées à vos fichiers, avec la liste des titres à acheter
   ([ce que chaque service permet](docs/SOURCES.md))
-- **Automix et suggestions** selon tonalité, tempo et énergie
+- **Automix et suggestions** selon tonalité, tempo, énergie et vos soirées passées
+- **Paroles** synchronisées, sur la forme d'onde ou en karaoké plein écran
 - **Timeline** pour monter un mix et l'exporter plus vite que le temps réel
-- **Enregistrement** avec feuille CUE, diffusion Icecast et Shoutcast, visuels, vidéo, karaoké CDG, lumières Art-Net
+- **Enregistrement** avec feuille CUE, un fichier par morceau au choix, diffusion Icecast et Shoutcast, visuels, vidéo,
+  karaoké CDG, lumières Art-Net
 - **Tous les contrôleurs DJ**, MIDI ou USB : les modèles courants marchent dès le branchement, un assistant configure les
-  autres. Platines à timecode
+  autres. L'[Inpulse 200 MK2](docs/HARDWARE_INPULSE_200_MK2.md) a son profil complet. Platines à timecode
 - **Carte son du contrôleur** en un clic, ASIO compris sous Windows
 
 ## Installer

@@ -3,6 +3,41 @@
 Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions selon
 [SemVer](https://semver.org/lang/fr/).
 
+## [0.2.0] - 2026-12-30
+
+### Un nouvel écran
+- **2-Deck Pro**, ouvert au départ : formes d'onde, decks, table et musique ensemble, avec **Automix**, **Sidelist**,
+  **Proches**, **Infos** et **Paroles** à droite. Les autres vues restent dans le menu.
+- Formes d'onde toujours visibles, colorées selon les graves, médiums et aigus, zoom de 2 à 32 mesures, phrases, voix, tempo
+  tapé.
+- Les commandes partent à l'appui, sans attendre le relâchement. **Quantize** est coupé au départ.
+- Écran de chargement qui montre les vraies étapes, et **Démarrer sans attendre** s'il traîne.
+- Icône sans fond, nette à toutes les tailles.
+
+### Contrôleurs
+- **Hercules DJControl Inpulse 200 MK2** : profil complet, flèches de calage, pads, voyants, test guidé pour corriger un
+  bouton.
+- Un fader ou un bouton tourné vite ne se fige plus. Trois façons de reprendre une position : immédiat, croisement, relatif.
+- Flèches de calage à l'écran sur tous les decks, même sans contrôleur. Moniteur MIDI en direct.
+
+### Mixer
+- Frein vinyle, backspin et repères en boucle, aux pads, au clavier ou sur un contrôleur.
+- Automix : ordre de la file, répétition, durée en mesures, mixer maintenant, passer.
+- **Stems** : SCNet, Mel-RoFormer et MDX-Net, téléchargés en un clic, écoute A/B, échange entre decks. Sans modèle,
+  l'application le dit et ne fait pas semblant.
+
+### Musique
+- Votre serveur Navidrome, Jellyfin, Subsonic ou WebDAV joue sans copie.
+- Playlists Spotify, Deezer et SoundCloud reliées à vos fichiers, avec une liste d'achats pour les titres absents.
+- Paroles `.lrc`, du fichier ou de LRCLIB si vous le demandez, sur la forme d'onde ou en karaoké.
+- Dossiers de l'ordinateur, historique exportable, doublons et emplacement dans la fiche.
+- Export vers Traktor, Serato et feuille CUE, import de feuilles CUE et de listes de titres.
+
+### Solidité
+- Mesures en direct en bas de l'écran, diagnostic anonyme plus complet.
+- La barre du haut tient toujours dans la fenêtre.
+- Deux failles de `zbus` et `zvariant` corrigées par leur mise à jour.
+
 ## [0.1.0] - 2026-12-28
 
 Première version publique.

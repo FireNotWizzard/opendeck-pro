@@ -47,6 +47,12 @@ serveur ──► réception (reprise après coupure) ──► cache/flux/<empr
 - `library::matching` rapproche les titres d'un service et les fichiers locaux ; `library::wanted` garde les manquants et
   les range dans leurs playlists quand le fichier arrive.
 
+## Paroles et dossiers
+- `app-core/src/lyrics.rs` cherche un `.lrc` voisin, puis les étiquettes du fichier, puis le cache, et LRCLIB seulement si
+  l'utilisateur le demande. L'interface suit la position du moteur, sans minuterie à elle.
+- `app-core/src/browse.rs` liste un dossier de l'ordinateur sans rien ajouter à la bibliothèque : chemins absolus
+  seulement, éléments cachés ignorés, 5 000 entrées au plus.
+
 ## Une seule porte d'entrée
 `opendeck_core::App` reçoit des requêtes typées (`Request`, `BlobRequest`) et publie des événements. L'application de
 bureau, `opendeck-cli serve`, les commandes par lots et les tests l'utilisent de la même façon : ce qui est testé dans un
@@ -61,7 +67,7 @@ React ──► lib/engine.ts ──┬── Tauri : invoke("call"), un canal p
 ```
 
 ## Permissions de la fenêtre
-La WebView n'a que sept commandes, pas d'accès aux fichiers, au réseau ni au shell. Les fichiers sont lus par Rust à partir
+La WebView n'a que neuf commandes, pas d'accès aux fichiers, au réseau ni au shell. Les fichiers sont lus par Rust à partir
 de chemins choisis dans la boîte de dialogue du système. La fenêtre des visuels ne peut que lire.
 
 ## Fabrication
