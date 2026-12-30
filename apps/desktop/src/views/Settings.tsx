@@ -6,6 +6,7 @@ import { bytes, db, fileName, percent, time } from '../lib/format';
 import { useAsync } from '../lib/hooks';
 import { num, tr } from '../lib/i18n';
 import { rank } from '../lib/search';
+import { installModel, speedText, useStemsInfo } from '../lib/stems';
 import { combo, keyLabel, keyOf, pauseKeys } from '../lib/keys';
 import { askColor, confirm, fail, pick, pickSave, toast } from '../lib/overlay';
 import { DEFAULTS, PALETTES, setPrefs, usePrefs } from '../lib/prefs';
@@ -15,6 +16,7 @@ import type { CrossSide, DeviceInfo, DvsMode, InSource, OutSource, Settings } fr
 import { Btn, Fader, Field, Row, Seg, Select, Switch, cx } from '../ui/controls';
 import { Modal } from '../ui/overlays';
 import { Secret } from '../ui/Secret';
+import { StemEngine } from '../ui/StemEngine';
 import { PhonePage, ServerSection } from './Connected';
 import { useCrates } from './Library';
 import { ControllersPage } from './Controllers';
@@ -283,43 +285,31 @@ function AnalysisPage() {
   );
 }
 
-interface StemsInfo {
-  models: { id: string; name: string; description: string; license: string; size: number; installed: boolean; needsRuntime: boolean }[];
-  runtimes: { id: string; name: string; size: number; installed: boolean }[];
-  active: string;
-  fallback: boolean;
-  cacheBytes: number;
-}
 function StemsPage() {
   const [s, set] = useSection('stems');
-  const jobs = useApp((a) => a.jobs).filter((j) => j.kind === 'model' && j.state === 'running');
-  const [info, reload] = useAsync(() => call<StemsInfo>({ op: 'stemsInfo' }), [s, jobs.length]);
-  const install = async (model: string, name: string) => {
-    try {
-      await job({ op: 'stemsInstall', model });
-      set({ model });
-      toast('success', tr(`${name} installé et choisi`, `${name} installed and selected`));
-    } catch (e) {
-      fail(e);
-    }
-    reload();
-  };
+  const [info, reload, progress] = useStemsInfo();
   if (!info) return null;
+  const e = info.engine;
+  const best = info.runtimes.find((r) => r.id === info.bestRuntime);
   return (
     <>
-      <p className="lead">{tr('La séparation se fait entièrement sur votre ordinateur. Un modèle ne se télécharge que si vous le demandez, et son empreinte SHA-256 est vérifiée avant usage.', 'Separation runs entirely on your computer. A model is only downloaded when you ask for it, and its SHA-256 is checked before use.')}</p>
-      {info.fallback && <p className="result">{tr('Le modèle choisi n’est pas utilisable pour l’instant : le séparateur léger prend le relais.', 'The chosen model cannot be used right now: the light separator takes over.')}</p>}
+      <p className="lead">{tr('La séparation se fait entièrement sur votre ordinateur. Un modèle ne se télécharge que si vous le demandez, son empreinte SHA-256 est vérifiée, puis il est essayé ici. Sans modèle, rien n’est séparé : aucun filtre ne prend sa place en douce.', 'Separation runs entirely on your computer. A model is only downloaded when you ask for it, its SHA-256 is checked, then it is tested here. Without a model nothing is separated: no filter quietly takes its place.')}</p>
+      <div className="stem-now"><StemEngine />{e.state === 'ready' && e.ai && <Btn small disabled={progress !== null} onClick={() => void job({ op: 'stemsMeasure' }).then(reload).catch(fail)}>{tr('Refaire l’essai', 'Test again')}</Btn>}</div>
       {info.models.map((m) => (
         <div key={m.id} className={cx('model', s.model === m.id && 'on')}>
-          <span className="grow"><b>{m.name}</b> {info.active === m.id && <span className="chip">{tr('utilisé', 'in use')}</span>}<small>{m.description}<br />{m.license}{m.size > 0 && ` · ${bytes(m.size)}`}</small></span>
+          <span className="grow">
+            <b>{m.name}</b> {s.model === m.id && <span className="chip">{tr('choisi', 'selected')}</span>} {m.recommended && <span className="chip">{tr('conseillé ici', 'recommended here')}</span>}
+            <small>{tr(...m.description)}<br />{[m.ai ? `${m.stems} stems` : tr('sans IA', 'no AI'), m.ai && m.precision, m.license, m.size > 0 && bytes(m.size), m.speed !== null && `${m.backend ?? ''} ${speedText(m.speed)}`].filter(Boolean).join(' · ')}</small>
+          </span>
           {m.installed && s.model !== m.id && <Btn small onClick={() => set({ model: m.id })}>{tr('Choisir', 'Use')}</Btn>}
-          {!m.installed && <Btn small disabled={jobs.length > 0} onClick={() => void install(m.id, m.name)}>{jobs[0] ? percent(jobs[0].progress) : tr('Installer', 'Install')}</Btn>}
+          {!m.installed && <Btn small disabled={progress !== null} title={m.source} onClick={() => void installModel(m.id, m.name).then(reload)}>{progress !== null ? percent(progress) : tr('Installer', 'Install')}</Btn>}
           {m.installed && m.size > 0 && <Btn small onClick={() => void run({ op: 'stemsRemove', model: m.id }).then(reload)}>{tr('Retirer', 'Remove')}</Btn>}
         </div>
       ))}
       <h3>{tr('Calcul', 'Computing')}</h3>
-      <Row label={tr('Moteur', 'Backend')} hint={tr('CUDA demande une carte NVIDIA et ses pilotes. En cas d’échec, le calcul repasse sur le processeur.', 'CUDA needs an NVIDIA card and drivers. If it fails, processing falls back to the CPU.')}><Select<Settings['stems']['provider']> label={tr('Moteur', 'Backend')} value={s.provider} options={[{ v: 'auto', label: tr('Automatique', 'Automatic') }, { v: 'cpu', label: tr('Processeur', 'CPU') }, { v: 'cuda', label: 'CUDA (NVIDIA)' }, { v: 'directml', label: 'DirectML (Windows)' }, { v: 'coreml', label: 'CoreML (macOS)' }]} onChange={(provider) => set({ provider })} /></Row>
-      {info.runtimes.length > 0 && <Row label="ONNX Runtime"><Select label="ONNX Runtime" value={s.runtime} options={info.runtimes.map((r) => ({ v: r.id, label: `${r.name} (${bytes(r.size)})${r.installed ? ` ✓` : ''}` }))} onChange={(runtime) => set({ runtime })} /></Row>}
+      <Row label={tr('Qualité', 'Quality')} hint={tr('Automatique : maximale pour les morceaux préparés à l’avance, et en direct si l’ordinateur suit. Rapide : raccords de 25 %. Maximale : raccords de 50 %.', 'Automatic: maximum for tracks prepared ahead, and live if the computer keeps up. Fast: 25% overlap. Maximum: 50% overlap.')}><Seg<Settings['stems']['quality']> label={tr('Qualité', 'Quality')} value={s.quality} options={[{ v: 'auto', label: tr('Automatique', 'Automatic') }, { v: 'fast', label: tr('Rapide', 'Fast') }, { v: 'max', label: tr('Maximale', 'Maximum') }]} onChange={(quality) => set({ quality })} /></Row>
+      <Row label={tr('Accélérateur', 'Accelerator')} hint={tr('Automatique : le plus rapide parmi ceux dont l’essai donne le même son que le processeur. CUDA demande une carte NVIDIA et ses pilotes.', 'Automatic: the fastest among those whose test sounds the same as the CPU. CUDA needs an NVIDIA card and drivers.')}><Select<Settings['stems']['provider']> label={tr('Accélérateur', 'Accelerator')} value={s.provider} options={[{ v: 'auto', label: tr('Automatique', 'Automatic') }, { v: 'cpu', label: tr('Processeur', 'CPU') }, { v: 'cuda', label: 'CUDA (NVIDIA)' }, { v: 'directml', label: 'DirectML (Windows)' }, { v: 'coreml', label: 'CoreML (macOS)' }]} onChange={(provider) => set({ provider })} /></Row>
+      {info.runtimes.length > 0 && <Row label="ONNX Runtime"><Select label="ONNX Runtime" value={s.runtime} options={[{ v: 'auto', label: `${tr('Automatique', 'Automatic')}${best ? ` : ${best.name}` : ''}` }, ...info.runtimes.map((r) => ({ v: r.id, label: `${r.name} (${bytes(r.size)})${r.installed ? ' ✓' : ''}` }))]} onChange={(runtime) => set({ runtime })} /></Row>}
       <Row label={tr('Bibliothèque ONNX personnelle', 'Custom ONNX library')} hint={tr('Facultatif : votre propre onnxruntime, pour CUDA par exemple.', 'Optional: your own onnxruntime, for CUDA for example.')}><Field label="ONNX" width={330} value={s.library ?? ''} onCommit={(v) => set({ library: v.trim() || null })} /></Row>
       <Row label={tr('Cœurs utilisés', 'CPU threads')} hint={tr('0 = automatique', '0 = automatic')}><Field type="number" min={0} max={64} width={70} label={tr('Cœurs', 'Threads')} value={s.threads} onCommit={(v) => int(v, 0, 64, (threads) => set({ threads }))} /></Row>
       <Row label={tr('Séparer au chargement', 'Separate on load')}><Switch on={s.auto} onChange={(auto) => set({ auto })} label={tr('Actif', 'On')} /></Row>

@@ -393,12 +393,13 @@ impl App {
                 g[deck].stem_set = None;
             }
         })?;
+        // Rangés avant l'annonce : le même morceau chargé juste après sur un autre deck les trouve.
+        self.stems_store(&Cache::key(&hash, info.id, quality), &set, info, &done);
         self.stem_view(deck, id, |v| {
             v.state = "ready";
             v.progress = 1.0;
             v.message = done.note.clone();
         });
-        self.stems_store(&Cache::key(&hash, info.id, quality), &set, info, &done);
         Ok(())
     }
 

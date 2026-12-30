@@ -14,7 +14,7 @@ import {
   PARAMS, clipEnd, clipLen, emptyAutomation, getCurve, projectLen, setCurve, snapTo, split, trimStart, valueAt, type ParamId,
 } from '../lib/timeline';
 import { call } from '../lib/transport';
-import type { AudioFormat, Clip, FxSetup, Point, Project, TransitionStyle } from '../lib/types';
+import type { AudioFormat, Clip, FxSetup, Point, Project, StemsInfo, TransitionStyle } from '../lib/types';
 import { detailsOf, edit, forgetDetails, freshProject, openProject, paramLabel, redo, saveProject, studio, undo, useStudio, type Details } from '../lib/studio';
 import { drawSpan, loadWave, type Wave } from '../lib/waveform';
 import { Btn, Empty, Field, Knob, Seg, Select, cx } from '../ui/controls';
@@ -479,7 +479,7 @@ export function TimelineView({ children }: { children: React.ReactNode }) {
     e.stopPropagation();
   };
   const stemsUsed = useMemo(() => project.clips.some((c) => c.automation.stems.some((s) => s.length)), [project]);
-  const [models] = useAsync(() => call<{ active: string; fallback: boolean }>({ op: 'stemsInfo' }), [stemsUsed]);
+  const [models] = useAsync(() => call<StemsInfo>({ op: 'stemsInfo' }), [stemsUsed]);
   return (
     <main className="tl" onKeyDown={keys}>
       <section className="panel tl-panel">
@@ -535,7 +535,8 @@ export function TimelineView({ children }: { children: React.ReactNode }) {
           }}>{tr('Tout voir', 'Fit')}</Btn>
           <small>{tool === 'curves' ? tr('Clic : ajouter un point. Glisser : le déplacer. Alt + clic ou double-clic : le supprimer.', 'Click: add a point. Drag: move it. Alt + click or double-click: remove it.') : tr('Glisser : déplacer. Bords : rogner. S : couper. Ctrl + molette : zoomer.', 'Drag: move. Edges: trim. S: split. Ctrl + wheel: zoom.')}</small>
           <span className="grow" />
-          {stemsUsed && models?.fallback && <small>{tr('Les transitions par stems utilisent le séparateur léger. Installez un modèle neuronal pour une meilleure qualité.', 'Stem transitions use the light separator. Install a neural model for better quality.')}</small>}
+          {stemsUsed && models && models.engine.state !== 'ready' && <small className="bad-text">{tr('Ce montage utilise des stems, mais aucun modèle IA n’est installé : il ne pourra pas être rendu.', 'This edit uses stems but no AI model is installed: it cannot be rendered.')}</small>}
+          {stemsUsed && models?.engine.state === 'ready' && !models.engine.ai && <small>{tr('Les stems de ce montage viennent des filtres, sans IA.', 'The stems in this edit come from filters, not AI.')}</small>}
           <small>{percent(pps / 6)}</small>
         </div>
       </section>

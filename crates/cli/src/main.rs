@@ -106,6 +106,9 @@ enum Cmd {
     Stems {
         #[arg(long)]
         crate_name: Option<String>,
+        /// Télécharge d'abord ce modèle, le vérifie et l'essaie : scnet-large, scnet, mel-roformer, mdx-vocals, mdx-4.
+        #[arg(long)]
+        install: Option<String>,
     },
     /// Rend un projet de la timeline exporté en JSON.
     Render {
@@ -377,8 +380,22 @@ fn run(c: Cli) -> Res {
                 return Err(bad.join("\n"));
             }
         }
-        Cmd::Stems { crate_name } => {
+        Cmd::Stems { crate_name, install } => {
             let app = batch()?;
+            if let Some(model) = install {
+                match job(&app, Request::StemsInstall { model }) {
+                    Ok(v) => eprintln!(
+                        "{} prêt sur {}, {:.1} fois la vitesse de lecture",
+                        v["model"].as_str().unwrap_or(""),
+                        v["backend"].as_str().unwrap_or("CPU"),
+                        v["speed"].as_f64().unwrap_or(0.0)
+                    ),
+                    Err(e) => {
+                        app.shutdown();
+                        return Err(e);
+                    }
+                }
+            }
             let ids = match crate_name {
                 Some(n) => {
                     let id = crate_id(&app.lib, &n)?;
@@ -395,7 +412,10 @@ fn run(c: Cli) -> Res {
             let r = job(&app, Request::StemsPrepare { ids });
             app.shutdown();
             let r = r?;
-            out.show(&r, || format!("{} morceau(x) prêts, {} échec(s)", r["done"], r["failed"]));
+            out.show(&r, || {
+                let why = r["why"].as_str().map_or(String::new(), |w| format!(" : {w}"));
+                format!("{} morceau(x) prêts, {} échec(s){why}", r["done"], r["failed"])
+            });
         }
         Cmd::Render { project, out: dir, format } => {
             let j = std::fs::read_to_string(project).map_err(text)?;
