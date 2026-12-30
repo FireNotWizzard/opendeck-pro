@@ -132,6 +132,9 @@ enum Cmd {
         /// Sortie audio virtuelle et secrets en mémoire seulement.
         #[arg(long)]
         r#virtual: bool,
+        /// Essais : la carte son virtuelle ne répond qu'après ce délai, en secondes.
+        #[arg(long, default_value_t = 0, hide = true)]
+        stalled_audio: u8,
     },
 }
 
@@ -218,7 +221,7 @@ fn run(c: Cli) -> Res {
     let out = Out { json: c.json };
     let server = matches!(c.cmd, Cmd::Serve { .. });
     let _logs = logs::init(&p.logs, !server);
-    let opts = |virtual_audio, batch| Options { virtual_audio, volatile_secrets: false, batch };
+    let opts = |virtual_audio, batch| Options { virtual_audio, volatile_secrets: false, batch, ..Default::default() };
     let batch = || App::start(p.clone(), opts(true, true));
     if !server {
         ctrlc::set_handler(|| {
@@ -420,11 +423,8 @@ fn run(c: Cli) -> Res {
             println!("{:#}", d?);
         }
         Cmd::Controller { cmd } => controller::run(cmd, &p, &out)?,
-        Cmd::Serve { port, web, r#virtual: v } => {
-            let app = App::start(p.clone(), Options { virtual_audio: v, volatile_secrets: v, batch: false })?;
-            let r = serve::run(app.clone(), port, web);
-            app.shutdown();
-            r?;
+        Cmd::Serve { port, web, r#virtual: v, stalled_audio } => {
+            serve::run(p, Options { virtual_audio: v, volatile_secrets: v, batch: false, stalled_audio }, port, web)?;
         }
     }
     Ok(())

@@ -1,5 +1,7 @@
 //! Décodage multi-format en arrière-plan (Symphonia, libopus, FFmpeg isolé en repli).
 
+pub mod cues;
+
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -62,6 +64,8 @@ pub struct Decoder {
     pub sample_rate: u32,
     /// Nombre de trames annoncé par le conteneur, s'il est connu.
     pub num_frames: Option<u64>,
+    /// Horodatage du dernier paquet décodé, dans l'unité du conteneur.
+    stamp: i64,
 }
 
 /// Un fichier piégé peut faire paniquer un décodeur tiers : la panne reste limitée à ce fichier.
@@ -78,7 +82,7 @@ impl Decoder {
             Err(e) => match FfmpegPipe::spawn(path) {
                 Some(p) => {
                     tracing::info!("format pris en charge par FFmpeg isolé");
-                    Ok(Self { source: Source::Ffmpeg(p), sample_rate: FFMPEG_RATE, num_frames: None })
+                    Ok(Self { source: Source::Ffmpeg(p), sample_rate: FFMPEG_RATE, num_frames: None, stamp: 0 })
                 }
                 None => Err(e),
             },
@@ -120,7 +124,12 @@ impl Decoder {
             .map_err(|e| DecodeError::Unsupported(e.to_string()))?;
         // Zéro : durée illisible (flux enchaînés), à traiter comme inconnue.
         let (id, num_frames) = (track.id, track.num_frames.filter(|n| *n > 0));
-        Ok(Self { source: Source::Sym { format, decoder, track: id, scratch: Vec::new() }, sample_rate, num_frames })
+        Ok(Self {
+            source: Source::Sym { format, decoder, track: id, scratch: Vec::new() },
+            sample_rate,
+            num_frames,
+            stamp: 0,
+        })
     }
 
     /// Ajoute le paquet suivant à `out`. Renvoie `false` en fin de fichier.
@@ -157,6 +166,7 @@ impl Decoder {
                 }
                 match decoder.decode(&packet) {
                     Ok(buf) => {
+                        self.stamp = packet.pts.get();
                         let ch = buf.spec().channels().count().max(1);
                         scratch.resize(buf.samples_interleaved(), 0.0);
                         buf.copy_to_slice_interleaved(&mut *scratch);

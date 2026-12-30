@@ -3,7 +3,7 @@ import { create } from 'zustand';
 import { engineState, pushEngine, setEngineErrorHandler } from './engine';
 import { setLang } from './i18n';
 import { fail, toast } from './overlay';
-import { loadPrefs } from './prefs';
+import { loadPrefs, prefs } from './prefs';
 import { share } from './share';
 import { call, subscribe } from './transport';
 import type { AppEvent, AppState, Catalog, EngineState, Job, Track } from './types';
@@ -111,6 +111,12 @@ export async function boot(): Promise<void> {
   await refresh();
   const cat = await call<Catalog>({ op: 'catalog' });
   loadPrefs(appState().settings.ui);
+  // Premier lancement : la langue du système. Le choix fait à l'accueil ou dans les réglages l'emporte ensuite.
+  const own = navigator.language.toLowerCase().startsWith('fr') ? 'fr' : 'en';
+  if (!prefs().welcomed && appState().settings.lang !== own) {
+    await call({ op: 'settings', patch: { lang: own } });
+    await refresh();
+  }
   useStore.setState({ catalog: cat });
   let first = true;
   subscribe(handle, (up) => {

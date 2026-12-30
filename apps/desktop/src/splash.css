@@ -1,0 +1,20 @@
+#splash { position: fixed; inset: 0; z-index: 1000; display: grid; place-content: center; justify-items: center; gap: 22px; background: #0b0c0e; color: #eceef1; font: 13px/1.4 var(--font, system-ui, sans-serif); transition: opacity 0.32s ease; }
+#splash.gone { opacity: 0; pointer-events: none; }
+#splash img { width: 132px; height: 132px; }
+#splash strong { font-size: 20px; font-weight: 600; letter-spacing: -0.02em; }
+.splash-bar { width: 400px; height: 3px; border-radius: 2px; background: #22252b; overflow: hidden; }
+.splash-bar i { display: block; height: 100%; background: linear-gradient(90deg, #2f7fd6, #ffd000 60%, #de162c); transform: scaleX(0); transform-origin: left; transition: transform 0.18s ease-out; }
+#splash ol { list-style: none; margin: 0; padding: 0; width: 400px; min-height: 168px; display: grid; gap: 6px; }
+#splash li { display: grid; grid-template-columns: 16px auto 1fr; align-items: center; gap: 8px; height: 22px; color: #6d737d; }
+#splash li::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: #2a2e35; justify-self: center; }
+#splash li[data-state='run'] { color: #eceef1; }
+#splash li[data-state='run']::before { background: #ffd000; animation: splash 0.9s ease-in-out infinite alternate; }
+#splash li[data-state='done'] { color: #c3c8d0; }
+#splash li[data-state='done']::before { background: #35c27a; }
+#splash li[data-state='warn']::before { background: #ff9d2e; }
+#splash small { text-align: right; color: #7d848f; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
+#splash li[data-state='warn'] small { color: #ffb868; }
+#splash button { height: 34px; padding: 0 16px; border: 0; border-radius: 8px; background: #22252b; color: #eceef1; font: inherit; cursor: pointer; }
+#splash button:hover:not(:disabled) { background: #2d3138; }
+#splash button:focus-visible { outline: 2px solid #ffd000; outline-offset: 2px; }
+@keyframes splash { from { opacity: 0.45; } to { opacity: 1; } }

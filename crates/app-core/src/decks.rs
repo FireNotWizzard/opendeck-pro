@@ -10,6 +10,7 @@ use opendeck_engine::buffer::TrackBuffer;
 use opendeck_engine::commands::{CrossSide, DeckCmd};
 use opendeck_engine::deck::{FlipSeq, LoadedTrack, MAX_FLIP_EVENTS, RtEvent};
 use opendeck_engine::decode::DecodeError;
+use opendeck_engine::decode::cues::prepare;
 use opendeck_engine::engine::Msg;
 use opendeck_engine::grid::{Anchor, BeatGrid};
 use opendeck_engine::shared::{DeckState, EngineState};
@@ -126,6 +127,11 @@ impl App {
             }
         }
         let cue_sec = if track.cue_sec > 0.0 { track.cue_sec } else { auto_cue(&s, analysis.as_ref()) };
+        // Le CUE et les repères jouent dès l'appui, sans attendre que le décodage arrive jusqu'à eux.
+        if whole {
+            let at = std::iter::once(cue_sec).chain(cues.iter().map(|c| c.sec)).collect();
+            prepare(std::path::Path::new(&track.path), load.buffer.clone(), at, load.cancel.clone());
+        }
         let stems_key = track.id;
         let new = LoadedTrack {
             load_id: 0,

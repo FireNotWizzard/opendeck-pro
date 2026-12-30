@@ -887,6 +887,25 @@ impl Library {
         Ok(p)
     }
 
+    pub fn count(&self) -> Result<u64> {
+        Ok(self.db().query_row("SELECT COUNT(*) FROM tracks", [], |r| r.get::<_, i64>(0))? as u64)
+    }
+
+    /// Contrôle rapide de l'ouverture : pages de la base et index de recherche. Sur sa propre connexion,
+    /// pour ne faire attendre personne.
+    pub fn quick_check(&self) -> Result<bool> {
+        let Some(p) = &self.path else { return Ok(true) };
+        let c = Connection::open(p)?;
+        c.busy_timeout(std::time::Duration::from_secs(10))?;
+        let pages: String = c.query_row("PRAGMA quick_check(1)", [], |r| r.get(0))?;
+        let words = c.execute("INSERT INTO tracks_fts(tracks_fts) VALUES('integrity-check')", []);
+        if let Err(e) = &words {
+            tracing::warn!(error = %e, "index de recherche à refaire");
+            c.execute("INSERT INTO tracks_fts(tracks_fts) VALUES('rebuild')", [])?;
+        }
+        Ok(pages == "ok")
+    }
+
     pub fn check_integrity(&self) -> Result<Vec<String>> {
         let c = self.db();
         let mut v: Vec<String> =

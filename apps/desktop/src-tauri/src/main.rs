@@ -11,7 +11,8 @@ use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
 use opendeck_core::api::{BlobRequest, Request};
-use opendeck_core::{App, Options, Paths, logs};
+use opendeck_core::boot::BootView;
+use opendeck_core::{App, Boot, Options, Paths, logs};
 use parking_lot::Mutex;
 use serde_json::Value;
 use tauri::ipc::{Channel, InvokeResponseBody, Response};
@@ -50,6 +51,18 @@ async fn off_thread<T: Send + 'static>(f: impl FnOnce() -> Result<T, String> + S
 /// La fenêtre des visuels affiche, elle ne commande rien.
 fn allowed(window: &str, request: &Request) -> bool {
     window == "main" || matches!(request, Request::State | Request::Catalog)
+}
+
+/// Avancement du démarrage. Répond avant tout le reste.
+#[tauri::command]
+fn boot(state: State<'_, Arc<Boot>>) -> BootView {
+    state.view()
+}
+
+/// Nouvel essai après un démarrage impossible.
+#[tauri::command]
+fn relaunch(app: AppHandle) {
+    app.restart();
 }
 
 #[tauri::command]
@@ -280,7 +293,10 @@ fn main() {
         .manage(update::Found::default())
         .manage(Subscriptions::default())
         .manage(WebFolder::default())
+        .manage(Arc::<Boot>::default())
         .invoke_handler(tauri::generate_handler![
+            boot,
+            relaunch,
             call,
             blob,
             subscribe,
@@ -290,24 +306,35 @@ fn main() {
             update::update_install
         ])
         .setup(move |t| {
-            let started = paths
-                .ok_or_else(|| "Dossier personnel introuvable.".to_owned())
-                .and_then(|p| App::start(p, Options { virtual_audio: args.virtual_audio, ..Default::default() }));
-            let core = match started {
-                Ok(c) => c,
-                Err(e) => {
-                    give_up(t.handle(), &e);
-                    return Ok(());
-                }
+            let Some(paths) = paths else {
+                give_up(t.handle(), "Dossier personnel introuvable.");
+                return Ok(());
             };
-            t.manage(core.clone());
-            if let Err(e) = open_main(t.handle(), &core.paths.cache) {
+            // La fenêtre d'abord : elle montre l'avancement pendant que le cœur démarre dans son fil.
+            let _ = std::fs::create_dir_all(&paths.cache);
+            if let Err(e) = open_main(t.handle(), &paths.cache) {
                 give_up(t.handle(), &e.to_string());
                 return Ok(());
             }
-            icons::install(t.handle(), &core);
-            import(&core, args.files);
-            stay_awake(core);
+            let h = t.handle().clone();
+            std::thread::Builder::new().name("odp-start".into()).spawn(move || {
+                let boot = h.state::<Arc<Boot>>().inner().clone();
+                let o = Options { virtual_audio: args.virtual_audio, ..Default::default() };
+                match App::start_watched(paths, o, boot.clone()) {
+                    Ok(core) => {
+                        h.manage(core.clone());
+                        boot.ready();
+                        let (h2, c2) = (h.clone(), core.clone());
+                        let _ = h.run_on_main_thread(move || icons::install(&h2, &c2));
+                        import(&core, args.files);
+                        stay_awake(core);
+                    }
+                    Err(e) => {
+                        tracing::error!(error = %e, "démarrage impossible");
+                        boot.fail(e);
+                    }
+                }
+            })?;
             Ok(())
         })
         .on_window_event(|w, e| match e {

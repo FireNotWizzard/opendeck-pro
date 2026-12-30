@@ -20,6 +20,7 @@ use opendeck_hardware::mk2::ButtonMode;
 use opendeck_library::model::CueKind;
 use serde::Serialize;
 
+use crate::boot::Step;
 use crate::{App, Event, Level, Result, Settings};
 
 /// Durée d'un tour de vinyle à 33⅓ tr/min.
@@ -317,7 +318,10 @@ impl App {
                 h.send(HubCmd::Profiles(s.profiles.clone()));
                 *self.hub.lock() = Some(h);
             }
-            Err(e) => tracing::error!(error = %e, "contrôleurs indisponibles"),
+            Err(e) => {
+                tracing::error!(error = %e, "contrôleurs indisponibles");
+                self.boot.end(Step::Controllers, false, e.to_string());
+            }
         }
     }
 
@@ -348,6 +352,10 @@ impl App {
             }
             HwEvent::Devices(d) => {
                 let old = std::mem::replace(&mut self.hw.lock().devices, d.clone());
+                let names: Vec<&str> = d.iter().filter(|x| x.connected).map(|x| x.name.as_str()).collect();
+                let none = self.tr("aucun contrôleur branché", "no controller connected");
+                let ok = d.iter().all(|x| x.problem.is_none());
+                self.boot.end(Step::Controllers, ok, if names.is_empty() { none.into() } else { names.join(", ") });
                 for x in d.iter().filter(|x| !old.iter().any(|o| o == *x)) {
                     match &x.problem {
                         Some(p) => self.toast(Level::Warning, format!("{} : {p}", x.name)),

@@ -5,7 +5,7 @@
 
 use std::net::Ipv4Addr;
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use axum::Router;
 use axum::body::Bytes;
@@ -14,15 +14,30 @@ use axum::extract::{Request as HttpRequest, State};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::middleware::{Next, from_fn_with_state};
 use axum::response::{IntoResponse, Response};
-use axum::routing::{any, post};
-use opendeck_core::App;
+use axum::routing::{any, get, post};
 use opendeck_core::api::{BlobRequest, Request};
+use opendeck_core::{App, Boot, Options, Paths};
 use tower_http::services::{ServeDir, ServeFile};
 use tower_http::set_header::SetResponseHeaderLayer;
 
 /// Même politique que la fenêtre Tauri (`apps/desktop/src-tauri/tauri.conf.json`).
 const CSP: &str = "default-src 'self'; img-src 'self' blob: data:; style-src 'self'; \
 connect-src 'self' ws://127.0.0.1:* ws://localhost:*; object-src 'none'; base-uri 'none'; frame-ancestors 'none'";
+
+/// Le serveur répond avant l'application, pour que l'écran de chargement suive son démarrage.
+#[derive(Default)]
+struct Host {
+    boot: Arc<Boot>,
+    app: OnceLock<Arc<App>>,
+}
+
+fn not_yet() -> Response {
+    (StatusCode::SERVICE_UNAVAILABLE, "démarrage en cours").into_response()
+}
+
+async fn boot(State(h): State<Arc<Host>>) -> Response {
+    axum::Json(h.boot.view()).into_response()
+}
 
 fn local_origin(h: &HeaderMap) -> bool {
     let loopback = |s: &str| {
@@ -49,7 +64,7 @@ fn refuse(m: String) -> Response {
     (StatusCode::UNPROCESSABLE_ENTITY, m).into_response()
 }
 
-async fn call(State(app): State<Arc<App>>, h: HeaderMap, body: Bytes) -> Response {
+async fn call(State(host): State<Arc<Host>>, h: HeaderMap, body: Bytes) -> Response {
     // Un formulaire d'un autre site ne peut pas envoyer ce type sans l'accord du navigateur.
     if h.get(header::CONTENT_TYPE).is_none_or(|t| t != "application/json") {
         return StatusCode::UNSUPPORTED_MEDIA_TYPE.into_response();
@@ -58,6 +73,7 @@ async fn call(State(app): State<Arc<App>>, h: HeaderMap, body: Bytes) -> Respons
         Ok(r) => r,
         Err(e) => return refuse(format!("requête invalide : {e}")),
     };
+    let Some(app) = host.app.get().cloned() else { return not_yet() };
     match tokio::task::spawn_blocking(move || app.call(r)).await {
         Ok(Ok(v)) => axum::Json(v).into_response(),
         Ok(Err(m)) => refuse(m),
@@ -65,11 +81,12 @@ async fn call(State(app): State<Arc<App>>, h: HeaderMap, body: Bytes) -> Respons
     }
 }
 
-async fn blob(State(app): State<Arc<App>>, body: Bytes) -> Response {
+async fn blob(State(host): State<Arc<Host>>, body: Bytes) -> Response {
     let r: BlobRequest = match serde_json::from_slice(&body) {
         Ok(r) => r,
         Err(e) => return refuse(format!("requête invalide : {e}")),
     };
+    let Some(app) = host.app.get().cloned() else { return not_yet() };
     match tokio::task::spawn_blocking(move || app.blob(r)).await {
         Ok(Ok(Some(b))) => ([(header::CONTENT_TYPE, b.mime)], b.bytes).into_response(),
         Ok(Ok(None)) => StatusCode::NO_CONTENT.into_response(),
@@ -78,7 +95,8 @@ async fn blob(State(app): State<Arc<App>>, body: Bytes) -> Response {
     }
 }
 
-async fn events(State(app): State<Arc<App>>, ws: WebSocketUpgrade) -> Response {
+async fn events(State(host): State<Arc<Host>>, ws: WebSocketUpgrade) -> Response {
+    let Some(app) = host.app.get().cloned() else { return not_yet() };
     ws.on_upgrade(move |s| pump(app, s))
 }
 
@@ -112,13 +130,26 @@ async fn pump(app: Arc<App>, mut ws: WebSocket) {
     }
 }
 
-pub fn run(app: Arc<App>, port: u16, web: Option<PathBuf>) -> Result<(), String> {
+pub fn run(paths: Paths, options: Options, port: u16, web: Option<PathBuf>) -> Result<(), String> {
     let rt = tokio::runtime::Runtime::new().map_err(|e| e.to_string())?;
+    let host = Arc::new(Host::default());
+    let h = host.clone();
+    let starting = std::thread::spawn(move || match App::start_watched(paths, options, h.boot.clone()) {
+        Ok(a) => {
+            let _ = h.app.set(a);
+            h.boot.ready();
+        }
+        Err(e) => {
+            eprintln!("erreur : {e}");
+            h.boot.fail(e);
+        }
+    });
     let mut r = Router::new()
         .route("/api/call", post(call))
         .route("/api/blob", post(blob))
         .route("/api/events", any(events))
-        .with_state(app.clone());
+        .route("/api/boot", get(boot))
+        .with_state(host.clone());
     if let Some(d) = web {
         r = r.fallback_service(ServeDir::new(&d).fallback(ServeFile::new(d.join("index.html"))));
     }
@@ -128,7 +159,7 @@ pub fn run(app: Arc<App>, port: u16, web: Option<PathBuf>) -> Result<(), String>
         .layer(set(header::CONTENT_SECURITY_POLICY, CSP))
         .layer(set(header::X_CONTENT_TYPE_OPTIONS, "nosniff"))
         .layer(set(header::REFERRER_POLICY, "no-referrer"));
-    rt.block_on(async {
+    let served = rt.block_on(async {
         let l = tokio::net::TcpListener::bind((Ipv4Addr::LOCALHOST, port)).await.map_err(|e| e.to_string())?;
         let port = l.local_addr().map_err(|e| e.to_string())?.port();
         println!("OpenDeck Pro : http://127.0.0.1:{port}");
@@ -141,7 +172,11 @@ pub fn run(app: Arc<App>, port: u16, web: Option<PathBuf>) -> Result<(), String>
             r = axum::serve(l, r) => r.map_err(|e| e.to_string()),
             _ = stop.recv() => Ok(()),
         }
-    })?;
+    });
     rt.shutdown_background();
-    Ok(())
+    let _ = starting.join();
+    if let Some(app) = host.app.get() {
+        app.shutdown();
+    }
+    served
 }

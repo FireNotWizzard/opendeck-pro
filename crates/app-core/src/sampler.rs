@@ -61,32 +61,43 @@ impl App {
     }
 
     /// Remet effets, motifs et samples dans l'état de la dernière session.
-    pub(crate) fn restore_performance(self: &Arc<Self>) {
+    /// Retrouve les réglages du dernier passage ; [`Self::send_performance`] les donne au moteur.
+    pub(crate) fn restore_performance(&self) {
         let saved = self.lib.doc("state", "performance").ok().flatten();
         let m = saved.and_then(|j| serde_json::from_str::<Mirror>(&j).ok()).unwrap_or_default().sanitized();
-        if !self.engine.send_all(m.commands()) {
-            tracing::warn!("effets et motifs partiellement restaurés");
-        }
         *self.mirror.lock() = m;
         let first = matches!(self.lib.doc("state", "sampler"), Ok(None));
         if first && let Err(e) = self.factory_samples() {
             tracing::warn!(error = %e, "sons d'usine non installés");
         }
-        // Des dizaines de samples peuvent prendre plusieurs secondes : la fenêtre s'ouvre sans attendre.
-        let app = self.clone();
-        let _ = std::thread::Builder::new().name("odp-samples".into()).spawn(move || app.load_samples());
     }
 
-    fn load_samples(&self) {
+    pub(crate) fn send_performance(&self) {
+        let cmds = self.mirror.lock().commands();
+        if !self.engine.send_all(cmds) {
+            tracing::warn!("effets et motifs partiellement restaurés");
+        }
+    }
+
+    /// Tous les sons de toutes les banques, en mémoire : combien sont prêts, combien sont illisibles.
+    pub(crate) fn load_samples(&self) -> (usize, usize) {
+        let (mut ready, mut bad) = (0, 0);
         for (b, bank) in self.sampler_meta().iter().enumerate() {
             for (s, meta) in bank.iter().enumerate() {
                 let Some(meta) = meta else { continue };
                 match decode_all(&self.sample_path(b, s), self.engine.sample_rate(), &AtomicBool::new(false)) {
-                    Ok(f) => self.give_sample(b, s, Some((f, meta.bpm))),
-                    Err(e) => tracing::warn!(error = %e, bank = b, slot = s, "sample illisible"),
+                    Ok(f) => {
+                        self.give_sample(b, s, Some((f, meta.bpm)));
+                        ready += 1;
+                    }
+                    Err(e) => {
+                        tracing::warn!(error = %e, bank = b, slot = s, "sample illisible");
+                        bad += 1;
+                    }
                 }
             }
         }
+        (ready, bad)
     }
 
     pub(crate) fn save_performance(&self) {

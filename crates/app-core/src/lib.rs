@@ -6,6 +6,7 @@ mod analysis;
 pub mod api;
 pub mod audio;
 pub mod automix;
+pub mod boot;
 pub mod broadcast;
 mod bus;
 pub mod cloud;
@@ -36,12 +37,14 @@ use std::time::{Duration, Instant};
 
 use opendeck_analyzer::queue::JobQueue;
 use opendeck_engine::commands::{DeckCmd, EngineCmd, MixerCmd, SamplerCmd};
-use opendeck_engine::{EngineHandle, NUM_DECKS};
+use opendeck_engine::{Engine, EngineHandle, NUM_DECKS};
 use opendeck_hardware::hub::{Hub, HubCmd};
 use opendeck_library::Library;
 use opendeck_library::watch::FolderWatcher;
 use parking_lot::{Mutex, RwLock};
 
+pub use boot::Boot;
+use boot::{AUDIO_PATIENCE, Step, within};
 pub use bus::{Bus, Event, Job, JobCtx, Jobs, Level};
 pub use config::{Lang, Paths, Settings};
 
@@ -60,6 +63,8 @@ pub struct Options {
     pub volatile_secrets: bool,
     /// Traitement par lots : ni contrôleurs, ni surveillance de dossiers, ni sauvegarde de fermeture.
     pub batch: bool,
+    /// Essais : la carte son virtuelle ne répond qu'après ce nombre de secondes.
+    pub stalled_audio: u8,
 }
 
 pub struct App {
@@ -97,11 +102,22 @@ pub struct App {
     version: AtomicU64,
     stop: AtomicBool,
     options: Options,
+    pub(crate) boot: Arc<Boot>,
     thread: Mutex<Option<JoinHandle<()>>>,
 }
 
 impl App {
     pub fn start(paths: Paths, options: Options) -> Result<Arc<Self>> {
+        let boot = Arc::<Boot>::default();
+        let app = Self::start_watched(paths, options, boot.clone())?;
+        boot.wait(Step::Audio, AUDIO_PATIENCE);
+        Ok(app)
+    }
+
+    /// Démarre en rendant compte de chaque étape. Rend la main dès que l'application répond : la suite
+    /// (samples, contrôleurs, contrôle de la base) se termine derrière.
+    pub fn start_watched(paths: Paths, options: Options, boot: Arc<Boot>) -> Result<Arc<Self>> {
+        boot.begin(Step::Library);
         paths.create().map_err(text)?;
         cloud::apply_pending_restore(&paths)?;
         let lib = Library::open(&paths.database()).map_err(|e| format!("bibliothèque illisible : {e}"))?;
@@ -118,13 +134,16 @@ impl App {
             }),
             _ => Settings::default().sanitized(),
         };
+        boot.lang(settings.lang);
         if let Err(e) = lib.prune_sessions(settings.library.sessions) {
             tracing::warn!(error = %e, "historique non purgé");
         }
+        boot.begin(Step::Audio);
         let rate = if options.virtual_audio {
             settings.audio.sample_rate.unwrap_or(48_000)
         } else {
-            audio::AudioIo::preferred_rate(&settings.audio)
+            let cfg = settings.audio.clone();
+            within(AUDIO_PATIENCE, move || audio::AudioIo::preferred_rate(&cfg)).unwrap_or(48_000)
         };
         let (engine, handle) = EngineHandle::new(rate);
         let app = Arc::new(Self {
@@ -162,16 +181,15 @@ impl App {
             version: AtomicU64::new(0),
             stop: AtomicBool::new(false),
             options,
+            boot: boot.clone(),
             thread: Mutex::new(None),
         });
-        // L'audio d'abord : le moteur consomme ainsi les commandes de restauration au fil de l'eau.
-        let io = audio::AudioIo::start(engine, handle, settings.audio.clone(), options.virtual_audio);
-        *app.audio.lock() = Some(io);
-        app.apply_mixer(&settings);
         app.restore_performance();
-        app.apply_quantize(settings.decks.grid_step);
+        app.open_sound(engine, handle);
         app.start_analysis(settings.library.workers);
+        app.boot_background(&boot);
         if !options.batch {
+            boot.begin(Step::Controllers);
             app.start_hardware(&settings);
             app.start_watch(&settings);
         }
@@ -190,6 +208,55 @@ impl App {
         *app.thread.lock() = Some(t);
         tracing::info!(version = env!("CARGO_PKG_VERSION"), rate, "OpenDeck Pro démarré");
         Ok(app)
+    }
+
+    /// Ouvre la carte son, puis remet effets, motifs et mixage dans le moteur, qui les consomme au fil de l'eau.
+    /// Un pilote bloqué n'empêche pas d'entrer : le son s'ajoute quand il répond.
+    fn open_sound(self: &Arc<Self>, engine: Engine, handle: EngineHandle) {
+        let (weak, o) = (Arc::downgrade(self), self.options);
+        let cfg = self.settings().audio;
+        let run = move || {
+            if o.virtual_audio && o.stalled_audio > 0 {
+                std::thread::sleep(Duration::from_secs(o.stalled_audio as u64));
+            }
+            let mut io = audio::AudioIo::start(engine, handle, cfg.clone(), o.virtual_audio);
+            let Some(app) = weak.upgrade() else { return };
+            // Une autre carte a pu être choisie pendant l'attente.
+            let now = app.settings().audio;
+            if now != cfg
+                && let Err(e) = io.reconfigure(now)
+            {
+                tracing::warn!(error = %e, "réglage audio non appliqué");
+            }
+            let st = io.status().clone();
+            *app.audio.lock() = Some(io);
+            app.boot.begin(Step::Session);
+            app.apply_mixer(&app.settings());
+            app.send_performance();
+            app.apply_quantize(app.settings().decks.grid_step);
+            app.boot.end(Step::Session, true, "");
+            let ms = st.latency_ms;
+            app.boot.end(
+                Step::Audio,
+                st.message.is_none(),
+                match &st.message {
+                    Some(m) => m.clone(),
+                    None => format!(
+                        "{}, {ms:.1} ms",
+                        if st.mode == "virtual" { app.tr("sortie virtuelle", "virtual output") } else { &st.output }
+                    ),
+                },
+            );
+            app.touch();
+            drop(app);
+            // Les objets audio de Windows vivent avec le fil qui les a créés : il reste là jusqu'à l'arrêt.
+            while weak.upgrade().is_some_and(|a| !a.stop.load(Ordering::Acquire)) {
+                std::thread::park_timeout(Duration::from_millis(500));
+            }
+        };
+        if let Err(e) = std::thread::Builder::new().name("odp-audio".into()).spawn(run) {
+            self.boot.end(Step::Audio, false, e.to_string());
+        }
     }
 
     /// Arrêt propre : ferme l'enregistrement en cours, sauvegarde la base, coupe l'audio.

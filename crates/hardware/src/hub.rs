@@ -283,6 +283,14 @@ impl Hub {
         let scan = crate::native::Scanner::start(tx.clone())
             .map_err(|e| tracing::warn!(error = %e, "recherche de contrôleurs indisponible"))
             .ok();
+        #[cfg(feature = "native")]
+        let searching = scan.is_some();
+        #[cfg(not(feature = "native"))]
+        let searching = false;
+        if !searching {
+            // Rien à chercher : la liste vide est déjà la réponse.
+            let _ = tx.send(In::Cmd(HubCmd::Rescan));
+        }
         Ok(Self {
             tx,
             thread: Some(thread),

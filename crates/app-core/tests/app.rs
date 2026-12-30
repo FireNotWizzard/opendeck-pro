@@ -3,6 +3,7 @@
 mod common;
 
 use std::path::Path;
+use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 
 use common::*;
@@ -507,4 +508,42 @@ fn one_quantize_for_everything_off_by_default() {
     assert_eq!(r.state()["settings"]["decks"]["keylock"], false);
     r.call(json!({ "op": "settings", "patch": { "decks": { "gridStep": 1.0 } } }));
     all(&r.restart("app"), true);
+}
+
+/// L'application répond avant sa carte son, et rien de ce qui était réglé n'est perdu si elle ne vient pas.
+#[test]
+fn a_slow_sound_card_never_holds_the_application() {
+    let r = Rig::new();
+    r.call(json!({ "op": "engine", "cmds": [{ "target": "pattern", "cmd":
+        { "t": "step", "pattern": 0, "track": 5, "step": 7, "velocity": 99 } }] }));
+    let dir = r.dir.clone();
+    drop(r);
+    let paths = || opendeck_core::Paths::within(&dir.path().join("app"));
+    let slow = |s| opendeck_core::Options {
+        virtual_audio: true,
+        volatile_secrets: true,
+        stalled_audio: s,
+        ..Default::default()
+    };
+    let boot = Arc::<opendeck_core::Boot>::default();
+    let t = std::time::Instant::now();
+    let app = opendeck_core::App::start_watched(paths(), slow(60), boot.clone()).unwrap();
+    assert!(t.elapsed().as_secs_f64() < 3.0, "{:?}", t.elapsed());
+    let step = |b: &opendeck_core::Boot, id: &str| b.view().steps.iter().find(|s| s.id == id).unwrap().clone();
+    let is = |b: &opendeck_core::Boot, id: &str, s| step(b, id).state == s;
+    use opendeck_core::boot::State;
+    until("étapes de fond", 10.0, || {
+        ["library", "samples", "models", "controllers"].iter().all(|s| is(&boot, s, State::Done))
+    });
+    assert!(is(&boot, "audio", State::Run) && is(&boot, "session", State::Wait));
+    assert_eq!(app.app_state()["mirror"]["patterns"][0][5][7], 99);
+    app.shutdown();
+    drop(app);
+
+    let boot = Arc::<opendeck_core::Boot>::default();
+    let app = opendeck_core::App::start_watched(paths(), slow(1), boot.clone()).unwrap();
+    until("carte son", 5.0, || is(&boot, "audio", State::Done) && is(&boot, "session", State::Done));
+    assert_eq!(app.app_state()["mirror"]["patterns"][0][5][7], 99);
+    assert!(step(&boot, "audio").ms >= 900, "{:?}", step(&boot, "audio"));
+    app.shutdown();
 }

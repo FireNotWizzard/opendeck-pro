@@ -104,7 +104,10 @@ fn diff(a: &Value, b: &Value, path: &str, out: &mut Vec<String>) {
 
 fn simulate(gestures: &[String], midi: bool, p: &Paths, out: &Out) -> Res {
     let steps: Vec<Step> = gestures.iter().map(|g| parse(g)).collect::<Res<_>>()?;
-    let app = App::start(p.clone(), Options { virtual_audio: true, volatile_secrets: true, batch: true })?;
+    let app = App::start(
+        p.clone(),
+        Options { virtual_audio: true, volatile_secrets: true, batch: true, ..Default::default() },
+    )?;
     let t = if midi { SimTransport::Midi } else { SimTransport::Hid };
     app.attach_controllers();
     app.call(Request::HwSimulator { transport: Some(t) })?;

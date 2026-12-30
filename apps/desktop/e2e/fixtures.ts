@@ -19,9 +19,9 @@ export class Server {
   songs: Song[] = [];
   readonly dir = mkdtempSync(join(tmpdir(), 'opendeck-e2e-'));
 
-  async start(): Promise<void> {
+  async start(...more: string[]): Promise<void> {
     if (!CLI) throw new Error('opendeck-cli introuvable : cargo build -p opendeck-cli --no-default-features');
-    const c = spawn(CLI, ['--data-dir', join(this.dir, 'app'), 'serve', '--port', '0', '--virtual', '--web', resolve(import.meta.dirname, '../dist')], { stdio: ['ignore', 'pipe', 'inherit'] });
+    const c = spawn(CLI, ['--data-dir', join(this.dir, 'app'), 'serve', '--port', '0', '--virtual', '--web', resolve(import.meta.dirname, '../dist'), ...more], { stdio: ['ignore', 'pipe', 'inherit'] });
     this.child = c;
     this.url = await new Promise<string>((ok, ko) => {
       let out = '';
@@ -32,6 +32,8 @@ export class Server {
       });
       c.once('exit', (code) => ko(new Error(`opendeck-cli s'est arrêté (${code})`)));
     });
+    // Le serveur répond avant l'application.
+    await expect.poll(async () => ((await (await fetch(`${this.url}/api/boot`)).json()) as { ready: boolean }).ready).toBe(true);
   }
 
   async call<T = unknown>(op: string, args: Record<string, unknown> = {}): Promise<T> {

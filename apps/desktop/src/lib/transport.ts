@@ -22,6 +22,19 @@ export async function call<T = null>(request: Request): Promise<T> {
   return (await r.json()) as T;
 }
 
+export interface BootStep { id: string; state: 'wait' | 'run' | 'done' | 'warn'; detail: string; ms: number }
+export interface BootView { lang: 'fr' | 'en' | null; ready: boolean; error: string | null; steps: BootStep[]; ms: number }
+
+/** Avancement du démarrage : répond avant tout le reste. */
+export async function bootView(): Promise<BootView> {
+  if (native) return invoke<BootView>('boot');
+  const r = await fetch('/api/boot');
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  return (await r.json()) as BootView;
+}
+/** Nouvel essai après un démarrage impossible. */
+export const relaunch = () => (native ? void invoke('relaunch') : location.reload());
+
 export async function blob(request: BlobRequest): Promise<ArrayBuffer | null> {
   if (native) {
     const b = await invoke<ArrayBuffer>('blob', { request });

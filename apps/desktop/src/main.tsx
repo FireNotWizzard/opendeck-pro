@@ -3,6 +3,9 @@ import { App } from './App';
 import { Visuals } from './views/Visuals';
 import { watchControllers, watchGestures } from './lib/plug';
 import { boot } from './lib/store';
+import { relaunch } from './lib/transport';
+import { follow, leave } from './splash';
+import './splash.css';
 import './styles.css';
 import './controllers.css';
 
@@ -15,14 +18,16 @@ window.addEventListener('contextmenu', (e) => {
 });
 
 const visuals = new URLSearchParams(location.search).get('view') === 'visuals';
-const start = () => boot().then(() => {
+const open = async () => {
+  await boot();
   createRoot(root).render(visuals ? <Visuals /> : <App />);
   if (!visuals) {
     watchControllers();
     watchGestures();
   }
-});
-start().catch((e: unknown) => {
+};
+follow(open).then(leave).catch((e: unknown) => {
+  leave();
   const box = document.createElement('div');
   box.className = 'fatal';
   const h = document.createElement('h1');
@@ -32,7 +37,7 @@ start().catch((e: unknown) => {
   const b = document.createElement('button');
   b.className = 'btn primary';
   b.textContent = 'Réessayer';
-  b.onclick = () => location.reload();
+  b.onclick = relaunch;
   box.append(h, p, b);
   root.replaceChildren(box);
 });

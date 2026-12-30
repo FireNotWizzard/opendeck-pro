@@ -4,6 +4,8 @@
   "description": "Fenêtre principale : commandes de l'application, sélecteur de fichiers, dépôt de fichiers, mise à jour signée. Ni shell, ni accès direct au disque ou au réseau.",
   "windows": ["main"],
   "permissions": [
+    "allow-boot",
+    "allow-relaunch",
     "allow-call",
     "allow-blob",
     "allow-subscribe",

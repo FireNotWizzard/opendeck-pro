@@ -128,6 +128,12 @@ impl Resampler {
         }
     }
 
+    /// Reprend au milieu d'un morceau : `frac` est la partie décimale de la position de départ, et
+    /// l'entrée commence `WINDOW_OFFSET` trames avant elle.
+    pub(crate) fn resumed(from: u32, to: u32, frac: f64) -> Self {
+        Self { pos: WINDOW_OFFSET as f64 + frac, hist: Vec::new(), ..Self::new(from, to) }
+    }
+
     pub fn push(&mut self, input: &[[f32; 2]], out: &mut Vec<[f32; 2]>) {
         if (self.step - 1.0).abs() < 1e-12 {
             out.extend_from_slice(input);

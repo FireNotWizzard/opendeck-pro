@@ -38,6 +38,8 @@ struct Watch {
     id: u64,
     now: Arc<AtomicBool>,
     last: Instant,
+    /// Prévenu une fois, quand la première recherche est finie, même sans rien trouver.
+    first: Option<InSender<In>>,
     hid: HidScan,
     midi: MidiScan,
 }
@@ -69,8 +71,8 @@ fn serve(rx: &Receiver<Ctl>) {
                 let _ = reply.send(list_hid());
             }
             Ok(Ctl::Add { id, tx, now, wanted }) => {
-                let (hid, midi) = (HidScan::new(tx.clone(), wanted), MidiScan::new(tx));
-                watches.push(Watch { id, now, last: Instant::now(), hid, midi });
+                let (hid, midi) = (HidScan::new(tx.clone(), wanted), MidiScan::new(tx.clone()));
+                watches.push(Watch { id, now, last: Instant::now(), first: Some(tx), hid, midi });
             }
             Ok(Ctl::Remove { id, done }) => {
                 watches.retain(|w| w.id != id);
@@ -84,6 +86,9 @@ fn serve(rx: &Receiver<Ctl>) {
                 w.last = Instant::now();
                 w.hid.scan();
                 w.midi.scan();
+                if let Some(tx) = w.first.take() {
+                    let _ = tx.send(In::Cmd(crate::HubCmd::Rescan));
+                }
             }
         }
     }
