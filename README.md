@@ -94,7 +94,7 @@ just endurance   # quatre decks, effets, enregistrement et analyse pendant 30 mi
 ## Limites connues
 - Les contrôleurs, l'ASIO, les cartes son multivoies, les platines à timecode et les cartes graphiques n'ont été testés
   qu'en simulation. Le [rapport de validation](docs/VALIDATION_REPORT.md) dit précisément quoi.
-- Le séparateur de stems inclus est léger et approximatif. Les modèles neuronaux se téléchargent dans les réglages.
+- La séparation de stems demande un modèle, téléchargé une fois en un clic. Sans lui, rien n'est séparé.
 - Un contrôleur sans MIDI se configure comme les autres, mais ses voyants restent éteints.
 
 ## Licence

@@ -34,6 +34,7 @@ Windows, dans `OpenDeck Pro.app/Contents/MacOS` sous macOS. Il utilise la même 
 
 ```bash
 opendeck-cli analyze ~/Musique                     # importe puis analyse
+opendeck-cli stems --install scnet                 # télécharge et essaie un modèle, puis prépare toute la bibliothèque
 opendeck-cli stems --crate-name "Samedi"           # prépare les stems d'une playlist
 opendeck-cli duplicates                            # cherche les doublons
 opendeck-cli organize ~/Musique                    # aperçu du rangement

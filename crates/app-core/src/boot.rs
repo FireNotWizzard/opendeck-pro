@@ -189,21 +189,18 @@ impl App {
         });
     }
 
+    /// Moteur de stems réellement disponible, et ce qui le calcule.
     fn models_note(&self) -> String {
         let info = self.stems_info();
-        let ready = info["models"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter(|m| m["installed"] == true && m["size"].as_u64() > Some(0))
-            .filter_map(|m| m["name"].as_str())
-            .collect::<Vec<_>>();
+        let e = &info["engine"];
         let cores = std::thread::available_parallelism().map_or(1, |n| n.get());
-        let cpu = format!("{cores} {}", self.tr("cœurs", "cores"));
-        if ready.is_empty() {
-            format!("{cpu}, {}", self.tr("aucun modèle IA installé", "no AI model installed"))
-        } else {
-            format!("{cpu}, {}", ready.join(", "))
+        match e["state"].as_str() {
+            Some("ready") => {
+                let name = e["name"].as_str().unwrap_or_default();
+                format!("{name}, {}", e["backend"].as_str().map_or_else(|| format!("CPU × {cores}"), str::to_owned))
+            }
+            Some("noRuntime") => self.tr("ONNX Runtime à installer", "ONNX Runtime not installed").into(),
+            _ => format!("CPU × {cores}, {}", self.tr("aucun modèle IA", "no AI model")),
         }
     }
 }

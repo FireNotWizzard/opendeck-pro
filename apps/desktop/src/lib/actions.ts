@@ -2,9 +2,11 @@
 import { matchShift, name as camName, parse, shift } from './camelot';
 import { deck, engineState, jam, mixer, pattern, sampler } from './engine';
 import { tr } from './i18n';
+import { STEMS } from './names';
 import { fail, openModal, pick, toast, useOverlay, audioExts, closeModal, closeMenu } from './overlay';
 import { PALETTES, prefs, setPrefs, type Dock, type Layout } from './prefs';
 import { appState, freeDeck, load, patchSettings, preview, run, useStore } from './store';
+import { INSTRUMENTAL, VOCALS, nextListen, stemSwap, toggleOnly } from './stems';
 import { call, native } from './transport';
 import type { DeckCmd } from './types';
 
@@ -188,6 +190,9 @@ function deckActions(d: number): Action[] {
     { id: `deck${d + 1}.reverse`, group: g, label: tr('Lecture inversée', 'Reverse'), run: () => deck(d, { t: 'setReverse', on: !s()?.reverse }) },
     { id: `deck${d + 1}.tempoReset`, group: g, label: tr('Tempo d’origine', 'Reset tempo'), run: () => deck(d, { t: 'setTempo', value: 0 }) },
     { id: `deck${d + 1}.stems`, group: g, label: tr('Séparer les stems', 'Separate stems'), run: () => void run({ op: 'stemsStart', deck: d }) },
+    { id: `deck${d + 1}.acapella`, group: g, label: 'Acapella', run: () => toggleOnly(d, VOCALS) },
+    { id: `deck${d + 1}.instrumental`, group: g, label: 'Instrumental', run: () => toggleOnly(d, INSTRUMENTAL) },
+    { id: `deck${d + 1}.stemsAb`, group: g, label: tr('Comparer original et somme des stems', 'Compare original and sum of stems'), run: () => nextListen(d) },
     { id: `deck${d + 1}.eject`, group: g, label: tr('Éjecter', 'Eject'), run: () => void run({ op: 'eject', deck: d }) },
     {
       id: `deck${d + 1}.load`, group: g, label: tr('Charger la sélection', 'Load selection'), key: main ? `Shift+Arrow${L ? 'Left' : 'Right'}` : undefined,
@@ -227,6 +232,7 @@ export function actions(): Action[] {
     { id: 'cross.right', group: mix, label: tr('Crossfader à droite', 'Crossfader right'), key: 'KeyH', run: () => mixer({ t: 'crossfader', value: Math.min(1, engineState().crossfader + 0.1) }), repeat: true },
     { id: 'cross.center', group: mix, label: tr('Crossfader au centre', 'Centre crossfader'), key: 'KeyV', run: () => mixer({ t: 'crossfader', value: 0 }) },
     { id: 'syncAll', group: mix, label: tr('Caler tous les decks', 'Sync all decks'), key: 'Ctrl+KeyE', run: syncAll },
+    ...STEMS().slice(0, 4).map((n, i): Action => ({ id: `stemSwap${i + 1}`, group: mix, label: `StemSwap 1 / 2 : ${n}`, run: () => stemSwap(0, 1, i) })),
     { id: 'metronome', group: mix, label: tr('Métronome au casque', 'Metronome in headphones'), run: cycleMetronome },
     { id: 'jamOff', group: mix, label: tr('Couper le synthé Jam', 'Silence the Jam synth'), run: () => jam({ t: 'allOff' }) },
     { id: 'mic', group: mix, label: tr('Micro', 'Microphone'), run: () => mixer({ t: 'micOn', on: !engineState().micOn }) },

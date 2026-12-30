@@ -216,9 +216,29 @@ fn sampler_fx_patterns_survive_a_restart() {
 }
 
 #[test]
+fn a_missing_model_is_announced_and_never_replaced() {
+    let r = Rig::new();
+    let ids = r.import(&[track(&r.path("m"), "a.wav", 120.0, 12.0)]);
+    r.load(0, ids[0]);
+    let e = r.call(json!({ "op": "stemsInfo" }))["engine"].clone();
+    assert_eq!((e["state"].as_str(), e["ai"].as_bool()), (Some("noModel"), Some(true)), "{e}");
+    let err = r.try_call(json!({ "op": "stemsStart", "deck": 0 })).unwrap_err();
+    assert!(err.contains("Aucun modèle IA"), "{err}");
+    let s = r.state()["decks"][0]["stems"].clone();
+    assert_eq!(s["state"], "missing", "{s}");
+    assert!(!r.deck(0).stems_loaded, "aucun filtre n'a pris la place du modèle");
+    assert!(r.try_call(json!({ "op": "stemsPrepare", "ids": ids })).is_err());
+    assert!(r.try_call(json!({ "op": "stemsMeasure" })).is_err());
+    // Un réglage d'une version précédente, dont le modèle n'existe plus, repart du modèle conseillé.
+    let s = r.call(json!({ "op": "settings", "patch": { "stems": { "model": "lite", "runtime": "cpu" } } }));
+    assert_eq!((s["stems"]["model"] != "lite", s["stems"]["runtime"].as_str()), (true, Some("auto")), "{}", s["stems"]);
+}
+
+#[test]
 fn stems_are_computed_then_cached() {
     let r = Rig::new();
     let ids = r.import(&[track(&r.path("m"), "a.wav", 120.0, 12.0)]);
+    r.call(json!({ "op": "settings", "patch": { "stems": { "model": "dsp" } } }));
     r.load(0, ids[0]);
     assert_eq!(r.state()["decks"][0]["stems"]["state"], "none");
     r.call(json!({ "op": "stemsStart", "deck": 0 }));
@@ -231,6 +251,12 @@ fn stems_are_computed_then_cached() {
     };
     done(0);
     until("moteur servi", 2.0, || r.deck(0).stems_loaded);
+    let s = r.state()["decks"][0]["stems"].clone();
+    assert_eq!(
+        (s["ai"].as_bool(), s["backend"].as_str(), s["cached"].as_bool()),
+        (Some(false), Some("DSP"), Some(false))
+    );
+    assert_eq!(s["parts"], 0b01111);
     r.deck_cmd(0, json!({ "t": "play" }));
     for s in 0..5 {
         r.deck_cmd(0, json!({ "t": "stemMute", "stem": s, "on": true }));
@@ -243,7 +269,58 @@ fn stems_are_computed_then_cached() {
     // Deuxième chargement : lu dans le cache, sans demande.
     r.load(1, ids[0]);
     done(1);
-    assert_eq!(r.state()["decks"][1]["stems"]["backend"], "cache");
+    let s = r.state()["decks"][1]["stems"].clone();
+    assert_eq!(
+        (s["cached"].as_bool(), s["backend"].as_str()),
+        (Some(true), Some("DSP")),
+        "le vrai moteur reste affiché"
+    );
+}
+
+/// Le parcours d'un utilisateur avec de vrais modèles : téléchargement vérifié, essai, séparation, cache.
+/// `OPENDECK_TEST_MODELS` contient les fichiers du catalogue et l'archive d'ONNX Runtime, servis ici par un miroir.
+#[test]
+#[ignore = "nécessite OPENDECK_TEST_MODELS"]
+fn real_model_from_download_to_deck() {
+    let Some(dir) = std::env::var_os("OPENDECK_TEST_MODELS").map(std::path::PathBuf::from) else { return };
+    let id = std::env::var("OPENDECK_TEST_MODEL").unwrap_or_else(|_| "mdx-vocals".into());
+    let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}", l.local_addr().unwrap());
+    std::thread::spawn(move || {
+        use std::io::{BufRead, BufReader, Write};
+        for mut s in l.incoming().flatten() {
+            let mut line = String::new();
+            BufReader::new(s.try_clone().unwrap()).read_line(&mut line).unwrap();
+            let name = line.split_whitespace().nth(1).unwrap_or("/").rsplit('/').next().unwrap_or("").to_string();
+            let (code, body) = std::fs::read(dir.join(&name)).map_or(("404 Not Found", vec![]), |b| ("200 OK", b));
+            let _ = write!(s, "HTTP/1.1 {code}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", body.len());
+            let _ = s.write_all(&body);
+        }
+    });
+    let r = Rig::new();
+    let ids = r.import(&[track(&r.path("m"), "a.wav", 120.0, 20.0)]);
+    r.call(json!({ "op": "settings", "patch": { "stems": { "mirror": url } } }));
+    let t = std::time::Instant::now();
+    let done = r.job_within(r.call(json!({ "op": "stemsInstall", "model": id })), 900.0).unwrap();
+    println!("installation et essai en {:.0} s : {done}", t.elapsed().as_secs_f32());
+    let info = r.call(json!({ "op": "stemsInfo" }));
+    assert_eq!(
+        (info["engine"]["state"].as_str(), info["engine"]["model"].as_str()),
+        (Some("ready"), Some(id.as_str()))
+    );
+    r.load(0, ids[0]);
+    r.call(json!({ "op": "stemsStart", "deck": 0 }));
+    until("stems prêts", 600.0, || {
+        let s = r.state()["decks"][0]["stems"].clone();
+        assert_ne!(s["state"], "failed", "{s}");
+        s["state"] == "ready"
+    });
+    let s = r.state()["decks"][0]["stems"].clone();
+    println!("{s}");
+    assert!(s["ai"] == true && s["backend"].as_str().unwrap().starts_with("CPU"), "{s}");
+    until("moteur servi", 2.0, || r.deck(0).stems_loaded);
+    r.load(1, ids[0]);
+    until("relu du disque", 20.0, || r.state()["decks"][1]["stems"]["cached"] == true);
 }
 
 #[test]

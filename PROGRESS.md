@@ -27,8 +27,13 @@
 - Reste à faire sur un vrai boîtier : voir `docs/VALIDATION_REPORT.md`.
 
 ## Séparation de stems (terminée)
-- Mode Lite sans modèle, MDX-Net et HTDemucs par ONNX Runtime téléchargé à la demande avec SHA-256, cache LRU, calcul
-  prioritaire autour de la tête de lecture.
+- SCNet, SCNet-large, Mel-RoFormer et MDX-Net, tous sous licence MIT, par ONNX Runtime téléchargé à la demande avec
+  SHA-256. Cache LRU, calcul prioritaire autour de la tête de lecture, qualité maximale pour les morceaux préparés.
+- Rééchantillonnage exact vers 44,1 kHz et retour, raccords en cosinus surélevé de 25 ou 50 % à poids normalisés, test
+  automatique : la somme des stems redonne le morceau.
+- Aucun repli silencieux : modèle et accélérateur réels toujours affichés, modèle absent annoncé, essai de vitesse à
+  l'installation.
+- Par deck : volume, égaliseur, coupure, solo et effets par stem, écoute A/B, StemSwap entre decks.
 
 ## Cœur applicatif (terminé)
 - `crates/app-core` relie tout : requêtes typées, événements, automix, suggestions, sampler, enregistrement,
@@ -150,6 +155,20 @@
 - Preuves : 17 000 messages d'affilée sans perte ni écart, butées exactes en trois sauts ou en 128 pas, 1 000 messages par
   seconde pendant la lecture avec l'interface limitée à 60 images par seconde, aucune allocation dans le thread audio, et un
   parcours complet dans Chromium. Jamais essayé sur le vrai contrôleur.
+
+### D. Pads, Quantize et écran de démarrage (terminée côté logiciel)
+- Lecture, CUE, Sync, boucles, sauts, pads et motifs partent **à l'appui**, pas au relâchement.
+- **Quantize** unique dans la barre du haut, coupé d'origine, de 1/16 à 1 temps, pour les decks et le sampler. Sur un deck, un
+  saut calé part tout de suite en gardant la phase ; un sample qui attend son cran clignote, et le bouton avec lui.
+- **Repères prêts d'avance** : trois secondes après chaque repère sont décodées dès le chargement, avant le reste du morceau
+  (`audio-engine/src/decode/cues.rs`). Tous les sons du sampler sont en mémoire au démarrage.
+- Barre du haut : taille du buffer en millisecondes et latence mesurée du pad au son ; buffer 64, 128, 256 ou 512 en un menu.
+- **Écran de démarrage réel** : la fenêtre s'ouvre d'abord, le cœur démarre derrière et annonce ses six étapes
+  (`app-core/src/boot.rs`). « Démarrer sans attendre » au bout de cinq secondes, entrée d'office au bout de quinze. Une carte
+  son bloquée ne retient plus l'application et ne fait perdre aucun réglage.
+- Premier lancement dans la langue du système.
+- Preuves : blocs préparés identiques à la lecture complète sur dix formats et deux fréquences ; parcours Chromium avec une
+  carte son qui ne répond qu'au bout de neuf secondes. Latence réelle à mesurer sur une vraie carte.
 
 ### G. Sources musicales (terminée côté logiciel)
 - Un contrat commun, `MusicSourceProvider`, et six sources : Subsonic et Navidrome, Jellyfin, WebDAV, Spotify, Deezer,

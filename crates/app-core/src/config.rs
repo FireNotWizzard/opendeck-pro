@@ -189,6 +189,16 @@ impl Default for LibraryPrefs {
     }
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum StemQuality {
+    /// Rapide en direct si l'ordinateur est juste, maximale pour la préparation.
+    #[default]
+    Auto,
+    Fast,
+    Max,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct StemPrefs {
@@ -198,7 +208,8 @@ pub struct StemPrefs {
     /// Sépare chaque morceau dès son chargement.
     pub auto: bool,
     pub cache_mb: u64,
-    /// Variante d'ONNX Runtime installée par l'application.
+    pub quality: StemQuality,
+    /// Variante d'ONNX Runtime installée par l'application ; `auto` prend la meilleure pour cet ordinateur.
     pub runtime: String,
     /// Bibliothèque ONNX Runtime fournie par l'utilisateur.
     pub library: Option<PathBuf>,
@@ -209,12 +220,13 @@ impl Default for StemPrefs {
     fn default() -> Self {
         let n = std::thread::available_parallelism().map_or(4, |n| n.get());
         Self {
-            model: "lite".into(),
+            model: opendeck_stems::catalog::recommended(n).id.into(),
             provider: Provider::Auto,
             threads: (n / 2).clamp(1, 8),
             auto: false,
             cache_mb: 8_192,
-            runtime: "cpu".into(),
+            quality: StemQuality::Auto,
+            runtime: "auto".into(),
             library: None,
             mirror: None,
         }
@@ -547,7 +559,9 @@ impl Settings {
         s.threads = s.threads.clamp(1, 32);
         s.cache_mb = s.cache_mb.clamp(256, 1 << 20);
         if opendeck_stems::catalog::find(&s.model).is_none() {
-            s.model = "lite".into();
+            // Modèle retiré, ou réglages d'avant l'IA obligatoire : tout ce qui en dépendait repart du choix conseillé.
+            let new = StemPrefs::default();
+            (s.model, s.runtime) = (new.model, new.runtime);
         }
         let a = &mut self.automix;
         if ![4.0, 8.0, 16.0, 32.0, 64.0, 128.0].contains(&a.beats) {

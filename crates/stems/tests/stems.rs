@@ -6,17 +6,21 @@ use std::sync::{Arc, Mutex};
 
 use opendeck_engine::buffer::TrackBuffer;
 use opendeck_engine::stemset::*;
-use opendeck_engine::{Frame, NUM_STEMS, synth};
-use opendeck_stems::cache::Cache;
+use opendeck_engine::{Frame, synth};
+use opendeck_stems::cache::{Cache, Meta};
 use opendeck_stems::catalog::RemoteFile;
 use opendeck_stems::*;
 
 static NO: AtomicBool = AtomicBool::new(false);
 
-/// Modèle factice : la voix est l'entrée à moitié du volume ; note l'ordre des segments.
+/// Modèle factice : la voix est l'entrée multipliée par `gain` ; note l'ordre des segments.
 struct Half {
     rate: u32,
+    gain: f32,
     seen: Arc<Mutex<Vec<f32>>>,
+}
+fn half(rate: u32) -> Half {
+    Half { rate, gain: 0.5, seen: Default::default() }
 }
 impl Model for Half {
     fn rate(&self) -> u32 {
@@ -28,67 +32,131 @@ impl Model for Half {
     fn margin(&self) -> usize {
         2_048
     }
-    fn backend(&self) -> &str {
-        "test"
+    fn backend(&self) -> Backend {
+        Backend { label: "test", refused: None }
+    }
+    fn parts(&self) -> u8 {
+        0b10001
     }
     fn run(&mut self, x: &[Frame], out: &mut StemBlock, _: &AtomicBool) -> Result<()> {
         self.seen.lock().unwrap().push(x[x.len() / 2][1]);
-        out[VOCALS].iter_mut().zip(x).for_each(|(o, x)| *o = [x[0] * 0.5, x[1] * 0.5]);
+        out[VOCALS].iter_mut().zip(x).for_each(|(o, x)| *o = x.map(|x| x * self.gain));
         Ok(())
     }
+}
+
+fn split(m: &mut dyn Model, t: &TrackBuffer, q: Quality) -> StemSet {
+    let set = StemSet::partial(t.sample_rate(), t.len(), m.parts());
+    separate(m, t, &set, q, &|| 0.0, &NO, &|_, _| {}).unwrap();
+    set
+}
+
+/// Phase en double précision : en simple, son arrondi ferait un bruit plus fort que les écarts mesurés.
+fn track_tone(i: usize, sr: u32) -> f32 {
+    ((i as f64 * 440.0 / sr as f64).fract() * std::f64::consts::TAU).sin() as f32 * 0.5
 }
 
 fn track(sr: u32, secs: f32) -> TrackBuffer {
     let n = (sr as f32 * secs) as usize;
     // Canal droit : rampe lente servant d'horodatage.
-    let f: Vec<Frame> = (0..n)
-        .map(|i| [(i as f32 * 440.0 * std::f32::consts::TAU / sr as f32).sin() * 0.5, i as f32 / n as f32 * 0.9])
-        .collect();
+    let f: Vec<Frame> = (0..n).map(|i| [track_tone(i, sr), i as f32 / n as f32 * 0.9]).collect();
     TrackBuffer::from_frames(sr, &f)
 }
 
-fn total(s: &StemSet, i: isize) -> f32 {
-    s.stems.iter().map(|b| b.frame(i)[0]).sum()
+/// Reconstruction : somme exacte, ni trou, ni valeur invalide, ni écrêtage, ni décalage, à toute fréquence.
+fn assert_rebuilds(set: &StemSet, t: &TrackBuffer, what: &str) {
+    assert!(set.stems.iter().all(|s| s.is_complete() && s.len() == t.len()), "{what} : longueur");
+    let (mut err, mut power, mut worst) = (0.0f64, 0.0f64, 0.0f32);
+    for i in 0..t.len() as isize {
+        let (x, mut y) = (t.frame(i), [0.0f32; 2]);
+        for s in &set.stems {
+            let f = s.frame(i);
+            assert!(f[0].is_finite() && f[1].is_finite() && f[0].abs().max(f[1].abs()) < 1.99, "{what} : {f:?}");
+            y = [y[0] + f[0], y[1] + f[1]];
+        }
+        for c in 0..2 {
+            worst = worst.max((x[c] - y[c]).abs());
+            err += ((x[c] - y[c]) as f64).powi(2);
+            power += (x[c] as f64).powi(2);
+        }
+    }
+    let snr = 10.0 * (power / err.max(1e-20)).log10();
+    println!("{what} : somme des stems à {snr:.0} dB du morceau, pire écart {worst:.6}");
+    assert!(snr > 75.0 && worst < 5.0 / 16_384.0, "{what} : {snr:.1} dB, pire écart {worst}");
+    // Le moindre décalage ferait chuter la corrélation d'un signal large bande : on cherche le meilleur alignement.
+    let sum = |i: isize| set.stems.iter().map(|b| b.frame(i)[0]).sum::<f32>();
+    let score =
+        |lag: isize| (8_192..40_000isize).step_by(3).map(|i| (sum(i + lag) - t.frame(i)[0]).powi(2)).sum::<f32>();
+    let best = (-32..=32).min_by(|a, b| score(*a).total_cmp(&score(*b)));
+    assert_eq!(best, Some(0), "{what} : décalage");
 }
 
 #[test]
 fn segments_join_seamlessly_and_sum_to_the_mix() {
-    for (sr, mr) in [(44_100, 44_100), (48_000, 44_100), (96_000, 44_100)] {
-        let t = track(sr, 9.3);
-        let set = StemSet::new(sr, t.len());
-        let mut m = Half { rate: mr, seen: Default::default() };
-        separate(&mut m, &t, &set, &|| 0.0, &NO, &|_| {}).unwrap();
-        assert!(set.stems.iter().all(|s| s.is_complete() && s.len() == t.len()));
-        let (mut e_sum, mut e_voc) = (0.0f32, 0.0f32);
-        for i in 0..t.len() as isize {
-            e_sum = e_sum.max((total(&set, i) - t.frame(i)[0]).abs());
-            if i > 200 && i < t.len() as isize - 200 {
-                e_voc = e_voc.max((set.stems[VOCALS].frame(i)[0] - t.frame(i)[0] * 0.5).abs());
-            }
+    for sr in [44_100, 48_000, 96_000] {
+        for q in [Quality::Fast, Quality::Max] {
+            let t = track(sr, 9.3);
+            let set = split(&mut half(44_100), &t, q);
+            assert_rebuilds(&set, &t, &format!("{sr} Hz {q:?}"));
+            // Le gain est constant : toute erreur de fenêtre s'entendrait comme un pompage aux raccords.
+            let edge = sr as isize / 40..t.len() as isize - sr as isize / 40;
+            let e = edge.map(|i| (set.stems[VOCALS].frame(i)[0] - t.frame(i)[0] * 0.5).abs()).fold(0.0, f32::max);
+            assert!(e < 1.5e-4, "{sr} Hz {q:?} : raccords {e}");
         }
-        assert!(e_sum < 5.0 / 32_768.0, "{sr}: somme {e_sum}");
-        assert!(e_voc < 0.003, "{sr}: raccords {e_voc}");
     }
+}
+
+#[test]
+fn a_loud_stem_is_neither_clipped_nor_lost_in_the_cache() {
+    let t = track(44_100, 4.0);
+    // Une voix plus forte que le morceau, compensée par l'instrumental : courant sur un titre très compressé.
+    let mut m = Half { gain: 3.0, ..half(44_100) };
+    let set = split(&mut m, &t, Quality::Fast);
+    let peak = |s: &StemSet| (0..t.len() as isize).map(|i| s.stems[VOCALS].frame(i)[0].abs()).fold(0.0, f32::max);
+    assert!((peak(&set) - 1.5).abs() < 0.01, "{}", peak(&set));
+    let d = tempfile::tempdir().unwrap();
+    let c = Cache::new(d.path()).unwrap();
+    let k = Cache::key(b"a", "m", Quality::Fast);
+    c.store(&k, &set, &meta(&t)).unwrap();
+    let back = c.load(&k, 44_100, &Arc::default()).unwrap();
+    back.wait().unwrap();
+    assert!((peak(&back.set) - 1.5).abs() < 0.01, "{}", peak(&back.set));
+}
+
+#[test]
+fn invalid_values_are_reported_and_silence_is_skipped() {
+    let t = track(44_100, 4.0);
+    let set = StemSet::new(44_100, t.len());
+    let mut m = Half { gain: f32::NAN, ..half(44_100) };
+    let r = separate(&mut m, &t, &set, Quality::Fast, &|| 0.0, &NO, &|_, _| {});
+    assert!(matches!(r, Err(StemError::Invalid)), "jamais de stem troué en silence");
+    let quiet = TrackBuffer::from_frames(44_100, &vec![[0.0; 2]; 200_000]);
+    let mut m = half(44_100);
+    let set = split(&mut m, &quiet, Quality::Max);
+    assert!(m.seen.lock().unwrap().is_empty() && set.stems[OTHER].is_complete());
 }
 
 #[test]
 fn playhead_is_served_first_and_cancel_is_quick() {
     let t = track(44_100, 12.0);
-    let seen = Arc::new(Mutex::new(vec![]));
     let set = StemSet::new(44_100, t.len());
-    let mut m = Half { rate: 44_100, seen: seen.clone() };
-    separate(&mut m, &t, &set, &|| 7.0, &NO, &|_| {}).unwrap();
-    let s = seen.lock().unwrap().clone();
+    let mut m = half(44_100);
+    separate(&mut m, &t, &set, Quality::Fast, &|| 7.0, &NO, &|_, _| {}).unwrap();
+    let s = std::mem::take(&mut *m.seen.lock().unwrap());
     let first = s[0] / 0.9 * 12.0;
     assert!((5.5..9.0).contains(&first), "premier segment vers {first} s");
     assert!(s[1] > s[0], "puis on avance");
     let (n, stop) = (AtomicUsize::new(0), AtomicBool::new(false));
     let set = StemSet::new(44_100, t.len());
-    let r = separate(&mut m, &t, &set, &|| 0.0, &stop, &|_| {
+    let r = separate(&mut m, &t, &set, Quality::Fast, &|| 0.0, &stop, &|_, _| {
         n.fetch_add(1, Ordering::Relaxed);
         stop.store(true, Ordering::Relaxed);
     });
     assert!(matches!(r, Err(StemError::Cancelled)) && n.load(Ordering::Relaxed) == 1);
+}
+
+fn meta(t: &TrackBuffer) -> Meta {
+    Meta { model: "m".into(), backend: "CPU".into(), parts: 0b10001, frames: t.len(), rate: t.sample_rate() }
 }
 
 fn energy(b: &TrackBuffer, f: impl Fn(usize) -> bool) -> f32 {
@@ -136,15 +204,14 @@ fn sdr(est: &TrackBuffer, truth: &[Frame]) -> f32 {
 }
 
 #[test]
-fn lite_mode_separates_without_any_model() {
+fn filters_separate_without_any_model() {
     let (mix, parts) = song(12.0);
     let t = TrackBuffer::from_frames(44_100, &mix);
-    let set = StemSet::new(44_100, t.len());
-    separate(&mut Lite::new(), &t, &set, &|| 0.0, &NO, &|_| {}).unwrap();
+    let set = split(&mut Lite::new(), &t, Quality::Fast);
     let s: Vec<f32> = [VOCALS, DRUMS, BASS, MELODY].iter().map(|k| sdr(&set.stems[*k], &parts[*k])).collect();
     println!("SDR voix/batterie/basse/mélodie : {s:.1?}");
     assert!(s.iter().all(|x| *x > 3.0), "{s:?}");
-    assert!((0..t.len() as isize).step_by(37).all(|i| (total(&set, i) - mix[i as usize][0]).abs() < 2e-4));
+    assert_rebuilds(&set, &t, "filtres");
 }
 
 #[test]
@@ -152,27 +219,29 @@ fn cache_round_trip_purge_and_hostile_keys() {
     let d = tempfile::tempdir().unwrap();
     let c = Cache::new(d.path()).unwrap();
     let t = track(44_100, 2.0);
-    let set = StemSet::new(44_100, t.len());
-    separate(&mut Half { rate: 44_100, seen: Default::default() }, &t, &set, &|| 0.0, &NO, &|_| {}).unwrap();
-    let keys: Vec<String> = (0..3).map(|i| Cache::key(&[i], "m")).collect();
+    let set = split(&mut half(44_100), &t, Quality::Fast);
+    let keys: Vec<String> = (0..3).map(|i| Cache::key(&[i], "m", Quality::Fast)).collect();
+    assert_ne!(keys[0], Cache::key(&[0], "m", Quality::Max));
     for k in &keys {
-        c.store(k, &set).unwrap();
+        c.store(k, &set, &meta(&t)).unwrap();
         std::thread::sleep(std::time::Duration::from_millis(15));
     }
-    let back = c.load(&keys[0], 44_100).unwrap();
-    back.loads.into_iter().for_each(|l| {
-        l.result.recv().unwrap().unwrap();
-    });
-    let worst = (0..t.len() as isize).map(|i| (total(&back.set, i) - t.frame(i)[0]).abs()).fold(0.0, f32::max);
-    assert!(worst < 6.0 / 32_768.0, "{worst}");
+    let never = Arc::new(AtomicBool::new(false));
+    let back = c.load(&keys[0], 44_100, &never).unwrap();
+    back.wait().unwrap();
+    assert_eq!(back.meta, meta(&t));
+    assert!(back.set.stems[DRUMS].is_ready_at(40_000) && back.set.stems[DRUMS].frame(40_000) == [0.0; 2]);
+    let sum = |i: isize| back.set.stems.iter().map(|b| b.frame(i)[0]).sum::<f32>();
+    let worst = (0..t.len() as isize).map(|i| (sum(i) - t.frame(i)[0]).abs()).fold(0.0, f32::max);
+    assert!(worst < 4.0 / 16_384.0, "{worst}");
     let one = c.size() / 3;
     assert_eq!(c.purge(one * 2 + 100), 1);
     assert!(c.contains(&keys[0]) && !c.contains(&keys[1]), "la plus anciennement utilisée part");
     for k in ["../../etc", "", "zz", "/etc/passwd"] {
-        assert!(!c.contains(k) && c.load(k, 44_100).is_none() && c.store(k, &set).is_err());
+        assert!(!c.contains(k) && c.load(k, 44_100, &never).is_none() && c.store(k, &set, &meta(&t)).is_err());
     }
-    std::fs::write(d.path().join(&keys[0]).join("bass.flac"), b"abime").unwrap();
-    assert!(c.load(&keys[0], 44_100).is_none() && !c.contains(&keys[0]));
+    std::fs::write(d.path().join(&keys[0]).join("vocals.flac"), b"abime").unwrap();
+    assert!(c.load(&keys[0], 44_100, &never).is_none() && !c.contains(&keys[0]));
 }
 
 /// Petit serveur HTTP local avec reprise.
@@ -243,13 +312,23 @@ fn downloads_are_verified_resumed_and_https_only() {
 }
 
 #[test]
-fn catalogue_is_consistent() {
+fn catalogue_is_consistent_and_free() {
     for m in CATALOG {
         assert!(
             m.files.iter().all(|f| f.sha256.len() == 64 && f.url.starts_with("https://") && f.url.ends_with(f.name))
         );
-        assert_eq!(m.files.is_empty(), m.kind == ModelKind::Lite);
+        assert_eq!(m.files.is_empty(), m.kind == ModelKind::Dsp);
+        assert_eq!(m.is_ai(), !m.files.is_empty());
+        assert!(m.license.starts_with("MIT") && matches!(m.stems, 2 | 4), "{}", m.id);
+        // Une licence s'affiche avec sa preuve, et une adresse Hugging Face désigne une révision figée.
+        assert!(!m.is_ai() || m.source.starts_with("https://"));
+        assert!(m.files.iter().all(|f| !f.url.contains("huggingface.co") || !f.url.contains("/main/")));
+        // Les poids de Demucs sont réservés à la recherche.
+        assert!(!m.id.contains("demucs"));
     }
+    assert!(catalog::recommended(4).size() < catalog::recommended(16).size());
+    assert!(best_package().is_none_or(|b| runtime_packages().iter().any(|p| p.id == b.id)));
+    assert_eq!(serde_json::to_string(&Provider::DirectMl).unwrap(), "\"directml\"", "nom attendu par l'interface");
     for p in runtime_packages() {
         assert!(
             p.archives.iter().all(|(f, files)| f.sha256.len() == 64 && f.url.ends_with(f.name) && !files.is_empty())
@@ -289,10 +368,6 @@ mod onnx {
         let raw: Vec<u8> = v.iter().flat_map(|x| x.to_le_bytes()).collect();
         [dims.iter().flat_map(|d| int(1, *d)).collect(), int(2, 1), msg(8, name.as_bytes()), msg(9, &raw)].concat()
     }
-    fn ints(name: &str, v: &[i64]) -> Vec<u8> {
-        let raw: Vec<u8> = v.iter().flat_map(|x| x.to_le_bytes()).collect();
-        [int(1, v.len() as u64), int(2, 7), msg(8, name.as_bytes()), msg(9, &raw)].concat()
-    }
     fn model(nodes: &[Vec<u8>], init: &[Vec<u8>], i: Vec<u8>, o: Vec<u8>) -> Vec<u8> {
         let mut g: Vec<u8> = nodes.iter().flat_map(|n| msg(1, n)).collect();
         g.extend(msg(2, b"g"));
@@ -311,13 +386,19 @@ mod onnx {
             info("output", &d),
         )
     }
-    /// Quatre sorties, chacune étant l'entrée multipliée par son poids.
-    pub fn demucs(n: u64, w: [f32; 4]) -> Vec<u8> {
+    /// Réseau spectral : chaque source est l'entrée multipliée par son poids.
+    pub fn spectral(bins: u64, frames: u64, w: &[f32]) -> Vec<u8> {
+        let n = w.len() as u64;
+        // Un poids par plan de sortie, appliqué à l'entrée répétée autant de fois qu'il y a de sources.
+        let k: Vec<f32> = w.iter().flat_map(|w| [*w; 4]).collect();
+        let copies = vec!["mix_spec"; w.len()];
+        let axis = [msg(1, b"axis"), int(3, 1), int(20, 2)].concat();
+        let concat = [node("Concat", &copies, "r"), msg(5, &axis)].concat();
         model(
-            &[node("Reshape", &["mix", "s"], "r"), node("Mul", &["r", "w"], "stems")],
-            &[ints("s", &[1, 1, 2, n as i64]), floats("w", &[1, 4, 1, 1], &w)],
-            info("mix", &[1, 2, n]),
-            info("stems", &[1, 4, 2, n]),
+            &[concat, node("Mul", &["r", "w"], "stems_spec")],
+            &[floats("w", &[1, 4 * n, 1, 1], &k)],
+            info("mix_spec", &[1, 4, bins, frames]),
+            info("stems_spec", &[1, 4 * n, bins, frames]),
         )
     }
 }
@@ -341,55 +422,72 @@ fn onnx_pipeline_with_generated_models() {
         std::fs::write(&p, b).unwrap();
         p
     };
-    let t = track(48_000, 25.0);
-    let run = |m: &mut dyn Model| {
-        let set = StemSet::new(48_000, t.len());
-        separate(m, &t, &set, &|| 0.0, &NO, &|_| {}).unwrap();
-        set
+    // Sans la rampe du canal droit, dont la moyenne n'est pas nulle comme celle d'une vraie musique.
+    let f: Vec<Frame> = (0..48_000 * 25).map(|i| track_tone(i, 48_000)).map(|x| [x, x * 0.5]).collect();
+    let t = TrackBuffer::from_frames(48_000, &f);
+    let near = |s: &StemSet, k: usize, g: f32| {
+        let gap = |i: isize| (s.stems[k].frame(i)[0] - t.frame(i)[0] * g).abs();
+        let worst = (4_000..t.len() as isize - 4_000).step_by(97).map(gap).fold(0.0, f32::max);
+        println!("{} : écart {worst:.6}", STEM_NAMES[k]);
+        worst < 0.001
     };
-    // CUDA est demandé mais absent : repli annoncé sur le processeur.
+    // CUDA est demandé mais absent : le processeur prend la suite, et le refus est annoncé.
     let files = [(MdxSpec::VOCALS, put("v", onnx::mdx(0.5))), (MdxSpec::BASS, put("b", onnx::mdx(0.25)))];
     let mut m = MdxNet::open(&rt, &files, Provider::Cuda, 2).unwrap();
-    assert_eq!(m.backend(), "CPU");
-    let s = run(&mut m);
-    let near = |s: &StemSet, k: usize, g: f32| {
-        (4_000..t.len() as isize - 4_000)
-            .step_by(97)
-            .all(|i| (s.stems[k].frame(i)[0] - t.frame(i)[0] * g).abs() < 0.004)
-    };
-    assert!(near(&s, VOCALS, 0.5) && near(&s, BASS, 0.25) && near(&s, OTHER, 0.25), "STFT et tenseurs MDX");
-    let h = put("h", onnx::demucs(131_072, [0.1, 0.2, 0.3, 0.4]));
-    let s = run(&mut HtDemucs::open(&rt, &h, Provider::Cpu, 2).unwrap());
-    assert!(near(&s, DRUMS, 0.1) && near(&s, BASS, 0.2) && near(&s, MELODY, 0.3) && near(&s, VOCALS, 0.4));
+    assert_eq!(m.backend(), Backend { label: "CPU", refused: Some("CUDA") });
+    assert_eq!(MdxNet::open(&rt, &files, Provider::Auto, 2).unwrap().backend().refused, None);
+    for q in [Quality::Fast, Quality::Max] {
+        let s = split(&mut m, &t, q);
+        assert!(near(&s, VOCALS, 0.5) && near(&s, BASS, 0.25) && near(&s, MELODY, 0.25), "MDX {q:?}");
+        assert_rebuilds(&s, &t, "MDX-Net");
+    }
+    let mut voice = MdxNet::open(&rt, &files[..1], Provider::Cpu, 2).unwrap();
+    let s = split(&mut voice, &t, Quality::Fast);
+    assert!(near(&s, VOCALS, 0.5) && near(&s, OTHER, 0.5) && near(&s, DRUMS, 0.0), "voix et instrumental");
+    // SCNet : trames sans fenêtre, morceau centré et réduit ; Mel-RoFormer : fenêtre de Hann, voix seule.
+    let sc = put("s", onnx::spectral(2_049, 476, &[0.1, 0.2, 0.3, 0.4]));
+    let s = split(&mut SpecNet::open(&rt, &sc, Provider::Cpu, 2).unwrap(), &t, Quality::Max);
+    assert!(near(&s, DRUMS, 0.1) && near(&s, BASS, 0.2) && near(&s, MELODY, 0.3) && near(&s, VOCALS, 0.4), "SCNet");
+    assert_rebuilds(&s, &t, "SCNet");
+    let mel = put("m", onnx::spectral(1_025, 801, &[0.7]));
+    let s = split(&mut SpecNet::open(&rt, &mel, Provider::Cpu, 2).unwrap(), &t, Quality::Max);
+    assert!(near(&s, VOCALS, 0.7) && near(&s, OTHER, 0.3), "Mel-RoFormer");
+    assert_rebuilds(&s, &t, "Mel-RoFormer");
     // Fichiers inattendus : erreur claire, pas de plantage.
-    assert!(MdxNet::open(&rt, &[(MdxSpec::VOCALS, h.clone())], Provider::Cpu, 1).is_err());
-    assert!(HtDemucs::open(&rt, &files[0].1, Provider::Cpu, 1).is_err());
-    assert!(HtDemucs::open(&rt, &put("j", b"pas un modele".to_vec()), Provider::Cpu, 1).is_err());
+    assert!(MdxNet::open(&rt, &[(MdxSpec::VOCALS, sc.clone())], Provider::Cpu, 1).is_err());
+    assert!(SpecNet::open(&rt, &files[0].1, Provider::Cpu, 1).is_err());
+    assert!(SpecNet::open(&rt, &put("j", b"pas un modele".to_vec()), Provider::Cpu, 1).is_err());
 }
 
-/// Vrais réseaux MDX-Net (119 Mo), à lancer à la main : voir docs/VALIDATION_REPORT.md.
+/// Vrais modèles du catalogue, à lancer à la main : voir docs/VALIDATION_REPORT.md.
+/// Seuls ceux présents dans le dossier `OPENDECK_TEST_MODELS` sont essayés, après contrôle de leur empreinte.
 #[test]
-#[ignore = "nécessite OPENDECK_TEST_ORT et OPENDECK_TEST_MDX"]
-fn real_mdx_models() {
-    let (Some(dir), Some(models)) = (ort_dir(), std::env::var_os("OPENDECK_TEST_MDX")) else { return };
+#[ignore = "nécessite OPENDECK_TEST_ORT et OPENDECK_TEST_MODELS"]
+fn real_models() {
+    let (Some(dir), Some(models)) = (ort_dir(), std::env::var_os("OPENDECK_TEST_MODELS")) else { return };
+    let models = Path::new(&models);
     let rt = Runtime::load(&installed_library(&dir).expect("ONNX Runtime")).unwrap();
     let (mix, parts) = song(24.0);
     let t = TrackBuffer::from_frames(44_100, &mix);
-    for id in ["mdx-vocals", "mdx-4"] {
-        let info = catalog::find(id).unwrap();
+    let mut tried = 0;
+    for info in CATALOG.iter().filter(|m| m.is_ai() && m.files.iter().all(|f| models.join(f.name).is_file())) {
         for f in info.files {
-            assert_eq!(download::sha256_hex(&Path::new(&models).join(f.name)).unwrap(), f.sha256);
+            assert_eq!(download::sha256_hex(&models.join(f.name)).unwrap(), f.sha256, "{}", f.name);
         }
-        let mut m = open_model(info, Path::new(&models), Some(&rt), Provider::Cpu, 4).unwrap();
-        let set = StemSet::new(44_100, t.len());
-        let t0 = std::time::Instant::now();
-        separate(&mut *m, &t, &set, &|| 0.0, &NO, &|_| {}).unwrap();
-        let took = t0.elapsed().as_secs_f32();
-        let s: Vec<f32> = [VOCALS, DRUMS, BASS, MELODY].iter().map(|k| sdr(&set.stems[*k], &parts[*k])).collect();
-        println!("{id} : {took:.1} s pour 24 s d'audio, SDR voix/batterie/basse/mélodie {s:.1?}");
-        assert!(s[DRUMS] > 5.0 && s[BASS] > 5.0, "{s:?}");
-        assert!((0..t.len() as isize).step_by(37).all(|i| (total(&set, i) - mix[i as usize][0]).abs() < 3e-4));
-        assert_eq!(NUM_STEMS, set.stems.len());
-        assert!(energy(&set.stems[DRUMS], |_| true) > 0.0);
+        let mut m = open_model(info, models, Some(&rt), Provider::Cpu, 4).unwrap();
+        assert_eq!(m.parts(), info.parts(), "{}", info.id);
+        let set = StemSet::partial(44_100, t.len(), m.parts());
+        let r = separate(&mut *m, &t, &set, Quality::Fast, &|| 0.0, &NO, &|_, _| {}).unwrap();
+        let known = (0..4).filter(|k| info.parts() >> k & 1 == 1);
+        let s: Vec<String> =
+            known.map(|k| format!("{} {:.1} dB", STEM_NAMES[k], sdr(&set.stems[k], &parts[k]))).collect();
+        println!("{} : {:.2} fois le temps réel, SDR {}", info.id, r.speed, s.join(", "));
+        assert_rebuilds(&set, &t, info.id);
+        if info.stems == 4 {
+            assert!(sdr(&set.stems[DRUMS], &parts[DRUMS]) > 5.0 && sdr(&set.stems[BASS], &parts[BASS]) > 5.0);
+        }
+        assert!(energy(&set.stems[VOCALS], |_| true).is_finite());
+        tried += 1;
     }
+    assert!(tried > 0, "aucun modèle du catalogue dans {}", models.display());
 }

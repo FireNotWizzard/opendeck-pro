@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
@@ -121,7 +121,7 @@ test('Spotify : assistant en trois étapes, puis playlist rapprochée des fichie
     const out = join(server.dir, 'achats.csv');
     await app.getByRole('button', { name: 'CSV' }).click();
     await answer(app, out);
-    await expect.poll(() => readFileSync(out, 'utf8')).toContain('Grand large');
+    await expect.poll(() => (existsSync(out) ? readFileSync(out, 'utf8') : '')).toContain('Grand large');
 
     // Une liste venue d'un fichier suit le même chemin.
     const list = join(server.dir, 'Vacances.csv');

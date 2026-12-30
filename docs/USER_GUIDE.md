@@ -87,7 +87,8 @@ le premier temps. Pour un batteur humain, activez **Grille souple** dans Réglag
   un clic recale. Un clic sur un deck déjà calé le libère.
   Clic droit : tempo seul, ou accorder aussi la tonalité. `Ctrl E` cale tous les decks sur celui qui mène.
 - **Accord** transpose le deck de deux demi-tons au plus pour aller avec l'autre.
-- **Q** (quantification) fait tomber boucles et repères sur le temps.
+- **Quantize**, dans la barre du haut, fait tomber sauts, boucles et samples sur la grille, de 1/16 à 1 temps. Il est coupé
+  d'origine : tout part à l'appui. Le bouton clignote quand un son attend son cran. L'aimant d'un deck change ce seul deck.
 - **Slip** : la lecture continue en silence pendant un scratch ou une boucle, et reprend là où elle en serait.
 - **Verrouiller la tonalité** garde la hauteur quand le tempo change. Transposez de 12 demi-tons au plus.
 - Le bouton **…** ouvre la grille, la lecture à l'envers, les séquences de repères et le vinyle timecode.
@@ -96,7 +97,8 @@ le premier temps. Pour un batteur humain, activez **Grille souple** dans Réglag
 ### Les pads
 Huit pads par deck. Leur mode se choisit au-dessus : **Repères**, **Boucles**, **Roll**, **Stems**, et dans **Plus** les
 boucles gardées, le slicer, les sauts, la mélodie et le sampler. Seize repères par morceau : **1-8** et **9-16**. En mode
-Stems, un pad lance l'acapella, l'instrumental ou la batterie seule ; le même les remet.
+Stems, un pad lance l'acapella, l'instrumental ou la batterie seule ; le même les remet. **A / B** compare l'original et
+la somme des stems.
 Clic sur un pad vide : le repère est posé. Clic droit : nom, couleur, suppression.
 
 ### La table
@@ -115,17 +117,31 @@ Pour une table de mixage externe, affectez chaque paire de sorties à un deck.
 ## Stems
 ![Vue Stems](images/stems.jpg)
 
-Vue **Stems**, bouton **Séparer**. Coupez, baissez ou envoyez en effet chaque partie. **Acapella** et **Instrumental**
-sont à un clic. Le calcul commence autour de la tête de lecture : vous pouvez jouer pendant qu'il avance, et le résultat
-est gardé pour la prochaine fois.
+Au premier usage, cliquez sur **Aucun modèle IA — Télécharger** : le modèle conseillé pour votre ordinateur s'installe,
+son empreinte est vérifiée, puis il est essayé sur votre processeur et votre carte graphique. Sans modèle, rien n'est
+séparé. L'étiquette au-dessus des decks dit toujours quel modèle travaille et sur quoi : `SCNet · 4 stems · CPU INT8`.
+
+Ensuite, bouton **Séparer**. Coupez, baissez, égalisez ou envoyez en effet chaque partie. **Acapella** et
+**Instrumental** sont à un clic. Le calcul commence autour de la tête de lecture : vous pouvez jouer pendant qu'il
+avance, et le résultat est gardé pour la prochaine fois.
+
+- **A Original / B Somme** : compare à l'oreille le morceau d'origine et la somme de ses stems, au même instant.
+- **StemSwap** : pour chaque stem, choisissez le deck qui le joue. La voix de l'un passe sur l'instrumental de l'autre.
+- **Effet rapide** : écho de voix, écho instrumental, frein instrumental, écho de batterie.
 
 | Modèle | Téléchargement | Pour |
 |---|---|---|
-| **Lite** | aucun | Essayer, dépanner. Approximatif, surtout sur un morceau mono |
-| **MDX-Net** | 30 Mo (voix) ou 119 Mo | Un bon compromis sur processeur |
-| **HTDemucs** | 136 à 316 Mo | La meilleure qualité. Carte graphique conseillée en direct |
+| **SCNet-large** | 45 Mo | La meilleure qualité en quatre stems. Conseillé à partir de 8 cœurs |
+| **SCNet** | 13 Mo | Quatre stems, environ quatre fois plus rapide. Conseillé sur un ordinateur modeste |
+| **Mel-RoFormer** | 464 Mo | La voix la plus propre, avec son instrumental. Carte graphique vivement conseillée |
+| **MDX-Net** | 30 Mo (voix) ou 119 Mo | La voix seule, vite, sur processeur |
+| **Filtres, sans IA** | aucun | Dépanner. Séparation grossière, jamais choisie à votre place |
 
-Avant une soirée, préparez vos morceaux à l'avance : `opendeck-cli stems --crate-name "Samedi"`.
+Tous sont sous licence MIT. Un moteur de calcul s'ajoute au premier téléchargement : 7 à 72 Mo pour un processeur, 220 Mo
+environ pour DirectML sous Windows, jusqu'à 313 Mo pour CUDA. Mel-RoFormer occupe environ 5,5 Go de mémoire sur processeur.
+
+Si l'essai annonce moins d'une fois la vitesse de lecture, préparez vos morceaux avant la soirée : clic droit,
+**Préparer les stems**, ou `opendeck-cli stems --crate-name "Samedi"`. Ils sont alors calculés en qualité maximale.
 
 ## Effets
 Panneau **Effets** : trois emplacements par chaîne, une chaîne par deck, plus master, micro, sampler et stems. La durée se

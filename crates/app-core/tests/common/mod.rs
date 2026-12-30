@@ -110,8 +110,12 @@ impl Rig {
 
     /// Attend la fin d'un travail de fond et renvoie son résultat.
     pub fn job(&self, id: Value) -> Result<Value, String> {
+        self.job_within(id, 90.0)
+    }
+
+    pub fn job_within(&self, id: Value, secs: f64) -> Result<Value, String> {
         let id = id.as_u64().unwrap();
-        let j = wait("travail de fond", 90.0, || self.app.jobs.get(id).filter(|j| j.state != "running"));
+        let j = wait("travail de fond", secs, || self.app.jobs.get(id).filter(|j| j.state != "running"));
         if j.state == "done" { Ok(j.result.unwrap_or(Value::Null)) } else { Err(j.message.unwrap_or_default()) }
     }
 

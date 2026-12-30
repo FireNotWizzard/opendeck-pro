@@ -14,7 +14,8 @@ import { appState, load, patchSettings, run, useApp, useSettings, useStore } fro
 import { SECTION_COLORS, STEM_COLORS, cueColor, useDeckPaint, useDeckStyle } from '../lib/theme';
 import { drawOverview } from '../lib/waveform';
 import { Btn, Fader, Hold, Seg, cx } from '../ui/controls';
-import { STEMS } from '../lib/names';
+import { DRUMS, INSTRUMENTAL, VOCALS, deckLabel, nextListen, present, toggleOnly } from '../lib/stems';
+import { StemEngine } from '../ui/StemEngine';
 import { BeatGuide } from './BeatGuide';
 import { nameOf, presetMenu } from './Fx';
 import { GridTools, useWave } from './Waves';
@@ -429,6 +430,7 @@ function usePads(d: number, mode: PadMode): Pad[] {
   const cueBank = usePrefs((s) => s.cueBank[d as 0] ?? 0) * 8;
   const held = useDeck(d, (s) => s.padFx);
   const padFx = useApp((a) => a.mirror.padFx);
+  const listen = useDeck(d, (s) => s.stemListen);
   const [mutes, loaded, rev] = [useDeck(d, (s) => s.stemMutes), useDeck(d, (s) => s.stemsLoaded), useDeck(d, (s) => s.reverse)];
   const cue = (kind: 'hot' | 'loop', i: number) => info?.cues.find((c) => c.kind === kind && c.idx === i);
   const beatLen = loopIn !== null && loopOut !== null ? ((loopOut - loopIn) * (info?.track?.bpm ?? 0)) / 60 : 0;
@@ -483,19 +485,22 @@ function usePads(d: number, mode: PadMode): Pad[] {
       ];
     case 'stems': {
       if (!loaded) return Array.from({ length: 8 }, (_, i): Pad => ({ label: i ? '' : tr('Séparer', 'Separate'), sub: i ? undefined : tr('voix, batterie…', 'vocals, drums…'), empty: true, down: () => i === 0 && info?.track && void run({ op: 'stemsStart', deck: d }) }));
-      const only = (m: number) => STEMS().forEach((_, i) => deck(d, { t: 'stemMute', stem: i, on: ((m >> i) & 1) === 0 }));
       const quick = (label: string, m: number): Pad => {
         const on = (mutes & 31) === (~m & 31);
         // Un second appui remet tout : l'acapella se lance et se retire du même doigt.
-        return { label, sub: on ? tr('tout remettre', 'restore all') : tr('seule', 'only'), on, down: () => only(on ? 31 : m) };
+        return { label, sub: on ? tr('tout remettre', 'restore all') : tr('seule', 'only'), on, down: () => toggleOnly(d, m) };
       };
-      return [
-        ...STEMS().map((n, i): Pad => {
+      const parts = info?.stems.parts ?? 0;
+      const list = [
+        ...present(parts).map(({ i, name: n }): Pad => {
           const off = ((mutes >> i) & 1) === 1;
           return { label: n, sub: off ? tr('coupé', 'muted') : tr('actif', 'on'), color: STEM_COLORS[i], off, down: () => deck(d, { t: 'stemMute', stem: i, on: !off }) };
         }),
-        quick('Acapella', 0b00001), quick(tr('Instrumental', 'Instrumental'), 0b11110), quick(tr('Batterie', 'Drums'), 0b00010),
+        { label: 'A / B', sub: [tr('comparer', 'compare'), 'original', tr('somme', 'sum')][listen], on: listen > 0, down: () => nextListen(d) },
+        quick('Acapella', VOCALS), quick('Instrumental', INSTRUMENTAL),
+        ...(parts & DRUMS ? [quick(tr('Batterie', 'Drums'), DRUMS)] : []),
       ];
+      return Array.from({ length: 8 }, (_, i): Pad => list[i] ?? { label: '', empty: true, down: () => undefined });
     }
     case 'padfx':
       return padFx.map((s, i): Pad => ({
@@ -608,7 +613,6 @@ export function StemStrip({ d }: { d: number }) {
   const st = useApp((a) => a.decks[d]?.stems);
   const loaded = useDeck(d, (s) => s.stemsLoaded);
   const mutes = useDeck(d, (s) => s.stemMutes);
-  const names = STEMS();
   const has = useApp((a) => !!a.decks[d]?.track);
   if (!loaded) {
     return (
@@ -616,17 +620,19 @@ export function StemStrip({ d }: { d: number }) {
         <Btn small disabled={!has || st?.state === 'working'} onClick={() => void run({ op: 'stemsStart', deck: d })}>
           <AudioLines size={13} /> {st?.state === 'working' ? `${tr('Séparation', 'Separating')} ${percent(st.progress)}` : tr('Séparer voix et instruments', 'Separate vocals and instruments')}
         </Btn>
+        {st?.state === 'missing' && <StemEngine onlyMissing />}
       </div>
     );
   }
   return (
-    <div className="stem-strip" role="group" aria-label="Stems">
-      {names.map((n, i) => {
+    <div className="stem-strip" role="group" aria-label="Stems" title={st && deckLabel(st)}>
+      {present(st?.parts ?? 0).map(({ i, name: n }) => {
         const off = ((mutes >> i) & 1) === 1;
         return (
           <button type="button" key={n} aria-pressed={!off} className={cx('stem-key', off && 'off')} style={{ '--stem': STEM_COLORS[i] } as React.CSSProperties} onClick={() => deck(d, { t: 'stemMute', stem: i, on: !off })}>{n}</button>
         );
       })}
+      {st && <small className="stem-tag">{st.ai ? st.backend : tr('sans IA', 'no AI')}</small>}
     </div>
   );
 }

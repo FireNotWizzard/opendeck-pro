@@ -1,4 +1,4 @@
-//! STFT à fenêtre de Hann périodique, trames centrées et bords réfléchis (mêmes conventions que PyTorch).
+//! STFT à trames centrées et bords réfléchis (mêmes conventions que PyTorch), fenêtre de Hann périodique ou plate.
 
 use std::sync::Arc;
 
@@ -15,8 +15,17 @@ pub struct Stft {
 
 impl Stft {
     pub fn new(n: usize, hop: usize) -> Self {
-        let mut p = RealFftPlanner::new();
-        let window = (0..n).map(|i| 0.5 - 0.5 * (std::f32::consts::TAU * i as f32 / n as f32).cos()).collect();
+        let hann = |i: usize| (0.5 - 0.5 * (std::f64::consts::TAU * i as f64 / n as f64).cos()) as f32;
+        Self::with_window(hop, (0..n).map(hann).collect())
+    }
+
+    /// Fenêtre plate : ce qu'attendent les réseaux entraînés sans fenêtre.
+    pub fn flat(n: usize, hop: usize) -> Self {
+        Self::with_window(hop, vec![1.0; n])
+    }
+
+    fn with_window(hop: usize, window: Vec<f32>) -> Self {
+        let (mut p, n) = (RealFftPlanner::new(), window.len());
         Self { n, hop, window, fwd: p.plan_fft_forward(n), inv: p.plan_fft_inverse(n) }
     }
 
@@ -91,8 +100,8 @@ mod tests {
     #[test]
     fn round_trip_is_transparent() {
         let x: Vec<f32> = (0..20_000).map(|i| ((i * i) as f32 * 1e-4).sin() * 0.7).collect();
-        for (n, hop) in [(4096, 1024), (6144, 1024)] {
-            let s = Stft::new(n, hop);
+        for s in [Stft::new(4096, 1024), Stft::new(6144, 1024), Stft::flat(4096, 1024), Stft::new(2048, 441)] {
+            let n = s.n;
             let mut sp = vec![];
             s.forward(&x, |_, c| sp.push(c.to_vec()));
             let mut y = vec![0.0; x.len()];

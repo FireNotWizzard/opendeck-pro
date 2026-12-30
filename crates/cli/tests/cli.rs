@@ -126,6 +126,14 @@ fn local_server_refuses_other_sites() {
         c.read_to_string(&mut o).unwrap();
         o
     };
+    // Le serveur répond avant l'application : l'écran de démarrage suit ses étapes.
+    let boot = |host: &str| send(&format!("GET /api/boot HTTP/1.1\r\nHost: {host}"), "");
+    let end = std::time::Instant::now() + std::time::Duration::from_secs(20);
+    while !boot(&addr).contains(r#""ready":true"#) {
+        assert!(std::time::Instant::now() < end, "{}", boot(&addr));
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    assert!(boot("pirate.example").contains("403"));
     let post = |extra: &str, body: &str| send(&format!("POST /api/call HTTP/1.1\r\n{extra}"), body);
     let good = format!("Host: {addr}\r\nContent-Type: application/json");
     let state = r#"{"op":"state"}"#;

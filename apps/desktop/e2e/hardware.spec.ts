@@ -105,6 +105,8 @@ test('assistant : un contrôleur se configure en bougeant ses commandes, puis pi
   }).toBe(false);
   await press('a.sync');
   await expect.poll(async () => (await server.deck(0)).playing).toBe(true);
+  // Deux appuis à moins de 8 ms sont un doublon du contrôleur, pas un doigt : ils sont filtrés.
+  await app.waitForTimeout(30);
   await press('a.sync');
   await expect.poll(async () => (await server.deck(0)).playing).toBe(false);
   await server.call('settings', { patch: { profiles: [] } });

@@ -1,4 +1,4 @@
-//! Séparation sans réseau de neurones : percussif/harmonique par filtres médians, puis voix par
+//! Séparation sans réseau de neurones, choisie explicitement et jamais présentée comme de l'IA : percussif/harmonique par filtres médians, puis voix par
 //! position centrale et registre. Les masques totalisent 1 dans chaque case temps-fréquence.
 
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -7,7 +7,7 @@ use opendeck_engine::Frame;
 use opendeck_engine::stemset::{BASS, DRUMS, MELODY, VOCALS};
 use realfft::num_complex::Complex32;
 
-use crate::schedule::{Model, StemBlock};
+use crate::schedule::{Backend, Model, StemBlock};
 use crate::stft::Stft;
 use crate::{Result, StemError};
 
@@ -41,8 +41,7 @@ impl Lite {
         Self { stft: Stft::new(N, HOP) }
     }
 
-    /// Répartit `input` ; avec `vocals = false`, la voix est laissée dans la mélodie.
-    pub(crate) fn split(&self, input: &[Frame], out: &mut StemBlock, vocals: bool, cancel: &AtomicBool) -> Result<()> {
+    fn split(&self, input: &[Frame], out: &mut StemBlock, cancel: &AtomicBool) -> Result<()> {
         let (bins, frames) = (self.stft.bins(), self.stft.frames(input.len()));
         let mut spec = [vec![Complex32::default(); bins * frames], vec![Complex32::default(); bins * frames]];
         for ch in 0..2 {
@@ -82,22 +81,15 @@ impl Lite {
                 let rest = 1.0 - drums;
                 let bass = rest * (1.0 - smoothstep(f, 150.0, 280.0));
                 let left = rest - bass;
-                let voice = if vocals {
-                    let (l, r) = (spec[0][i], spec[1][i]);
-                    let centre = (2.0 * (l * r.conj()).re / (l.norm_sqr() + r.norm_sqr() + 1e-12)).max(0.0);
-                    let band = smoothstep(f, 180.0, 320.0) * (1.0 - smoothstep(f, 7_000.0, 11_000.0));
-                    left * centre.powi(6) * band
-                } else {
-                    0.0
-                };
+                let (l, r) = (spec[0][i], spec[1][i]);
+                let centre = (2.0 * (l * r.conj()).re / (l.norm_sqr() + r.norm_sqr() + 1e-12)).max(0.0);
+                let band = smoothstep(f, 180.0, 320.0) * (1.0 - smoothstep(f, 7_000.0, 11_000.0));
+                let voice = left * centre.powi(6) * band;
                 mask[i] = [voice, drums, bass, left - voice];
             }
         }
         let mut y = vec![0.0f32; input.len()];
         for (m, stem) in [VOCALS, DRUMS, BASS, MELODY].into_iter().enumerate() {
-            if stem == VOCALS && !vocals {
-                continue;
-            }
             for ch in 0..2 {
                 self.stft.inverse(&mut y, |t, c| {
                     for (b, c) in c.iter_mut().enumerate() {
@@ -121,10 +113,16 @@ impl Model for Lite {
     fn margin(&self) -> usize {
         N + HALF * HOP
     }
-    fn backend(&self) -> &str {
-        "dsp"
+    fn backend(&self) -> Backend {
+        Backend { label: "DSP", refused: None }
+    }
+    fn parts(&self) -> u8 {
+        1 << VOCALS | 1 << DRUMS | 1 << BASS | 1 << MELODY
+    }
+    fn rest(&self) -> usize {
+        MELODY
     }
     fn run(&mut self, input: &[Frame], out: &mut StemBlock, cancel: &AtomicBool) -> Result<()> {
-        self.split(input, out, true, cancel)
+        self.split(input, out, cancel)
     }
 }

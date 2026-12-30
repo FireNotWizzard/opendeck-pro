@@ -35,14 +35,35 @@ test('timeline : monter, retoucher, annuler, lire et exporter', async ({ app, se
   expect(files.some((f) => f.endsWith('.cue'))).toBe(true);
 });
 
-test('séparer les voix, couper un stem', async ({ app, server }) => {
+test('stems : modèle absent annoncé, puis couper, comparer et échanger', async ({ app, server }) => {
   await row(app, 'Dernier métro').click();
   await app.keyboard.press('Enter');
   await expect(deck(app, 1)).toContainText('Dernier métro');
+  // Sans modèle, rien n'est séparé et rien ne fait semblant.
+  await expect(server.call('stemsStart', { deck: 0 })).rejects.toThrow('Aucun modèle IA');
+  await expect(deck(app, 1).getByRole('button', { name: 'Aucun modèle IA — Télécharger' })).toBeVisible();
+  expect((await server.deck(0)).stemsLoaded).toBe(false);
+
+  await server.call('settings', { patch: { stems: { model: 'dsp' } } });
   await deck(app, 1).getByRole('button', { name: /Séparer voix et instruments/ }).click();
   const strip = deck(app, 1).getByRole('group', { name: 'Stems' });
   await strip.getByRole('button', { name: 'Batterie' }).click({ timeout: 40_000 });
   await expect.poll(async () => (await server.deck(0)).stemMutes & 2).toBe(2);
+
+  await layout(app, 'Stems');
+  await expect(app.getByTestId('stem-engine-0')).toContainText('Filtres, sans IA');
+  const ab = app.getByRole('group', { name: 'Écoute comparée' }).first();
+  await ab.getByRole('button', { name: /Original/ }).click();
+  await expect.poll(async () => (await server.deck(0)).stemListen).toBe(1);
+  await ab.getByRole('button', { name: /Somme/ }).click();
+  await expect.poll(async () => (await server.deck(0)).stemListen).toBe(2);
+
+  const id = (await server.tracks()).find((t) => t.title === 'Verre pilé')?.id;
+  await server.call('load', { deck: 1, id });
+  await server.call('stemsStart', { deck: 1 });
+  const swap = app.getByRole('group', { name: 'StemSwap' });
+  await swap.getByRole('radiogroup', { name: 'Voix' }).getByRole('radio', { name: '2', exact: true }).click({ timeout: 40_000 });
+  await expect.poll(async () => [(await server.deck(0)).stemMutes & 1, (await server.deck(1)).stemMutes & 1]).toEqual([1, 0]);
 });
 
 test('sampler, motifs et automix', async ({ app, server }) => {

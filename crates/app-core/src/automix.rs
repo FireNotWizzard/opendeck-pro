@@ -345,7 +345,9 @@ impl App {
             let g = self.decks.lock();
             let analyzed =
                 g[to].track.as_ref().is_some_and(|t| t.analyzed) || self.meters.lock().failed.contains(&next);
-            let stems = g[cur].stem_set.is_some() && g[to].stem_set.is_some();
+            // Le mélange par stems échange basses et batteries : voix et instrumental seuls n'y suffisent pas.
+            let four = |d: usize| g[d].stem_set.is_some() && g[d].stems.parts >> BASS & 1 == 1;
+            let stems = four(cur) && four(to);
             (g[cur].grid.is_some(), g[to].grid.is_some(), analyzed, stems)
         };
         let gridded = a && b;

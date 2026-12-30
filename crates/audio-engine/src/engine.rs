@@ -6,7 +6,7 @@ use std::time::Instant;
 
 use rtrb::{Consumer, Producer};
 
-use crate::commands::{BusId, CrossSide, EngineCmd, FxCmd, InSource, MixerCmd, OutSource, StemFx};
+use crate::commands::{BusId, CrossSide, EngineCmd, FxCmd, InSource, MixerCmd, OutSource, StemFx, StemListen};
 use crate::commands::{DeckCmd, DvsMode, MetronomeOut, PAD_FX, SyncMode};
 use crate::deck::{Deck, FlipSeq, LoadedTrack, RtEvent, SyncRef};
 use crate::direct::{Direct, DirectReader, Param, now_ns};
@@ -936,4 +936,5 @@ const _: fn() = || {
     fn copy<T: Copy>() {}
     copy::<EngineCmd>();
     copy::<StemFx>();
+    copy::<StemListen>();
 };

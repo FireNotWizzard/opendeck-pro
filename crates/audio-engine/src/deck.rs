@@ -6,7 +6,7 @@ use std::sync::atomic::Ordering::{Relaxed, Release};
 use opendeck_stretch::Stretch;
 
 use crate::buffer::TrackBuffer;
-use crate::commands::{ColorMode, CrossSide, DeckCmd, DvsMode, StemFx, SyncMode};
+use crate::commands::{ColorMode, CrossSide, DeckCmd, DvsMode, StemFx, StemListen, SyncMode};
 use crate::dsp::filter::exp_freq;
 use crate::dsp::interp::{Interp, TAPS};
 use crate::dsp::reverb::Reverb;
@@ -121,6 +121,7 @@ struct Reader {
     gains: [Smoothed; NUM_STEMS],
     eq_gain: [[Smoothed; 3]; NUM_STEMS],
     fx: StemFx,
+    listen: StemListen,
     fx_mute: [Smoothed; NUM_STEMS],
     /// Lignes d'écho : voix, instrumental, batterie (une seconde de source chacune, ou plus).
     echo: [Box<[Frame]>; 3],
@@ -150,6 +151,7 @@ impl Reader {
             gains: [s(1.0); NUM_STEMS],
             eq_gain: [[s(1.0); 3]; NUM_STEMS],
             fx: StemFx::Off,
+            listen: StemListen::Auto,
             fx_mute: [s(1.0); NUM_STEMS],
             echo: [line(), line(), line()],
             echo_pos: 0,
@@ -165,6 +167,11 @@ impl Reader {
     }
 
     fn needs_stems(&self) -> bool {
+        match self.listen {
+            StemListen::Original => return false,
+            StemListen::Sum => return true,
+            StemListen::Auto => {}
+        }
         self.fx != StemFx::Off
             || self.echo_out.value() > 0.0
             || self.chain_mask != 0
@@ -616,6 +623,7 @@ impl Deck {
         self.stem_mute = 0;
         self.stem_solo = 0;
         self.reader.set_stem_fx(StemFx::Off, self.sr as f32);
+        self.reader.listen = StemListen::Auto;
         self.apply_stem_gains();
         self.hotcues = [None; NUM_HOTCUES];
         self.cue = 0.0;
@@ -1228,6 +1236,7 @@ impl Deck {
                 }
             }
             SetStemFx { fx } => self.reader.set_stem_fx(fx, sr as f32),
+            SetStemListen { mode } => self.reader.listen = mode,
             StemFxMask { mask } => self.reader.chain_mask = mask & 0b11111,
             FlipRecord { on } => {
                 if on && self.track.is_some() {
@@ -1837,6 +1846,7 @@ impl Deck {
         s.stem_mutes.store(self.stem_mute, Relaxed);
         s.stem_solos.store(self.stem_solo, Relaxed);
         s.stem_fx.store(self.reader.fx as u8, Relaxed);
+        s.stem_listen.store(self.reader.listen as u8, Relaxed);
         s.stems_loaded.store(self.track.as_ref().is_some_and(|t| t.stems.is_some()), Relaxed);
         s.buffering.store(self.buffering, Relaxed);
         s.flip_recording.store(self.flip.recording, Relaxed);

@@ -68,13 +68,14 @@ impl Preview {
 
 impl App {
     /// Charge l'audio d'un clip ; les stems ne sont calculés que si une courbe les utilise.
-    fn clip_audio(self: &Arc<Self>, c: &Clip, rate: u32, cancel: &AtomicBool) -> Result<ClipAudio> {
+    fn clip_audio(self: &Arc<Self>, c: &Clip, rate: u32, cancel: &Arc<AtomicBool>) -> Result<ClipAudio> {
         let t = self.lib.track(c.track_id).map_err(text)?;
         let path = &self.whole_file(&t)?;
         let frames =
             opendeck_engine::decode::decode_all(path, rate, cancel).map_err(|e| format!("{} : {e}", t.display()))?;
         let stems = if c.automation.stems.iter().any(|s| !s.0.is_empty()) {
-            Some(self.stems_for(path, rate, cancel, &|_| {})?)
+            let used = c.automation.stems.iter().enumerate().filter(|s| !s.1.0.is_empty());
+            Some(self.stems_for(path, rate, used.fold(0, |m, (i, _)| m | 1 << i), cancel, &|_| {})?)
         } else {
             None
         };

@@ -64,6 +64,19 @@ pub enum StemFx {
     DrumsEcho,
 }
 
+/// Ce qu'on écoute quand un morceau est séparé.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub enum StemListen {
+    /// Le morceau tant que rien n'est touché, les stems dès qu'un réglage le demande.
+    #[default]
+    Auto,
+    /// Toujours le morceau d'origine, réglages des stems mis de côté.
+    Original,
+    /// Toujours la somme des stems, même sans réglage.
+    Sum,
+}
+
 /// Commandes d'un deck. Les positions sont en secondes, les longueurs musicales en temps.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "t", rename_all = "camelCase", rename_all_fields = "camelCase")]
@@ -240,6 +253,10 @@ pub enum DeckCmd {
     },
     SetStemFx {
         fx: StemFx,
+    },
+    /// Comparaison A/B entre le morceau d'origine et la somme de ses stems.
+    SetStemListen {
+        mode: StemListen,
     },
     /// Stems envoyés dans la chaîne d'effets `Stem` (bit i = stem i).
     StemFxMask {

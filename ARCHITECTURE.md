@@ -7,7 +7,7 @@ crates/
   stretch               Signalsmith Stretch (C++ vendorisé) derrière une interface sûre
   audio-engine          Moteur temps réel : decks, mixage, effets, sampler, DVS, enregistrement, cartes son
   analyzer              BPM, grille, tonalité, énergie, phrases, formes d'onde, empreintes
-  stems                 Séparation de sources : ONNX Runtime ou repli DSP, cache disque
+  stems                 Séparation de sources : ONNX Runtime, essai des accélérateurs, cache disque
   hardware              Contrôleurs MIDI et HID : modèles connus, apprentissage, import Mixxx, scripts isolés, simulateur
   library               SQLite, imports/exports, crates intelligentes, rangement réversible
   app-core              Orchestration et protocole de commandes unique, utilisé par Tauri, la CLI et les tests
@@ -78,5 +78,10 @@ de chemins choisis dans la boîte de dialogue du système. La fenêtre des visue
   pilote d'essai.
 - **JACK sous Linux est chargé au lancement**, pas lié : l'application démarre sans lui.
 - **ONNX Runtime se télécharge à la demande** : 8 Mo épargnés à ceux qui n'utilisent pas les modèles neuronaux.
+- **Un modèle absent ne se remplace pas** : la séparation s'arrête et le dit. Les filtres DSP restent un choix explicite.
+- **Un accélérateur se mérite** : à l'installation, chaque modèle est essayé partout où il peut tourner. Un accélérateur
+  n'est retenu que si son résultat concorde avec celui du processeur, à 20 dB près.
+- **Pas de HTDemucs** : son auteur réserve ses poids à la recherche, malgré le code en MIT. Seuls des modèles aux poids
+  libres figurent au catalogue.
 - **Panique d'un décodeur isolée** plutôt que redoutée : un fichier piégé donne une erreur, pas une soirée coupée.
 - **Jogs en deux modes** quand le contrôleur ne sent pas le doigt : il faut choisir entre calage et scratch.

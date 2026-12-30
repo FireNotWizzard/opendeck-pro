@@ -4,6 +4,8 @@ export type CrossSide = 'a' | 'thru' | 'b';
 export type SyncMode = 'off' | 'simple' | 'smart';
 export type ColorMode = 'filter' | 'noise' | 'crush' | 'space' | 'dubEcho';
 export type StemFx = 'off' | 'vocalEcho' | 'instrumentalEcho' | 'instrumentalBraker' | 'drumsEcho';
+/** Écoute comparée : `original` rejoue le fichier, `sum` la somme des stems. */
+export type StemListen = 'auto' | 'original' | 'sum';
 export type DvsMode = 'internal' | 'relative' | 'absolute';
 export type BusId =
   | { kind: 'deck'; index: number }
@@ -41,6 +43,7 @@ export type DeckCmd =
   | { t: 'stemMute' | 'stemSolo'; stem: number; on: boolean }
   | { t: 'stemEq'; stem: number; band: number; gain: number }
   | { t: 'setStemFx'; fx: StemFx }
+  | { t: 'setStemListen'; mode: StemListen }
   | { t: 'stemFxMask'; mask: number }
   | { t: 'flipPlay'; on: boolean; looped: boolean }
   | { t: 'setDvs'; mode: DvsMode };
@@ -145,6 +148,8 @@ export interface DeckState {
   stemMutes: number;
   stemSolos: number;
   stemFx: number;
+  /** 0 : automatique, 1 : morceau d'origine, 2 : somme des stems. */
+  stemListen: number;
   stemsLoaded: boolean;
   buffering: boolean;
   flipRecording: boolean;
@@ -278,6 +283,43 @@ export interface Cue {
   color: string;
 }
 
+export interface DeckStems {
+  /** `missing` : aucun modèle à utiliser, rien n'a été calculé. */
+  state: '' | 'none' | 'missing' | 'working' | 'ready' | 'failed';
+  progress: number;
+  model: string;
+  /** Faux pour les filtres, jamais présentés comme de l'IA. */
+  ai: boolean;
+  /** Stems présents (bit i = stem i). */
+  parts: number;
+  backend: string;
+  cached: boolean;
+  message: string | null;
+}
+export interface StemsInfo {
+  models: {
+    id: string;
+    name: string;
+    /** Français, puis anglais. */
+    description: [string, string];
+    license: string;
+    source: string;
+    size: number;
+    installed: boolean;
+    ai: boolean;
+    stems: number;
+    precision: 'FP32' | 'FP16' | 'INT8';
+    recommended: boolean;
+    /** Vitesse mesurée sur cet ordinateur : 2 = deux fois plus vite que la lecture. */
+    speed: number | null;
+    backend: string | null;
+  }[];
+  runtimes: { id: string; name: string; size: number; installed: boolean }[];
+  bestRuntime: string | null;
+  engine: { state: 'ready' | 'noModel' | 'noRuntime'; model: string; name: string; stems: number; ai: boolean; backend: string | null };
+  cacheBytes: number;
+}
+
 export interface DeckInfo {
   loadId: number;
   track: Track | null;
@@ -285,13 +327,7 @@ export interface DeckInfo {
   anchors: Anchor[];
   sections: Section[];
   cues: Cue[];
-  stems: {
-    state: '' | 'none' | 'working' | 'ready' | 'failed';
-    progress: number;
-    model: string;
-    backend: string;
-    message: string | null;
-  };
+  stems: DeckStems;
   flips: { id: number; name: string; jumps: number }[];
   flipReady: boolean;
   hasVideo: boolean;
@@ -512,6 +548,7 @@ export interface Settings {
   stems: {
     model: string;
     provider: 'auto' | 'cpu' | 'cuda' | 'directml' | 'coreml';
+    quality: 'auto' | 'fast' | 'max';
     threads: number;
     auto: boolean;
     cacheMb: number;
