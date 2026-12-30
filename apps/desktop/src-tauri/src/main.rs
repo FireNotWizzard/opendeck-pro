@@ -1,6 +1,7 @@
 //! Coque de bureau : une fenêtre, sept commandes. Tout le reste vit dans `opendeck-core`.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod icons;
 mod update;
 
 use std::collections::HashMap;
@@ -304,6 +305,7 @@ fn main() {
                 give_up(t.handle(), &e.to_string());
                 return Ok(());
             }
+            icons::install(t.handle(), &core);
             import(&core, args.files);
             stay_awake(core);
             Ok(())
@@ -316,6 +318,9 @@ fn main() {
                     api.prevent_close();
                     ask_before_closing(w, core.inner());
                 }
+            }
+            WindowEvent::Focused(true) | WindowEvent::ScaleFactorChanged { .. } if w.label() == "main" => {
+                icons::refresh(w.app_handle());
             }
             WindowEvent::Destroyed => {
                 w.state::<Subscriptions>().end(w.label());

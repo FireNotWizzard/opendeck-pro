@@ -125,3 +125,16 @@
   pilote d'essai (salle, casque, entrées, débranchement, réouverture), puis sous Wine à travers le vrai chemin de Windows :
   registre, COM et boucle de messages.
 - Reste à faire sur de vrais appareils : voir `docs/VALIDATION_REPORT.md`.
+
+## Mission du 30 décembre : phases A à I
+
+### A. Clé de signature et minutes GitHub (terminée)
+- La clé ne peut plus entrer dans le dépôt : `.gitignore`, règle gitleaks et contrôle avant chaque commit. Des scripts
+  l'importent dans le trousseau ou dans GitHub sans jamais l'afficher, et vérifient qu'elle correspond à la clé publique.
+- Une demande de fusion ne lance plus que l'essentiel, `scripts/verify-local` rejoue le reste sur place.
+
+### B. Icônes (terminée)
+- Fond transparent partout, liseré sombre fin, dessin propre aux petites tailles. `scripts/icons.mjs` régénère tout.
+- Zone de notification : version claire ou sombre selon la barre des tâches.
+- Preuve : `icons.test.ts` relit chaque fichier et chaque couche `.ico` et `.icns`, coins transparents, dessin ≥ 80 %.
+  À confirmer à l'œil sur Windows et macOS.

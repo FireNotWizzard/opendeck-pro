@@ -43,6 +43,12 @@ Les avertissements de Windows et de macOS viennent de l'absence de certificat pa
 Ensuite, l'application **se met à jour d'un clic** : elle prévient quand une version plus récente existe, si vous
 l'acceptez.
 
+**Ancienne icône encore affichée après une mise à jour ?** C'est le cache du système, pas l'application :
+
+- Windows : touches `Windows` + `R`, tapez `ie4uinit.exe -show`, Entrée ;
+- macOS : `killall Finder Dock` dans le Terminal ;
+- Linux : `sudo gtk-update-icon-cache -f /usr/share/icons/hicolor`.
+
 **FFmpeg** est facultatif : il sert à l'export MP3, à la vidéo et aux formats rares.
 
 ## Premiers pas

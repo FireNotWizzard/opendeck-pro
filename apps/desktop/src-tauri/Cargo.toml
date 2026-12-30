@@ -28,6 +28,19 @@ keepawake = "0.6"
 # Mise à jour signée, depuis les publications GitHub.
 tauri-plugin-updater = "2"
 
+# Icône près de l'horloge. Pas sous Linux : elle y demanderait une bibliothèque de plus, absente de bien des bureaux.
+[target.'cfg(any(windows, target_os = "macos"))'.dependencies]
+tauri = { version = "2", features = ["tray-icon", "image-png"] }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = [
+  "Win32_Foundation",
+  "Win32_System_LibraryLoader",
+  "Win32_System_Registry",
+  "Win32_UI_HiDpi",
+  "Win32_UI_WindowsAndMessaging",
+] }
+
 [features]
 # Active le protocole interne des paquets ; posée par `tauri build`.
 custom-protocol = ["tauri/custom-protocol"]
