@@ -132,7 +132,7 @@ function DecksPage() {
   const sides: { v: CrossSide; label: string }[] = [{ v: 'a', label: 'A' }, { v: 'thru', label: tr('Direct', 'Thru') }, { v: 'b', label: 'B' }];
   return (
     <>
-      <Row label={tr('Au chargement', 'On load')}><Switch on={d.keylock} onChange={(keylock) => set({ keylock })} label={tr('Verrouiller la tonalité', 'Key lock')} /><Switch on={d.quantize} onChange={(quantize) => set({ quantize })} label={tr('Quantifier', 'Quantize')} /><Switch on={d.autoCue} onChange={(autoCue) => set({ autoCue })} label={tr('CUE sur le premier son', 'CUE at first sound')} /></Row>
+      <Row label={tr('Au chargement', 'On load')}><Switch on={d.keylock} onChange={(keylock) => set({ keylock })} label={tr('Verrouiller la tonalité', 'Key lock')} /><Switch on={d.autoCue} onChange={(autoCue) => set({ autoCue })} label={tr('CUE sur le premier son', 'CUE at first sound')} /></Row>
       <Row label={tr('Gain automatique', 'Auto gain')} hint={tr('Égalise le volume perçu, d’après la mesure LUFS de l’analyse.', 'Evens out perceived loudness using the LUFS analysis.')}><Switch on={d.autoGain} onChange={(autoGain) => set({ autoGain })} label={tr('Actif', 'On')} /></Row>
       <Row label={tr('Protection en lecture', 'Playing deck lock')} hint={tr('Refuse de remplacer un morceau en train de jouer.', 'Refuses to replace a playing track.')}><Switch on={d.lockPlaying} onChange={(lockPlaying) => set({ lockPlaying })} label={tr('Actif', 'On')} /></Row>
       <Row label={tr('Temps de démarrage', 'Start time')} hint={tr('0 = immédiat, comme un CD.', '0 = instant, like a CD.')}><Slide label={tr('Démarrage', 'Start')} value={d.startTime} min={0} max={4} reset={0} format={(v) => `${num(v, 2)} s`} onChange={(startTime) => set({ startTime })} /></Row>

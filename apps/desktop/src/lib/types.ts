@@ -467,7 +467,8 @@ export interface Settings {
   audio: DeviceConfig;
   decks: {
     keylock: boolean;
-    quantize: boolean;
+    /** Calage général, en temps ; 0 = tout part à l'appui. */
+    gridStep: number;
     autoGain: boolean;
     autoCue: boolean;
     lockPlaying: boolean;

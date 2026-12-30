@@ -101,7 +101,7 @@ impl Default for Mirror {
             pad_fx: pad_setups(),
             slots: vec![vec![SlotPrefs::default(); NUM_SAMPLER_SLOTS]; NUM_SAMPLER_BANKS],
             bank: 0,
-            quantize: 1.0,
+            quantize: 0.0,
             sampler_db: 0.0,
             sampler_cue: false,
             patterns: to_vec(&factory_patterns()),

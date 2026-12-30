@@ -82,7 +82,8 @@ pub enum Lang {
 #[serde(rename_all = "camelCase", default)]
 pub struct DeckPrefs {
     pub keylock: bool,
-    pub quantize: bool,
+    /// Calage des sauts, boucles et samples de tous les decks, en temps ; 0 = tout part à l'appui.
+    pub grid_step: f32,
     pub auto_gain: bool,
     /// Place le point CUE sur le premier son audible quand le morceau n'en a pas.
     pub auto_cue: bool,
@@ -100,7 +101,7 @@ impl Default for DeckPrefs {
     fn default() -> Self {
         Self {
             keylock: true,
-            quantize: true,
+            grid_step: 0.0,
             auto_gain: true,
             auto_cue: true,
             lock_playing: true,
@@ -478,6 +479,7 @@ impl Settings {
     /// Borne toutes les valeurs venant de l'interface, d'un fichier ou d'une ancienne version.
     pub fn sanitized(mut self) -> Self {
         let d = &mut self.decks;
+        d.grid_step = if d.grid_step >= 1.0 / 16.0 { d.grid_step.min(1.0) } else { 0.0 };
         for r in &mut d.pitch_range {
             *r = if r.is_finite() { r.clamp(1.0, 100.0) } else { 10.0 };
         }

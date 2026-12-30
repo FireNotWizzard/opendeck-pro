@@ -171,9 +171,6 @@ impl App {
         ] {
             self.deck_cmd(deck, c);
         }
-        if st.decks[deck].load_id == 0 {
-            self.deck_cmd(deck, DeckCmd::SetQuantize { on: s.decks.quantize });
-        }
         if play {
             self.deck_cmd(deck, DeckCmd::Play);
         }

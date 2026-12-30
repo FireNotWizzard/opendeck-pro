@@ -1,8 +1,8 @@
-import { Circle, Command, Crosshair, Link2, MonitorPlay, Moon, Radio, Settings as Gear, Sun, Timer, Usb } from 'lucide-react';
+import { Circle, Command, Crosshair, Link2, Magnet, MonitorPlay, Moon, Radio, Settings as Gear, Sun, Timer, Usb } from 'lucide-react';
 import { useRef } from 'react';
 import { LAYOUTS, cycleMetronome, openSettings, openVisuals, syncAll, toggleDay, toggleRecord } from '../lib/actions';
 import { engineState, mixer, useEngine } from '../lib/engine';
-import { bytes, percent, time } from '../lib/format';
+import { beats, bytes, percent, time } from '../lib/format';
 import { useFrame } from '../lib/hooks';
 import { num, tr } from '../lib/i18n';
 import { keyLabel, keyOf } from '../lib/keys';
@@ -46,6 +46,26 @@ function Clock() {
   );
 }
 
+const GRID = [0, 1 / 16, 1 / 8, 1 / 4, 1 / 2, 1];
+/** Calage général : ce qu'on lance part à l'appui, ou tombe sur le cran choisi de la grille. */
+function Quantize() {
+  const step = useSettings((s) => s.decks.gridStep);
+  // Bits 16 à 31 : samples lancés qui attendent leur cran.
+  const wait = useEngine((e) => e.samplerPlaying >>> 16 !== 0);
+  const own = useEngine((e) => e.decks.some((x) => x.quantize !== step > 0));
+  const name = (b: number) => (b ? `${beats(b)} ${tr('temps', b === 1 ? 'beat' : 'beats')}` : 'OFF');
+  return (
+    <button
+      type="button" className={cx('quantize', step > 0 && 'on', wait && 'wait')} data-testid="quantize" aria-haspopup="menu" aria-label={`Quantize ${name(step)}`}
+      title={tr('Quantize. OFF : tout part à l’appui. Sinon, sauts, boucles et samples tombent sur la grille. Il clignote quand un son attend son cran.', 'Quantize. OFF: everything starts on press. Otherwise jumps, loops and samples land on the grid. It blinks while a sound waits for its step.')}
+      onClick={(e) => menuUnder(e.currentTarget, [
+        ...GRID.map((b): MenuItem => ({ label: b ? name(b) : tr('OFF, départ immédiat', 'OFF, instant start'), checked: b === step, run: () => void patchSettings({ decks: { gridStep: b } }) })),
+        ...(own ? [{ sep: true, label: '' }, { label: tr('Un deck a son propre calage (aimant)', 'A deck uses its own setting (magnet)'), disabled: true }] : []),
+      ])}
+    ><Magnet size={14} /> <span>Quantize</span> <b>{step ? beats(step) : 'OFF'}</b></button>
+  );
+}
+
 function Live() {
   const rec = useApp((a) => a.recording);
   const cast = useApp((a) => a.broadcast);
@@ -86,13 +106,17 @@ function Hud() {
   const ram = useEngine((e) => e.ramMb);
   const load = useEngine((e) => Math.round(e.dspLoad * 100) / 100);
   const xruns = useEngine((e) => e.xruns);
+  const size = useSettings((x) => x.audio.bufferFrames);
   // Un contrôleur prêt passe devant un appareil MIDI à configurer.
   const pad = useApp((a) => a.hardware.devices.find((d) => d.connected && d.support !== 'none') ?? a.hardware.devices.find((d) => d.connected || d.problem));
   const jobs = useApp((a) => a.jobs).filter((j) => j.state === 'running');
   const analysis = useApp((a) => a.analysis);
   const busy = analysis.pending + analysis.running;
   const warn = !!audio?.message || load > 0.7 || xruns > 0;
+  // Un geste attend le prochain bloc de calcul, puis la carte joue ce bloc.
+  const waited = useEngine((e) => Math.round(e.triggerMs * 10) / 10);
   const status = audio ? `${num(audio.latencyMs, 1)} ms` : tr('Pas de son', 'No audio');
+  const pads = audio && waited > 0 ? `${num(waited + audio.latencyMs, 1)} ms` : '--';
   return (
     <div className="hud">
       {(busy > 0 || jobs.length > 0) && (
@@ -106,7 +130,11 @@ function Hud() {
       <button type="button" className={cx('hud-item', !audio && 'off', warn && 'warn')} title={tr('État du son', 'Audio status')} onClick={(e) => menuUnder(e.currentTarget, [
         { label: audio ? audio.output : tr('Aucune sortie audio', 'No audio output'), disabled: true },
         ...(audio?.message ? [{ label: audio.message, disabled: true }] : []),
-        { label: tr('Délai', 'Latency'), hint: status, run: () => openSettings('audio') },
+        { label: tr('Buffer audio', 'Audio buffer'), hint: audio ? `${audio.bufferFrames} · ${status}` : status, run: () => openSettings('audio') },
+        { label: tr('Latence pad → son', 'Pad → sound latency'), hint: pads, run: () => setPrefs({ layout: 'diag' }) },
+        { label: tr('Taille du buffer', 'Buffer size'), items: [0, 64, 128, 256, 512].map((b): MenuItem => ({
+          label: b ? `${b} · ${num((b / (audio?.deviceRate || 48_000)) * 1000, 1)} ms` : tr('Automatique', 'Automatic'), checked: (size ?? 0) === b, run: () => void patchSettings({ audio: { bufferFrames: b || null } }),
+        })) },
         { label: tr('Charge du calcul audio', 'Audio processing load'), hint: `${num(load * 100)} %`, run: () => setPrefs({ layout: 'diag' }) },
         { label: tr('Coupures depuis le démarrage', 'Dropouts since start'), hint: num(xruns), run: () => setPrefs({ layout: 'diag' }) },
         { label: tr('Processeur et mémoire', 'CPU and memory'), hint: `${cpu} % · ${ram} ${tr('Mo', 'MB')}`, run: () => setPrefs({ layout: 'diag' }) },
@@ -114,7 +142,9 @@ function Hud() {
         { label: tr('Réglages audio', 'Audio settings'), run: () => openSettings('audio') },
         { label: tr('Diagnostic', 'Diagnostics'), run: () => setPrefs({ layout: 'diag' }) },
       ])}>
-        <i className="hud-dot" /> {status}
+        <i className="hud-dot" />
+        <span className="lat"><small>Buffer</small><b>{status}</b></span>
+        {audio && <span className="lat" data-testid="pad-latency"><small>{tr('Pad→Son', 'Pad→Sound')}</small><b>{pads}</b></span>}
       </button>
       {pad && (
         <button type="button" className={cx('hud-item', pad.connected && pad.support !== 'none' && 'ok', pad.problem && 'warn')} onClick={() => openSettings('midi')} title={`${pad.name}${pad.problem ? `\n${pad.problem}` : pad.support === 'none' ? `\n${tr('À configurer', 'To set up')}` : ''}`}>
@@ -138,6 +168,7 @@ export function TopBar() {
       </nav>
       <span className="grow" />
       <Clock />
+      <Quantize />
       <span className="grow" />
       <div className="top-meters" title="Master">
         <Meter horizontal get={(e) => e.masterPeak[0]} />

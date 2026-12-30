@@ -490,3 +490,21 @@ fn four_decks_effects_recording_and_analysis_together() {
     let f = r.call(json!({ "op": "recordStop" }));
     assert!(f["tracks"].as_array().unwrap().len() >= 4, "{f}");
 }
+
+/// Le calage est coupé d'origine ; un seul réglage le donne à tous les decks et au sampler, et il est retrouvé.
+#[test]
+fn one_quantize_for_everything_off_by_default() {
+    let r = Rig::new();
+    let all = |r: &Rig, on: bool| until("calage", 2.0, || r.st().decks.iter().all(|d| d.quantize == on));
+    all(&r, false);
+    assert_eq!(r.state()["mirror"]["quantize"], 0.0);
+    r.call(json!({ "op": "settings", "patch": { "decks": { "gridStep": 0.25 } } }));
+    all(&r, true);
+    assert_eq!(r.state()["mirror"]["quantize"], 0.25);
+    // Un réglage d'avant, « quantize », n'empêche pas de lire les autres.
+    r.call(json!({ "op": "settings", "patch": { "decks": { "quantize": true, "gridStep": 0.01, "keylock": false } } }));
+    all(&r, false);
+    assert_eq!(r.state()["settings"]["decks"]["keylock"], false);
+    r.call(json!({ "op": "settings", "patch": { "decks": { "gridStep": 1.0 } } }));
+    all(&r.restart("app"), true);
+}

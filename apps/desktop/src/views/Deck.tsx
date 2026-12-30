@@ -280,13 +280,13 @@ export function Transport({ d }: { d: number }) {
   return (
     <div className="transport">
       <Hold className="cue-btn" action={`${id}.cue`} title={tr('Maintenir pour écouter depuis le CUE', 'Hold to play from CUE')} onDown={() => deck(d, { t: 'cueDown' })} onUp={() => deck(d, { t: 'cueUp' })}>CUE</Hold>
-      <Btn className={cx('play-btn solid', !track && 'idle')} on={playing} action={`${id}.play`} aria-label={playing ? tr('Pause', 'Pause') : tr('Lecture', 'Play')} onClick={() => deck(d, { t: 'togglePlay' })}>
+      <Btn className={cx('play-btn solid', !track && 'idle')} on={playing} action={`${id}.play`} aria-label={playing ? tr('Pause', 'Pause') : tr('Lecture', 'Play')} press={() => deck(d, { t: 'togglePlay' })}>
         {playing ? <Pause size={18} fill="currentColor" strokeWidth={0} /> : <Play size={18} fill="currentColor" strokeWidth={0} />}
       </Btn>
       <Btn
         className={cx('sync-btn solid', wait && 'wait')} on={sync > 0} action={`${id}.sync`}
         title={wait ? tr('Le calage se fera dès la fin de l’analyse', 'Will lock as soon as the analysis is done') : tr('Cale tempo, temps et mesure sur l’autre deck. Point au centre : c’est calé. Clic droit : options', 'Locks tempo, beat and bar to the other deck. Dot in the centre: locked. Right click: options')}
-        onClick={() => toggleSync(d)}
+        press={() => toggleSync(d)}
         onContextMenu={(e) => openMenu(e, [
           { label: tr('Caler tempo, temps et mesure', 'Lock tempo, beat and bar'), checked: sync === 2, run: () => deck(d, { t: 'setSync', mode: 'smart' }) },
           { label: tr('Tempo seul', 'Tempo only'), checked: sync === 1, run: () => deck(d, { t: 'setSync', mode: 'simple' }) },
@@ -303,9 +303,9 @@ function Stepper({ value, set, label }: { value: number; set: (v: number) => voi
   const i = STEPS.reduce((b, x, k) => (Math.abs(x - value) < Math.abs((STEPS[b] ?? 1) - value) ? k : b), 0);
   return (
     <span className="stepper" role="group" aria-label={label}>
-      <button type="button" aria-label={tr('Diviser', 'Halve')} disabled={i === 0} onClick={() => set(STEPS[i - 1] ?? value)}><Minus size={11} /></button>
+      <button type="button" aria-label={tr('Diviser', 'Halve')} disabled={i === 0} onPointerDown={(e) => e.button === 0 && set(STEPS[i - 1] ?? value)} onClick={(e) => e.detail === 0 && set(STEPS[i - 1] ?? value)}><Minus size={11} /></button>
       <b>{beatText(value)}</b>
-      <button type="button" aria-label={tr('Doubler', 'Double')} disabled={i === STEPS.length - 1} onClick={() => set(STEPS[i + 1] ?? value)}><Plus size={11} /></button>
+      <button type="button" aria-label={tr('Doubler', 'Double')} disabled={i === STEPS.length - 1} onPointerDown={(e) => e.button === 0 && set(STEPS[i + 1] ?? value)} onClick={(e) => e.detail === 0 && set(STEPS[i + 1] ?? value)}><Plus size={11} /></button>
     </span>
   );
 }
@@ -346,19 +346,19 @@ function Tools({ d }: { d: number }) {
     <>
       <div className="tools">
         <span className="group">
-          <Btn small onClick={() => deck(d, { t: 'loopIn' })} title={tr('Début de boucle', 'Loop in')}>IN</Btn>
-          <Btn small onClick={() => deck(d, { t: 'loopOut' })} title={tr('Fin de boucle', 'Loop out')}>OUT</Btn>
-          <Btn small on={active} action={`${id}.loop`} aria-label={tr('Boucle', 'Loop')} onClick={() => toggleLoop(d)} title={tr('Boucle automatique', 'Auto loop')}><Repeat size={13} /></Btn>
+          <Btn small press={() => deck(d, { t: 'loopIn' })} title={tr('Début de boucle', 'Loop in')}>IN</Btn>
+          <Btn small press={() => deck(d, { t: 'loopOut' })} title={tr('Fin de boucle', 'Loop out')}>OUT</Btn>
+          <Btn small on={active} action={`${id}.loop`} aria-label={tr('Boucle', 'Loop')} press={() => toggleLoop(d)} title={tr('Boucle automatique', 'Auto loop')}><Repeat size={13} /></Btn>
           <Stepper label={tr('Longueur de boucle, en temps', 'Loop length in beats')} value={loop} set={(v) => {
             if (active) deck(d, { t: 'loopScale', factor: v / loop });
             setPrefs({ loopBeats: v });
           }} />
-          <Btn small className="reloop" disabled={!has || active} aria-label={tr('Reprendre la boucle', 'Reloop')} title={tr('Reprendre la dernière boucle', 'Go back to the last loop')} onClick={() => deck(d, { t: 'loopToggle' })}><RotateCcw size={12} /></Btn>
+          <Btn small className="reloop" disabled={!has || active} aria-label={tr('Reprendre la boucle', 'Reloop')} title={tr('Reprendre la dernière boucle', 'Go back to the last loop')} press={() => deck(d, { t: 'loopToggle' })}><RotateCcw size={12} /></Btn>
         </span>
         <span className="group">
-          <Btn small action={`${id}.jumpBack`} aria-label={tr('Saut arrière', 'Jump back')} title={tr('Saut arrière', 'Jump back')} onClick={() => deck(d, { t: 'beatJump', beats: -jump })}>◂</Btn>
+          <Btn small action={`${id}.jumpBack`} aria-label={tr('Saut arrière', 'Jump back')} title={tr('Saut arrière', 'Jump back')} press={() => deck(d, { t: 'beatJump', beats: -jump })}>◂</Btn>
           <Btn small aria-label={tr('Longueur de saut, en temps', 'Jump length in beats')} title={tr('Longueur de saut, en temps', 'Jump length in beats')} onClick={(e) => menuUnder(e.currentTarget, STEPS.map((b) => ({ label: beatText(b), checked: b === jump, run: () => setPrefs({ jumpBeats: b }) })))}>{beatText(jump)}</Btn>
-          <Btn small action={`${id}.jumpFwd`} aria-label={tr('Saut avant', 'Jump forward')} title={tr('Saut avant', 'Jump forward')} onClick={() => deck(d, { t: 'beatJump', beats: jump })}>▸</Btn>
+          <Btn small action={`${id}.jumpFwd`} aria-label={tr('Saut avant', 'Jump forward')} title={tr('Saut avant', 'Jump forward')} press={() => deck(d, { t: 'beatJump', beats: jump })}>▸</Btn>
         </span>
         <span className="grow" />
         <Btn small className="square" on={rec || flip || grid || rev || dvs > 0} tone={rec ? 'danger' : undefined} aria-label={tr('Plus d’outils', 'More tools')} title={tr('Grille rythmique, sens inverse, séquences, vinyle timecode', 'Beatgrid, reverse, sequences, timecode vinyl')} onClick={(e) => menuUnder(e.currentTarget, [
@@ -388,8 +388,8 @@ function Toggles({ d }: { d: number }) {
   const [q, slip, lock, semis] = [useDeck(d, (s) => s.quantize), useDeck(d, (s) => s.slip), useDeck(d, (s) => s.keylock), useDeck(d, (s) => Math.round(s.keyShift))];
   return (
     <div className="foot-tools">
-      <Btn small className="square" on={q} aria-label="Quantize" onClick={() => deck(d, { t: 'setQuantize', on: !q })} title={tr('Quantize : tout tombe sur le temps', 'Quantize: everything lands on the beat')}><Magnet size={13} /></Btn>
-      <Btn small className="slip" on={slip} onClick={() => deck(d, { t: 'setSlip', on: !slip })} title={tr('Slip : la lecture continue dessous pendant boucles et scratchs', 'Slip: playback carries on underneath loops and scratches')}>Slip</Btn>
+      <Btn small className="square" on={q} aria-label="Quantize" press={() => deck(d, { t: 'setQuantize', on: !q })} title={tr('Quantize : tout tombe sur le temps', 'Quantize: everything lands on the beat')}><Magnet size={13} /></Btn>
+      <Btn small className="slip" on={slip} press={() => deck(d, { t: 'setSlip', on: !slip })} title={tr('Slip : la lecture continue dessous pendant boucles et scratchs', 'Slip: playback carries on underneath loops and scratches')}>Slip</Btn>
       <span className="group">
         <Btn small className="square" on={lock} onClick={() => deck(d, { t: 'setKeylock', on: !lock })} title={tr('Garder la tonalité quand le tempo change', 'Keep the key when tempo changes')} aria-label={tr('Verrouiller la tonalité', 'Key lock')}>{lock ? <Lock size={12} /> : <LockOpen size={12} />}</Btn>
         <span className="stepper" role="group" aria-label={tr('Transposer', 'Transpose')}>
@@ -412,6 +412,8 @@ interface Pad {
   up?: () => void;
   menu?: () => MenuItem[];
   empty?: boolean;
+  /** Attend le prochain cran de la grille pour partir. */
+  wait?: boolean;
   /** Allumé au repos, éteint quand on le coupe : les stems. */
   off?: boolean;
 }
@@ -515,7 +517,7 @@ function usePads(d: number, mode: PadMode): Pad[] {
       return Array.from({ length: 8 }, (_, i) => {
         const s = samples?.[i];
         return {
-          label: s?.name ?? String(i + 1), color: s ? cueColor(s.color, i) : undefined, on: ((ringing >> i) & 1) === 1, empty: !s,
+          label: s?.name ?? String(i + 1), color: s ? cueColor(s.color, i) : undefined, on: ((ringing >> i) & 1) === 1, wait: ((ringing >> (16 + i)) & 1) === 1, empty: !s,
           down: () => sampler({ t: 'press', slot: i }), up: () => sampler({ t: 'release', slot: i }),
           menu: () => [{ label: tr('Capturer la boucle du deck ici', 'Capture deck loop here'), run: () => void run({ op: 'samplerCapture', deck: d, bank, slot: i }) }],
         };
@@ -556,7 +558,7 @@ export function Pads({ d, big }: { d: number; big?: boolean }) {
       <div className="pads">
         {pads.map((p, i) => (
           <Hold
-            key={`${mode}${i}`} className={cx('pad', p.empty && 'empty', p.off && 'off')} on={p.on} action={mode === 'cue' && !big ? `deck${d + 1}.cue${bank * 8 + i + 1}` : undefined}
+            key={`${mode}${i}`} className={cx('pad', p.empty && 'empty', p.off && 'off', p.wait && 'wait')} on={p.on} action={mode === 'cue' && !big ? `deck${d + 1}.cue${bank * 8 + i + 1}` : undefined}
             style={p.color ? ({ '--pad': p.color } as React.CSSProperties) : undefined} data-filled={p.color ? '' : undefined}
             onDown={p.down} onUp={p.up ?? (() => undefined)} onContextMenu={(e) => p.menu && openMenu(e, p.menu())}
             aria-label={`Pad ${i + 1} ${p.label}`}

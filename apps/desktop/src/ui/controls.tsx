@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ButtonHTMLAttributes, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ButtonHTMLAttributes, type CSSProperties, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from 'react';
 import { clamp } from '../lib/format';
 import { keyLabel, keyOf } from '../lib/keys';
 import { usePrefs } from '../lib/prefs';
@@ -11,14 +11,21 @@ interface BtnProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   small?: boolean;
   /** Action clavier associée : affichée en Mode Laptop et dans l'infobulle. */
   action?: string;
+  /** Jeu : part à l'appui, sans attendre le relâchement. Le clic ne reste que pour le clavier et les lecteurs d'écran. */
+  press?: () => void;
 }
-export function Btn({ on, tone, small, action, className, title, children, ...p }: BtnProps) {
+export function Btn({ on, tone, small, action, press, className, title, children, ...p }: BtnProps) {
   const laptop = usePrefs((s) => s.laptop);
   const key = action ? keyLabel(keyOf(action)) : '';
   return (
     <button
       type="button"
       {...p}
+      {...(press && {
+        onPointerDown: (e: PointerEvent) => e.button === 0 && press(),
+        // `detail` compte les clics de la souris : zéro quand le bouton est actionné autrement.
+        onClick: (e: MouseEvent) => e.detail === 0 && press(),
+      })}
       aria-pressed={on}
       title={[title, key && `(${key})`].filter(Boolean).join(' ') || undefined}
       className={cx('btn', on && 'on', small && 'small', tone && `tone-${tone}`, className)}
@@ -30,7 +37,7 @@ export function Btn({ on, tone, small, action, className, title, children, ...p 
 }
 
 /** Bouton tenu : enfoncé puis relâché, à la souris, au doigt ou au clavier. */
-export function Hold({ onDown, onUp, ...p }: Omit<BtnProps, 'onClick'> & { onDown: (e?: PointerEvent) => void; onUp: () => void }) {
+export function Hold({ onDown, onUp, ...p }: Omit<BtnProps, 'onClick' | 'press'> & { onDown: (e?: PointerEvent) => void; onUp: () => void }) {
   const held = useRef(false);
   const down = (e?: PointerEvent) => {
     if (held.current) return;

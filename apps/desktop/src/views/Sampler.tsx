@@ -2,7 +2,7 @@ import { Disc3, FolderOpen, Headphones, Play, Square } from 'lucide-react';
 import { useState } from 'react';
 import { useDrop } from '../lib/drag';
 import { mixer, pattern, sampler, useEngine } from '../lib/engine';
-import { db, percent, time } from '../lib/format';
+import { beats, db, percent, time } from '../lib/format';
 import { num, tr } from '../lib/i18n';
 import { askColor, audioExts, openMenu, pick, prompt, type MenuItem } from '../lib/overlay';
 import { usePrefs } from '../lib/prefs';
@@ -16,6 +16,7 @@ export const BANKS = ['A', 'B', 'C', 'D'];
 function Slot({ bank, i, select, chosen }: { bank: number; i: number; select: (i: number) => void; chosen: boolean }) {
   const s = useApp((a) => a.sampler[bank]?.[i] ?? null);
   const on = useEngine((e) => ((e.samplerPlaying >> i) & 1) === 1);
+  const wait = useEngine((e) => ((e.samplerPlaying >> (16 + i)) & 1) === 1);
   const pos = useEngine((e) => Math.round((e.samplerPos[i] ?? 0) * 60) / 60);
   const four = usePrefs((p) => p.layout === 'four');
   const drop = useDrop<HTMLDivElement>((p) => p.kind === 'tracks', (p) => p.kind === 'tracks' && void run({ op: 'samplerLoad', bank, slot: i, path: null, track: p.ids[0] }));
@@ -36,7 +37,7 @@ function Slot({ bank, i, select, chosen }: { bank: number; i: number; select: (i
   return (
     <div ref={drop} className={cx('smp', chosen && 'chosen')} data-files={`sampler:${bank}:${i}`}>
       <Hold
-        className={cx('pad', !s && 'empty')} on={on} data-filled={s ? '' : undefined} style={s ? ({ '--pad': cueColor(s.color, i) } as React.CSSProperties) : undefined}
+        className={cx('pad', !s && 'empty', wait && 'wait')} on={on} data-filled={s ? '' : undefined} style={s ? ({ '--pad': cueColor(s.color, i) } as React.CSSProperties) : undefined}
         aria-label={`Sample ${i + 1} ${s?.name ?? ''}`} onContextMenu={(e) => openMenu(e, menu())}
         onDown={() => {
           select(i);
@@ -64,8 +65,8 @@ export function SamplerDock({ big }: { big?: boolean }) {
     <div className={cx('sampler', big && 'big')}>
       <div className="dock-side left">
         <Seg<number> label={tr('Banque', 'Bank')} value={bank} options={BANKS.map((b, i) => ({ v: i, label: b }))} onChange={(index) => sampler({ t: 'bank', index })} />
-        <Btn small onClick={() => sampler({ t: 'stopAll' })} action="samplerStop"><Square size={11} fill="currentColor" /> {tr('Tout arrêter', 'Stop all')}</Btn>
-        <Seg<number> label={tr('Calage', 'Quantize')} value={q} onChange={(beats) => sampler({ t: 'quantize', beats })} options={[{ v: 0, label: tr('Libre', 'Free') }, { v: 1, label: '1' }, { v: 4, label: '4' }]} />
+        <Btn small press={() => sampler({ t: 'stopAll' })} action="samplerStop"><Square size={11} fill="currentColor" /> {tr('Tout arrêter', 'Stop all')}</Btn>
+        <Seg<number> label={tr('Calage', 'Quantize')} value={q} onChange={(v) => sampler({ t: 'quantize', beats: v })} options={[{ v: 0, label: tr('Libre', 'Free') }, ...(q > 0 && q < 1 ? [{ v: q, label: beats(q) }] : []), { v: 1, label: '1' }, { v: 4, label: '4' }]} />
         <div className="line">
           <Knob size={34} value={vol} min={-40} max={12} reset={0} label="Volume" format={(v) => db(v)} onChange={(v) => mixer({ t: 'samplerGain', db: v })} />
           <Btn small on={cue} aria-label={tr('Écouter le sampler au casque', 'Cue sampler')} title={tr('Écouter au casque', 'Headphone cue')} onClick={() => mixer({ t: 'samplerCue', on: !cue })}><Headphones size={13} /></Btn>
@@ -109,7 +110,7 @@ export function PatternDock() {
   return (
     <div className="pattern">
       <div className="dock-side left">
-        <Btn on={running} action="pattern" onClick={() => pattern({ t: 'run', on: !running })}>{running ? <Square size={13} fill="currentColor" /> : <Play size={13} fill="currentColor" />} {running ? tr('Arrêter', 'Stop') : tr('Lancer', 'Start')}</Btn>
+        <Btn on={running} action="pattern" press={() => pattern({ t: 'run', on: !running })}>{running ? <Square size={13} fill="currentColor" /> : <Play size={13} fill="currentColor" />} {running ? tr('Arrêter', 'Stop') : tr('Lancer', 'Start')}</Btn>
         <Seg<number> label={tr('Motif', 'Pattern')} value={cur} options={Array.from({ length: Math.min(count, 8) }, (_, i) => ({ v: i, label: i + 1 }))} onChange={(p) => pattern({ t: 'select', pattern: p })} />
         <div className="line">
           <Knob size={34} value={vol} min={-40} max={12} reset={0} label="Volume" format={(v) => db(v)} onChange={(v) => pattern({ t: 'gain', db: v })} />

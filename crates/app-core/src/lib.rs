@@ -35,7 +35,7 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use opendeck_analyzer::queue::JobQueue;
-use opendeck_engine::commands::{DeckCmd, EngineCmd, MixerCmd};
+use opendeck_engine::commands::{DeckCmd, EngineCmd, MixerCmd, SamplerCmd};
 use opendeck_engine::{EngineHandle, NUM_DECKS};
 use opendeck_hardware::hub::{Hub, HubCmd};
 use opendeck_library::Library;
@@ -167,6 +167,7 @@ impl App {
         *app.audio.lock() = Some(io);
         app.apply_mixer(&settings);
         app.restore_performance();
+        app.apply_quantize(settings.decks.grid_step);
         app.start_analysis(settings.library.workers);
         if !options.batch {
             app.start_hardware(&settings);
@@ -321,6 +322,19 @@ impl App {
     }
 
     /// Envoie au moteur tout ce qui dépend des réglages.
+    /// Un seul réglage pour les decks et le sampler ; chaque deck peut ensuite s'en écarter.
+    fn apply_quantize(&self, beats: f32) {
+        for d in 0..NUM_DECKS {
+            self.deck_cmd(d, DeckCmd::SetQuantize { on: beats > 0.0 });
+            if beats > 0.0 {
+                self.deck_cmd(d, DeckCmd::SetQuantizeStep { beats: beats as f64 });
+            }
+        }
+        let c = EngineCmd::from(SamplerCmd::Quantize { beats });
+        self.note_cmd(&c);
+        self.engine.send(c);
+    }
+
     fn apply_mixer(&self, s: &Settings) {
         let m = &s.mixer;
         let mut cmds = vec![
@@ -365,9 +379,9 @@ impl App {
                 if new.decks.keylock != old.decks.keylock {
                     self.deck_cmd(d, DeckCmd::SetKeylock { on: new.decks.keylock });
                 }
-                if new.decks.quantize != old.decks.quantize {
-                    self.deck_cmd(d, DeckCmd::SetQuantize { on: new.decks.quantize });
-                }
+            }
+            if new.decks.grid_step != old.decks.grid_step {
+                self.apply_quantize(new.decks.grid_step);
             }
         }
         self.links.set_ranges(&new.decks.pitch_range);
