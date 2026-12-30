@@ -122,10 +122,7 @@ button.hud-item:hover { background: var(--key); color: var(--text); }
 .hud-item.off .hud-dot { background: var(--bad); }
 .hud-item.ok { color: var(--text); }
 .top-icons { display: flex; gap: 2px; }
-@media (max-width: 1420px) { .topbar { gap: 10px; } }
-@media (max-width: 1180px) { .beat-dots { display: none; } .topbar { gap: 6px; } .hud-item { padding: 0 5px; } }
 .icon { display: inline-grid; place-items: center; width: 32px; height: 32px; border-radius: var(--r-key); color: var(--dim); flex: none; transition: background var(--ease), color var(--ease); }
 .icon:hover:not(:disabled) { background: var(--key); color: var(--text); }
 .icon.on { color: var(--text); background: var(--key-2); }
 .icon.tiny { width: 20px; height: 20px; border-radius: 5px; }
-@media (max-width: 1560px) { .live-btn span, .quantize span { display: none; } }

@@ -50,6 +50,8 @@ export interface Prefs {
   treeOpen: boolean;
   treeTab: 'lists' | 'history';
   sideOpen: boolean;
+  /** Bande de mesures en bas de l'écran. */
+  meters: boolean;
   side: Side;
   /** Morceaux mis de côté, gardés d'une soirée à l'autre. */
   sidelist: number[];
@@ -105,6 +107,7 @@ export const DEFAULTS: Prefs = {
   treeOpen: true,
   treeTab: 'lists',
   sideOpen: true,
+  meters: false,
   side: 'automix',
   sidelist: [],
   lyricStrip: false,

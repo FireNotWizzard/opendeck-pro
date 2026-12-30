@@ -3,7 +3,7 @@ import { useRef } from 'react';
 import { DOCKS, LAYOUTS, cycleMetronome, openSettings, openVisuals, syncAll, toggleDay, toggleRecord } from '../lib/actions';
 import { engineState, mixer, useEngine } from '../lib/engine';
 import { beats, bytes, clock, db, percent, time } from '../lib/format';
-import { useFrame } from '../lib/hooks';
+import { useFit, useFrame } from '../lib/hooks';
 import { num, tr } from '../lib/i18n';
 import { keyLabel, keyOf } from '../lib/keys';
 import { menuUnder, openMenu, prompt, useOverlay, type MenuItem } from '../lib/overlay';
@@ -139,6 +139,7 @@ function Hud() {
         { label: tr('Coupures depuis le démarrage', 'Dropouts since start'), hint: num(xruns), run: () => setPrefs({ layout: 'diag' }) },
         { label: tr('Processeur et mémoire', 'CPU and memory'), hint: `${cpu} % · ${ram} ${tr('Mo', 'MB')}`, run: () => setPrefs({ layout: 'diag' }) },
         { sep: true, label: '' },
+        { label: tr('Mesures en direct', 'Live metrics'), checked: prefs().meters, run: () => setPrefs({ meters: !prefs().meters }) },
         { label: tr('Réglages audio', 'Audio settings'), run: () => openSettings('audio') },
         { label: tr('Diagnostic', 'Diagnostics'), run: () => setPrefs({ layout: 'diag' }) },
       ])}>
@@ -235,8 +236,9 @@ function MasterMeter() {
 
 export function TopBar() {
   const day = usePrefs((s) => s.day);
+  const fit = useFit(6);
   return (
-    <header className="topbar">
+    <header className="topbar" ref={fit}>
       <div className="brand"><Logo height={25} /></div>
       <ViewPicker />
       <Panels />

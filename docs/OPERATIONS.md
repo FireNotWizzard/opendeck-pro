@@ -1,7 +1,7 @@
 # Exploitation
 
 [Fichiers](#où-sont-mes-données) · [Sauvegardes](#sauvegardes) · [Ligne de commande](#ligne-de-commande) ·
-[Tâches de nuit](#tâches-de-nuit) · [Mise à jour](#mettre-à-jour-désinstaller) · [Publier](#publier-une-version) ·
+[Mesures](#mesures-en-direct) · [Tâches de nuit](#tâches-de-nuit) · [Mise à jour](#mettre-à-jour-désinstaller) · [Publier](#publier-une-version) ·
 [Problèmes](#problèmes-connus)
 
 ## Où sont mes données
@@ -47,6 +47,11 @@ opendeck-cli controller monitor --seconds 30       # montre ce que le contrôleu
 ```
 `--json` donne un résultat lisible par un programme, `--help` détaille chaque commande. Le code de sortie est non nul en
 cas d'échec.
+
+## Mesures en direct
+Le voyant en haut à droite ouvre l'état du son. **Mesures en direct** garde une bande en bas de tous les écrans : latence,
+délai entre un pad et le son, carte son, calcul audio, coupures, processeur, mémoire, analyse, débit MIDI et messages
+perdus. **Diagnostic** montre les mêmes mesures dans le temps, teste la chaîne audio et exporte un rapport anonyme.
 
 ## Tâches de nuit
 

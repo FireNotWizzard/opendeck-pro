@@ -16,6 +16,7 @@ import { DiagnosticsView } from './views/Diagnostics';
 import { FxDock } from './views/Fx';
 import { JamDock } from './views/Jam';
 import { Library } from './views/Library';
+import { LiveMeters } from './views/LiveMeters';
 import { MicDock } from './views/Mic';
 import { Mixer } from './views/Mixer';
 import { Palette } from './views/Palette';
@@ -151,6 +152,7 @@ export function App() {
       <TopBar />
       {!online && <div className="offline" role="alert">{tr('Moteur injoignable, nouvelle tentative en cours', 'Engine unreachable, retrying')}</div>}
       <View />
+      <LiveMeters />
       <UpdateNotice />
       <Overlays />
       <Palette />

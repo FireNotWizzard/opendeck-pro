@@ -137,6 +137,9 @@ main.diag { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: a
 .diag .panel > header { padding: 8px 0; }
 .diag .mk2, .diag .wiz { grid-column: 1 / -1; }
 .diag .wiz > :not(header) { max-width: 760px; margin-inline: auto; }
+.meters-bar { flex: none; display: flex; align-items: center; gap: 4px 18px; flex-wrap: wrap; min-height: 26px; padding: 2px 12px 6px; font-size: 11.5px; font-variant-numeric: tabular-nums; color: var(--soft); }
+.meters-bar small { font-size: 10.5px; color: var(--dim); margin-right: 2px; }
+.meters-bar .icon { margin-left: auto; }
 .diag-load { width: 100%; height: 70px; background: var(--key); border-radius: var(--r-key); margin-bottom: 8px; }
 .diag-list { gap: 4px 14px; margin-bottom: 10px; }
 .good { color: var(--ok); }

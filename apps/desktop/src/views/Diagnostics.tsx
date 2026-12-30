@@ -3,11 +3,12 @@ import { useRef, useState } from 'react';
 import { engineState, useEngine } from '../lib/engine';
 import { useCanvasSize, useFrame } from '../lib/hooks';
 import { num, tr } from '../lib/i18n';
+import { setPrefs, usePrefs } from '../lib/prefs';
 import { fail, pickSave, toast } from '../lib/overlay';
 import { run, useApp } from '../lib/store';
 import { openSettings } from '../lib/actions';
 import { call } from '../lib/transport';
-import { Btn, Empty } from '../ui/controls';
+import { Btn, Empty, Switch } from '../ui/controls';
 import { MidiMonitor } from './MidiMonitor';
 import { Bench, openBench, useBench } from './Bench';
 import { ConsoleWizard, VirtualConsole, openWizard, useWizard } from './Console';
@@ -79,6 +80,7 @@ export function DiagnosticsView() {
   const bench = useBench((s) => s.device);
   const ready = devices.find((d) => d.connected && (d.support === 'builtin' || d.support === 'user'));
   const v = useEngine((e) => `${Math.round(e.dspLoad * 100)}|${Math.round(e.dspPeak * 100)}|${e.xruns}|${e.overruns}|${e.droppedCmds}|${e.cpu}|${Math.round(e.ramMb)}|${e.sampleRate}|${e.bufferFrames}|${Math.round(e.triggerMs * 10)}|${Math.round(e.triggerPeakMs * 10)}`).split('|');
+  const meters = usePrefs((s) => s.meters);
   const save = async () => {
     const path = await pickSave(tr('Exporter le diagnostic', 'Export diagnostics'), 'opendeck-diagnostic.json', 'json');
     if (path) call<string>({ op: 'diagnosticSave', path }).then((p) => toast('success', tr(`Diagnostic écrit : ${p}`, `Diagnostics written: ${p}`))).catch(fail);
@@ -95,9 +97,10 @@ export function DiagnosticsView() {
           <dt>{tr('Charge du calcul', 'DSP load')}</dt><dd>{v[0]} % <small>{tr(`crête ${v[1] ?? 0} %`, `peak ${v[1] ?? 0}%`)}</small></dd>
           <dt>{tr('Coupures (XRUN)', 'Dropouts (XRUN)')}</dt><dd className={v[2] === '0' ? 'good' : 'wrong'}>{v[2]} <small>{tr(`${v[3] ?? 0} blocs trop longs`, `${v[3] ?? 0} slow blocks`)}</small></dd>
           <dt>{tr('Commandes perdues', 'Dropped commands')}</dt><dd className={v[4] === '0' ? 'good' : 'wrong'}>{v[4]}</dd>
-          <dt>{tr('Du pad au son', 'Pad to sound')}</dt><dd>{num(Number(v[9]) / 10, 1)} ms <small>{tr(`au pire ${num(Number(v[10]) / 10, 1)} ms, avant la carte son`, `worst ${num(Number(v[10]) / 10, 1)} ms, before the sound card`)}</small></dd>
+          <dt>{tr('Du pad au son', 'Pad to sound')}</dt><dd>{Number(v[10]) ? `${num(Number(v[9]) / 10, 1)} ms` : '--'} <small>{tr(`au pire ${num(Number(v[10]) / 10, 1)} ms, avant la carte son`, `worst ${num(Number(v[10]) / 10, 1)} ms, before the sound card`)}</small></dd>
           <dt>{tr('Processeur, mémoire', 'CPU, memory')}</dt><dd>{v[5]} %, {v[6]} {tr('Mo', 'MB')}</dd>
         </dl>
+        <Switch on={meters} onChange={(on) => setPrefs({ meters: on })} label={tr('Garder les mesures en bas de tous les écrans', 'Keep the metrics at the bottom of every screen')} />
         <SelfTest />
       </section>
       <section className="panel">
@@ -110,7 +113,7 @@ export function DiagnosticsView() {
         <MidiMonitor />
         <h3>{tr('Rapport', 'Report')}</h3>
         <p className="hint">{tr(`OpenDeck Pro ${version}. Le rapport ne contient ni chemin personnel, ni nom de morceau, ni mot de passe.`, `OpenDeck Pro ${version}. The report contains no personal paths, track names or passwords.`)}</p>
-        <Btn data-testid="diag-export" onClick={() => void save()}>{tr('Exporter le diagnostic…', 'Export diagnostics…')}</Btn>
+        <Btn data-testid="diag-export" onClick={() => void save()}>{tr('Exporter le diagnostic anonymisé…', 'Export anonymized diagnostics…')}</Btn>
       </section>
       {wizard && <section className="panel wiz"><header><b>{tr('Test et calibration', 'Test and calibration')}</b><span className="grow" /><button type="button" className="icon" aria-label={tr('Fermer', 'Close')} onClick={() => useWizard.setState({ on: false })}><X size={16} /></button></header><ConsoleWizard /></section>}
       {bench !== null && <Bench key={bench} name={bench} />}

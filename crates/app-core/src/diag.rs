@@ -24,14 +24,36 @@ pub struct Meters {
     sys: System,
     pub cpu: f32,
     pub ram_mb: u64,
+    /// Messages de contrôleurs : pendant la dernière seconde, puis depuis le démarrage.
+    pub midi_rate: u32,
+    pub midi_total: u64,
+    /// Plus longue file d'attente devant le fil des contrôleurs.
+    pub midi_queue: u32,
+    at: Instant,
 }
 
 impl Meters {
     pub fn new() -> Self {
-        Self { quiet_since: Instant::now(), failed: HashSet::new(), sys: System::new(), cpu: 0.0, ram_mb: 0 }
+        Self {
+            quiet_since: Instant::now(),
+            failed: HashSet::new(),
+            sys: System::new(),
+            cpu: 0.0,
+            ram_mb: 0,
+            midi_rate: 0,
+            midi_total: 0,
+            midi_queue: 0,
+            at: Instant::now(),
+        }
     }
 
-    pub fn refresh(&mut self) {
+    /// Appelé chaque seconde. `midi` : messages reçus et plus longue file d'attente.
+    pub fn refresh(&mut self, midi: Option<(u64, u32)>) {
+        let (total, queue) = midi.unwrap_or_default();
+        let secs = self.at.elapsed().as_secs_f32().max(0.1);
+        // Le compteur repart de zéro quand la recherche de contrôleurs redémarre.
+        self.midi_rate = (total.saturating_sub(self.midi_total) as f32 / secs).round() as u32;
+        (self.midi_total, self.midi_queue, self.at) = (total, queue, Instant::now());
         let pid = Pid::from_u32(std::process::id());
         self.sys.refresh_processes_specifics(
             ProcessesToUpdate::Some(&[pid]),
@@ -145,10 +167,13 @@ impl App {
         let st = self.engine.state();
         let s = self.settings();
         let stats = self.lib.stats().map_err(|e| e.to_string())?;
-        let (cpu, ram, failed) = {
+        let (cpu, ram, failed, midi) = {
             let m = self.meters.lock();
-            (m.cpu, m.ram_mb, m.failed.len())
+            let midi = json!({ "messages": m.midi_total, "perSecond": m.midi_rate, "queueMax": m.midi_queue, "dropped": st.dropped_cmds });
+            (m.cpu, m.ram_mb, m.failed.len(), midi)
         };
+        let q = self.analysis_status();
+        let queue = json!({ "pending": q.pending, "running": q.running, "paused": q.paused });
         let audio = self.audio.lock().as_ref().map(|a| {
             let a = a.status();
             json!({ "mode": a.mode, "channels": a.output_channels, "deviceRate": a.device_rate, "engineRate": a.engine_rate,
@@ -169,11 +194,12 @@ impl App {
                 "lang": s.lang, "processCpu": cpu, "processRamMb": ram },
             "audio": audio,
             "engine": { "callbacks": st.callbacks, "xruns": st.xruns, "overruns": st.overruns, "droppedCommands": st.dropped_cmds,
-                "dspLoad": st.dsp_load, "dspPeak": st.dsp_peak },
+                "dspLoad": st.dsp_load, "dspPeak": st.dsp_peak, "triggerMs": st.trigger_ms, "triggerPeakMs": st.trigger_peak_ms },
             "selfTest": self_test(self.engine.sample_rate()),
             "library": { "tracks": stats.tracks, "analyzed": stats.analyzed, "missing": stats.missing, "crates": stats.crates,
-                "analysisFailures": failed, "integrity": self.lib.check_integrity().map(|v| v.len()).unwrap_or(usize::MAX) },
+                "analysisFailures": failed, "analysis": queue, "integrity": self.lib.check_integrity().map(|v| v.len()).unwrap_or(usize::MAX) },
             "hardware": hw,
+            "controllerTraffic": midi,
             "stems": { "engine": stems["engine"], "provider": s.stems.provider, "quality": s.stems.quality },
             "ffmpeg": opendeck_engine::decode::ffmpeg_path().is_some(),
         }))

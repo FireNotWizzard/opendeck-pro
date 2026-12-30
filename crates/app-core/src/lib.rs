@@ -355,7 +355,8 @@ impl App {
             self.housekeeping(&st);
         }
         if due.every(4, 1_000).is_some() {
-            self.meters.lock().refresh();
+            let midi = self.hub.lock().as_ref().map(|h| (h.traffic().received(), h.traffic().queue()));
+            self.meters.lock().refresh(midi);
         }
     }
 

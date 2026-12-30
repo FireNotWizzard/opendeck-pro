@@ -68,3 +68,32 @@ export function useDebounced<T>(v: T, ms: number): T {
   }, [v, ms]);
   return d;
 }
+
+/**
+ * Resserre une barre tant que son contenu dépasse : `data-tight` compte les étapes à appliquer, de 0 à `steps`.
+ * Mesurer vaut mieux que des largeurs d'écran fixes : la langue, un contrôleur ou un enregistrement changent la place prise.
+ */
+export function useFit(steps: number): (el: HTMLElement | null) => (() => void) | undefined {
+  return useCallback((el: HTMLElement | null) => {
+    if (!el) return undefined;
+    const fit = () => {
+      for (let n = 0; n <= steps; n++) {
+        el.dataset.tight = Array.from({ length: n }, (_, i) => i + 1).join(' ');
+        if (el.scrollWidth <= el.clientWidth) return;
+      }
+    };
+    const size = new ResizeObserver(fit);
+    const watch = () => {
+      size.disconnect();
+      size.observe(el);
+      for (const c of el.children) if (!c.classList.contains('grow')) size.observe(c);
+    };
+    const parts = new MutationObserver(watch);
+    parts.observe(el, { childList: true });
+    watch();
+    return () => {
+      size.disconnect();
+      parts.disconnect();
+    };
+  }, [steps]);
+}

@@ -82,13 +82,15 @@ impl App {
     pub(crate) fn engine_json(&self, st: &EngineState) -> Value {
         let mut v = serde_json::to_value(st).unwrap_or_default();
         if let Some(o) = v.as_object_mut() {
-            let (cpu, ram) = {
+            let (cpu, ram, rate, total) = {
                 let m = self.meters.lock();
-                (m.cpu, m.ram_mb)
+                (m.cpu, m.ram_mb, m.midi_rate, m.midi_total)
             };
             o.insert("previewSec".into(), json!(self.preview.lock().position()));
             o.insert("cpu".into(), json!(cpu.round()));
             o.insert("ramMb".into(), json!(ram));
+            o.insert("midiRate".into(), json!(rate));
+            o.insert("midiTotal".into(), json!(total));
             o.insert("guide".into(), json!(self.guide.lock().decks()));
         }
         v

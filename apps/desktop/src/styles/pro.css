@@ -128,9 +128,14 @@ main.pro.band { grid-template-rows: max-content max-content auto minmax(130px, 1
 .top-master > small { font-weight: 600; font-size: 10.5px; }
 .top-master > b { font: 600 14px/1 var(--font); min-width: 44px; text-align: right; }
 .top-meters { width: 96px; }
-@media (max-width: 1420px) { .top-master > small { display: none; } .top-meters { width: 70px; } }
-@media (max-width: 1320px) { .topbar { gap: 6px; } .beat-dots, .top-mic .meter { display: none; } .top-meters { width: 56px; } .hud-item { padding: 0 5px; } }
-@media (max-width: 1160px) { .top-meters { display: none; } .top-icons .icon { width: 28px; } .lat[data-testid='pad-latency'] { display: none; } }
+/* La barre se resserre par étapes, du moins utile au plus utile, tant que son contenu dépasse (voir `useFit`). */
+.topbar > :not(.grow) { flex: none; }
+.topbar[data-tight~='1'] { gap: 9px; .live-btn span, .quantize span { display: none; } }
+.topbar[data-tight~='2'] { .top-master > small { display: none; } .top-meters { width: 66px; } }
+.topbar[data-tight~='3'] { gap: 6px; .beat-dots, .top-mic .meter { display: none; } .hud-item { padding: 0 5px; } }
+.topbar[data-tight~='4'] { .top-meters { display: none; } .lat[data-testid='pad-latency'] { display: none; } }
+.topbar[data-tight~='5'] { .top-icons .icon { width: 28px; } .top-group .top-btn { padding: 0 8px; } .live-btn { padding: 0 6px; } }
+.topbar[data-tight~='6'] { padding: 0 6px; .hud .lat { display: none; } .quantize b { min-width: 0; } }
 /* Le plus petit écran accepté : les demi-tons restent au menu de la tonalité. */
 @container deck (max-width: 450px) {
   .key-pick > span { display: none; }

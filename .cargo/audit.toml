@@ -2,6 +2,8 @@
 # qui est vraiment dans les paquets.
 [advisories]
 ignore = [
-  # zbus 4, cité par une option de `keyring` que nous n'activons pas. Le zbus 5 compilé est corrigé.
+  # zbus 4 et zvariant 4, cités par une option de `keyring` que nous n'activons pas. Le zbus 5 compilé est corrigé.
   "RUSTSEC-2026-0724",
+  "RUSTSEC-2026-0740",
+  "RUSTSEC-2026-0741",
 ]

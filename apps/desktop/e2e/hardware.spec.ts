@@ -124,7 +124,34 @@ test('autotest et rapport de diagnostic sans donnée personnelle', async ({ app,
   const text = readFileSync(path, 'utf8');
   const v = JSON.parse(text) as Record<string, unknown>;
   expect(v).toHaveProperty('audio');
+  expect(v).toHaveProperty('engine.triggerPeakMs');
+  expect(v).toHaveProperty('controllerTraffic.dropped', 0);
   for (const leak of [server.dir, 'musique', 'Marée', 'Nora']) expect(text).not.toContain(leak);
+});
+
+test('les mesures en direct suivent tous les écrans et comptent les messages MIDI', async ({ app, server }) => {
+  const name = 'DJControl Inpulse 200 Mk2';
+  await server.call('hwPlug', { name });
+  await expect.poll(async () => (await server.state()).app.hardware.devices.find((d) => d.name === name)?.connected).toBe(true);
+  await layout(app, 'Diagnostic');
+  await app.getByText('Garder les mesures en bas').click();
+  await layout(app, '2-Deck Pro');
+  const bar = app.getByTestId('live-meters');
+  await expect(bar).toContainText('Latence audio');
+  await expect(bar).toContainText('trames');
+  // Le filtre du deck 1 bouge pendant deux secondes : la bande donne le débit, et rien ne se perd.
+  const seen: number[] = [];
+  for (let i = 0; i < 40; i++) {
+    await server.call('hwMidi', { bytes: Array.from({ length: 10 }, (_, k) => [0xb1, 1, (i * 10 + k) % 128]) });
+    seen.push(Number(/([\d\s]+) msg\/s/.exec(await app.getByTestId('meters-midi').innerText())?.[1]?.replace(/\s/g, '')));
+    await app.waitForTimeout(50);
+  }
+  expect(Math.max(...seen)).toBeGreaterThan(50);
+  await expect(app.getByTestId('meters-midi')).toContainText('0 perdu');
+  await server.call('hwMidi', { bytes: [[0xb1, 1, 64]] });
+  await app.getByRole('button', { name: 'Cacher les mesures' }).click();
+  await expect(bar).toBeHidden();
+  await server.call('hwPlug', { name: null });
 });
 
 test('le serveur local refuse les autres sites', async ({ server }) => {

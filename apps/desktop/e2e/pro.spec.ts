@@ -9,8 +9,10 @@ test('écran « 2-Deck Pro » : chaque commande agit sur le vrai moteur', async 
   await expect.poll(async () => (await server.state()).app.decks.slice(0, 2).every((x) => x?.track && !x.decoding)).toBe(true);
   const d0 = () => server.deck(0);
 
-  // Rien ne dépasse de l'écran ni ne recouvre la table de mixage.
-  for (const w of [1100, 1280, 1440, 1920]) {
+  // Rien ne dépasse de l'écran ni ne recouvre la table de mixage, même avec un contrôleur branché et un enregistrement en cours.
+  await server.call('hwPlug', { name: 'DJControl Inpulse 200 Mk2' });
+  await app.locator('.live-btn').first().click();
+  for (const w of [1100, 1280, 1366, 1440, 1600, 1730, 1920]) {
     await app.setViewportSize({ width: w, height: w === 1920 ? 1080 : 860 });
     const [a, m, b] = await Promise.all([one, app.getByRole('region', { name: 'Table de mixage' }), deck(app, 2)].map((l) => l.boundingBox()));
     expect(m && a && a.x + a.width <= m.x, `deck 1 à ${w}`).toBe(true);
@@ -19,6 +21,8 @@ test('écran « 2-Deck Pro » : chaque commande agit sur le vrai moteur', async 
     expect(over, `contenu du deck à ${w}`).toBeLessThanOrEqual(0);
     await expect(app.getByTestId('settings')).toBeInViewport({ ratio: 1 });
   }
+  await app.locator('.live-btn').first().click();
+  await server.call('hwPlug', { name: null });
 
   await one.getByRole('button', { name: 'Lecture' }).click();
   await expect.poll(async () => (await d0()).playing).toBe(true);

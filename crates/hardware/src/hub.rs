@@ -1,8 +1,8 @@
 //! Fil unique qui relie contrôleurs réels, simulateur, profils et application.
 
 use std::collections::{HashMap, VecDeque};
-use std::sync::Arc;
-use std::sync::mpsc;
+use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
+use std::sync::{Arc, mpsc};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
@@ -180,6 +180,25 @@ impl Monitor {
     }
 }
 
+/// Compteurs toujours actifs, lus par les mesures en direct et le diagnostic.
+#[derive(Debug, Default)]
+pub struct Traffic {
+    /// Messages reçus de tous les contrôleurs depuis le démarrage.
+    received: AtomicU64,
+    /// Plus longue file d'attente devant le fil des contrôleurs.
+    queue: AtomicU32,
+}
+
+impl Traffic {
+    pub fn received(&self) -> u64 {
+        self.received.load(Ordering::Relaxed)
+    }
+
+    pub fn queue(&self) -> u32 {
+        self.queue.load(Ordering::Relaxed)
+    }
+}
+
 #[derive(Clone, Debug)]
 pub enum HwEvent {
     Action(ActionEvent),
@@ -260,6 +279,7 @@ pub struct Hub {
     tx: Sender<In>,
     thread: Option<JoinHandle<()>>,
     stop: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    traffic: Arc<Traffic>,
     #[cfg(feature = "native")]
     scan: Option<crate::native::Scanner>,
 }
@@ -276,9 +296,9 @@ impl Hub {
         let (tx, rx) = unbounded();
         let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
         let s = stop.clone();
-        let thread = std::thread::Builder::new()
-            .name("odp-hardware".into())
-            .spawn(move || Worker::new(knobs, Box::new(on_event)).run(rx, &s))?;
+        let worker = Worker::new(knobs, Box::new(on_event));
+        let traffic = worker.traffic.clone();
+        let thread = std::thread::Builder::new().name("odp-hardware".into()).spawn(move || worker.run(rx, &s))?;
         #[cfg(feature = "native")]
         let scan = crate::native::Scanner::start(tx.clone())
             .map_err(|e| tracing::warn!(error = %e, "recherche de contrôleurs indisponible"))
@@ -295,9 +315,14 @@ impl Hub {
             tx,
             thread: Some(thread),
             stop,
+            traffic,
             #[cfg(feature = "native")]
             scan,
         })
+    }
+
+    pub fn traffic(&self) -> &Traffic {
+        &self.traffic
     }
 
     /// Appareils USB sans MIDI parmi lesquels l'utilisateur peut désigner son contrôleur.
@@ -379,6 +404,7 @@ struct Worker {
     view: AppView,
     learner: Option<(Learner, HidLearner, Instant)>,
     monitor: Option<Box<Monitor>>,
+    traffic: Arc<Traffic>,
     quiet: Option<Instant>,
     /// Dernier appareil manipulé pendant un apprentissage.
     touched: Option<String>,
@@ -399,6 +425,7 @@ impl Worker {
             view: AppView::default(),
             learner: None,
             monitor: None,
+            traffic: Arc::default(),
             quiet: None,
             touched: None,
             sim: None,
@@ -417,8 +444,10 @@ impl Worker {
             let wait = next.saturating_duration_since(Instant::now());
             match rx.recv_timeout(wait) {
                 Ok(m) => {
+                    let waiting = rx.len() as u32 + 1;
+                    self.traffic.queue.fetch_max(waiting, Ordering::Relaxed);
                     if let Some(x) = &mut self.monitor {
-                        x.frame.queue = x.frame.queue.max(rx.len() as u32 + 1);
+                        x.frame.queue = x.frame.queue.max(waiting);
                     }
                     self.handle(m);
                 }
@@ -447,6 +476,7 @@ impl Worker {
 
     /// Les octets sont signés du nom que l'utilisateur voit dans la liste des contrôleurs.
     fn raw(&mut self, key: &str, bytes: &[u8]) {
+        self.traffic.received.fetch_add(1, Ordering::Relaxed);
         let Some(m) = &mut self.monitor else { return };
         m.count(Instant::now());
         let device = self.units.get(key).map_or_else(|| key.to_string(), |u| u.status.name.clone());

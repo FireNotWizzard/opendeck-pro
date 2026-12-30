@@ -222,6 +222,9 @@ export interface EngineState {
   metronome: number;
   cpu: number;
   ramMb: number;
+  /** Messages de contrôleurs, pendant la dernière seconde puis depuis le démarrage. */
+  midiRate: number;
+  midiTotal: number;
 }
 
 export interface Track {
