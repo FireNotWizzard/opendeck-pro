@@ -1,13 +1,10 @@
-// Réglages de ce qui passe par le réseau local : téléphone et serveur de musique personnel.
+// Réglages de ce qui passe par le réseau local : télécommande et envoi de morceaux depuis un téléphone.
 import { MonitorSmartphone, Upload } from 'lucide-react';
-import { useState } from 'react';
 import { duration } from '../lib/format';
 import { tr } from '../lib/i18n';
 import { patchSettings, run, useApp, useSettings } from '../lib/store';
-import { call } from '../lib/transport';
-import type { RemoteAlbum, Settings } from '../lib/types';
-import { Btn, Field, Row, Seg } from '../ui/controls';
-import { Secret } from '../ui/Secret';
+import type { Settings } from '../lib/types';
+import { Btn, Field, Row } from '../ui/controls';
 
 const whole = (v: string, lo: number, hi: number, f: (n: number) => void) => {
   const n = Math.round(Number(v));
@@ -41,41 +38,6 @@ export function PhonePage() {
       <h3>{tr('Fermeture automatique', 'Automatic closing')}</h3>
       <Row label={tr('Télécommande', 'Remote control')}><Field type="number" min={1} max={24} width={70} label={tr('Durée de la télécommande', 'Remote duration')} value={p.remoteHours} onCommit={(v) => whole(v, 1, 24, (remoteHours) => set({ remoteHours }))} /> {tr('heures', 'hours')}</Row>
       <Row label={tr('Envoi de morceaux', 'Track upload')}><Field type="number" min={1} max={240} width={70} label={tr('Durée', 'Duration')} value={p.minutes} onCommit={(v) => whole(v, 1, 240, (minutes) => set({ minutes }))} /> minutes, <Field type="number" min={10} max={20000} width={80} label={tr('Taille maximale', 'Maximum size')} value={p.maxMb} onCommit={(v) => whole(v, 10, 20_000, (maxMb) => set({ maxMb }))} /> {tr('Mo par fichier', 'MB per file')}</Row>
-    </>
-  );
-}
-
-/** Serveur personnel : rien n'est demandé au réseau avant « Vérifier » ou l'ouverture de « Mon serveur ». */
-export function ServerSection() {
-  const s = useSettings((x) => x.server);
-  const [state, setState] = useState<{ ok: boolean; text: string } | null>(null);
-  const [busy, setBusy] = useState(false);
-  const set = (v: Partial<Settings['server']>) => {
-    setState(null);
-    void patchSettings({ server: v });
-  };
-  const test = async () => {
-    setBusy(true);
-    try {
-      const r = await call<{ albums: RemoteAlbum[] }>({ op: 'serverSearch', text: '' });
-      setState({ ok: true, text: r.albums.length ? tr('Connecté. « Mon serveur » est dans la colonne de gauche de la bibliothèque.', 'Connected. “My server” is in the left column of the library.') : tr('Connecté, mais ce serveur n’a aucun album.', 'Connected, but this server has no albums.') });
-    } catch (e) {
-      setState({ ok: false, text: e instanceof Error ? e.message : String(e) });
-    }
-    setBusy(false);
-  };
-  return (
-    <>
-      <h3>{tr('Serveur de musique personnel', 'Personal music server')}</h3>
-      <Row label={tr('Type', 'Type')}><Seg<Settings['server']['kind']> label={tr('Type de serveur', 'Server type')} value={s.kind} options={[{ v: 'off', label: tr('Aucun', 'None') }, { v: 'subsonic', label: 'Navidrome, Subsonic' }, { v: 'jellyfin', label: 'Jellyfin' }]} onChange={(kind) => set({ kind })} /></Row>
-      {s.kind !== 'off' && (
-        <>
-          <Row label={tr('Adresse', 'Address')}><Field label={tr('Adresse du serveur', 'Server address')} width={320} value={s.url} placeholder="https://musique.exemple.fr" onCommit={(v) => set({ url: v.trim() })} /></Row>
-          <Row label={tr('Utilisateur', 'User')}><Field label={tr('Utilisateur du serveur', 'Server user')} width={220} value={s.user} onCommit={(v) => set({ user: v.trim() })} /></Row>
-          <Secret name="server" label={tr('Mot de passe', 'Password')} onSaved={() => setState(null)} />
-          <div className="actions">{state && <span className={state.ok ? 'grow' : 'grow bad-text'}>{state.text}</span>}<Btn disabled={busy || !s.url} onClick={() => void test()}>{busy ? tr('Vérification…', 'Checking…') : tr('Vérifier la connexion', 'Check connection')}</Btn></div>
-        </>
-      )}
     </>
   );
 }

@@ -4,9 +4,9 @@ import { blob } from './transport';
 type Url = Promise<string | null>;
 
 /** Cache d'URL locales ; les plus anciennes sont libérées. */
-function keeper(max: number, make: (id: number) => Url) {
-  const cache = new Map<number, Url>();
-  return (id: number): Url => {
+function keeper<K extends number | string>(max: number, make: (id: K) => Url) {
+  const cache = new Map<K, Url>();
+  return (id: K): Url => {
     const hit = cache.get(id);
     if (hit) return hit;
     const p = make(id).catch(() => null);
@@ -24,7 +24,14 @@ const file = async (id: number) => {
   return b && new Blob([b]);
 };
 
-export const blobUrl = keeper(60, async (id) => {
+/** Pochette d'une source en ligne, relayée par le cœur : la fenêtre n'a pas accès à Internet. Clé : « source référence ». */
+const online = async (key: string) => {
+  const i = key.indexOf(' ');
+  const b = await blob({ blob: 'sourceCover', source: key.slice(0, i), reference: key.slice(i + 1) });
+  return b && new Blob([b]);
+};
+
+export const blobUrl = keeper<number>(60, async (id) => {
   const b = await file(id);
   return b && URL.createObjectURL(b);
 });
@@ -45,8 +52,8 @@ async function turn<T>(f: () => Promise<T>): Promise<T> {
 }
 
 /** Vignette : une pochette de 3000 pixels par ligne de liste remplirait la mémoire. */
-const sized = (px: number, max: number) => keeper(max, (id) => turn(async () => {
-  const b = await file(id);
+const sized = <K extends number | string>(px: number, max: number, read: (id: K) => Promise<Blob | null>) => keeper<K>(max, (id) => turn(async () => {
+  const b = await read(id);
   if (!b) return null;
   const full = await createImageBitmap(b);
   const k = Math.min(1, px / Math.min(full.width, full.height));
@@ -60,11 +67,13 @@ const sized = (px: number, max: number) => keeper(max, (id) => turn(async () => 
   const small = await new Promise<Blob | null>((ok) => c.toBlob(ok, 'image/jpeg', 0.85));
   return small && URL.createObjectURL(small);
 }));
-const thumbUrl = sized(64, 600);
-const cardUrl = sized(300, 200);
+const thumbUrl = sized(64, 600, file);
+const cardUrl = sized(300, 200, file);
+const remoteThumb = sized(64, 600, online);
+const remoteCard = sized(300, 200, online);
 
-function useUrl(id: number | null, get: (id: number) => Url, wait: number): string | null {
-  const [v, setV] = useState<{ id: number; url: string | null } | null>(null);
+function useUrl<K extends number | string>(id: K | null, get: (id: K) => Url, wait: number): string | null {
+  const [v, setV] = useState<{ id: K; url: string | null } | null>(null);
   useEffect(() => {
     if (id === null) return;
     let live = true;
@@ -80,3 +89,5 @@ export const useCover = (id: number | null) => useUrl(id, blobUrl, 0);
 /** Un court délai : une ligne qui ne fait que passer pendant le défilement ne lit rien. */
 export const useThumb = (id: number | null) => useUrl(id, thumbUrl, 60);
 export const useCard = (id: number | null) => useUrl(id, cardUrl, 60);
+export const useRemoteThumb = (source: string, reference: string) => useUrl(reference ? `${source} ${reference}` : null, remoteThumb, 60);
+export const useRemoteCard = (source: string, reference: string) => useUrl(reference ? `${source} ${reference}` : null, remoteCard, 60);

@@ -516,6 +516,7 @@ export interface Settings {
   };
   portal: { minutes: number; maxMb: number; remoteHours: number };
   server: { kind: 'off' | 'subsonic' | 'jellyfin'; url: string; user: string };
+  sources: { spotifyClient: string; soundcloudClient: string; deezer: boolean; deezerProfile: string; davUrl: string; davUser: string; cacheMb: number };
   dmx: {
     enabled: boolean;
     target: string;
@@ -555,7 +556,7 @@ export interface AppState {
   };
   recording: { name: string; format: AudioFormat; split: boolean; seconds: number } | null;
   broadcast: { state: string; message: string | null; seconds: number; bytes: number; title: string } | null;
-  timeline: { playing: boolean; track: number | null };
+  timeline: { playing: boolean; track: number | string | null };
   portal: { url: string; qr: string; received: number; secondsLeft: number; remote: boolean; connected: boolean } | null;
   session: number;
   jobs: Job[];
@@ -684,6 +685,17 @@ export interface Album {
   secs: number;
   addedAt: number;
 }
+export type SourceId = 'server' | 'webdav' | 'spotify' | 'deezer' | 'soundcloud';
+/** `full` : fichiers entiers, sur les decks. Les autres ne donnent que leurs listes. */
+export type Capability = 'full' | 'lists' | 'listsAndClips';
+export interface SourceInfo {
+  id: SourceId;
+  ready: boolean;
+  capability: Capability;
+  account: string | null;
+  /** Adresse de retour à enregistrer chez le service, pour ceux à compte. */
+  callback: string | null;
+}
 export interface RemoteTrack {
   id: string;
   title: string;
@@ -694,13 +706,39 @@ export interface RemoteTrack {
   duration: number;
   size: number | null;
   format: string;
+  link: string;
+  cover: string;
+  clip: boolean;
+  /** Fichier de la bibliothèque reconnu comme le même morceau. */
+  local: number | null;
 }
-export interface RemoteAlbum {
+export interface RemoteList {
   id: string;
+  kind: 'playlist' | 'album' | 'folder' | 'likes';
   title: string;
   artist: string;
   year: number | null;
-  tracks: number;
+  tracks: number | null;
+  link: string;
+  cover: string;
+  synced: number | null;
+}
+export interface Listing {
+  lists: RemoteList[];
+  tracks: RemoteTrack[];
+  next: string | null;
+}
+/** Titre de la liste d'achats. */
+export interface Wish {
+  id: number;
+  title: string;
+  artist: string;
+  album: string;
+  duration: number | null;
+  source: string;
+  link: string;
+  addedAt: number;
+  crates: number[];
 }
 
 export interface Point {

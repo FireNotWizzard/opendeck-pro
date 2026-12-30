@@ -1,17 +1,16 @@
-// Autres façons d'entrer dans la musique : albums, serveur personnel, santé des fichiers.
-import { ArrowLeft, ArrowRight, Disc3, Download } from 'lucide-react';
+// Autres façons d'entrer dans la musique : albums, santé des fichiers.
+import { ArrowRight, Disc3 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { openSettings } from '../lib/actions';
 import { useCard, useThumb } from '../lib/cover';
 import { dateTime, time } from '../lib/format';
 import { useAsync } from '../lib/hooks';
 import { num, tr } from '../lib/i18n';
 import { closeModal, fail, toast } from '../lib/overlay';
 import { prefs, usePrefs } from '../lib/prefs';
-import { job, useSettings, useStore } from '../lib/store';
+import { useStore } from '../lib/store';
 import { rank } from '../lib/search';
 import { call } from '../lib/transport';
-import type { Album, Health, RemoteAlbum, RemoteTrack, TagBatch, TagFix, Track } from '../lib/types';
+import type { Album, Health, TagBatch, TagFix, Track } from '../lib/types';
 import { drawOverview, loadWave, paintFor } from '../lib/waveform';
 import { Btn, Empty, cx } from '../ui/controls';
 import { Modal } from '../ui/overlays';
@@ -70,86 +69,6 @@ export function Albums({ text, onOpen }: { text: string; onOpen: (album: string)
       if (shown < list.length && el.scrollTop + el.clientHeight > el.scrollHeight - 400) setShown(shown + STEP);
     }}>
       {list.slice(0, shown).map((a) => <AlbumCard key={a.album} a={a} onOpen={() => onOpen(a.album)} />)}
-    </div>
-  );
-}
-
-/** Navidrome, Jellyfin… : on cherche chez soi, on rapatrie ce qu'on veut jouer. */
-export function ServerView({ text }: { text: string }) {
-  const s = useSettings((x) => x.server);
-  const [album, setAlbum] = useState<RemoteAlbum | null>(null);
-  const [data, setData] = useState<{ albums: RemoteAlbum[]; tracks: RemoteTrack[] } | null>(null);
-  const [error, setError] = useState('');
-  const [got, setGot] = useState<Record<string, 'busy' | 'done'>>({});
-  const ready = s.kind !== 'off' && !!s.url;
-  const key = `${s.kind}|${s.url}|${s.user}|${album?.id ?? ''}|${album ? '' : text}`;
-  useEffect(() => {
-    if (!ready) return;
-    let live = true;
-    const ask = album ? call<RemoteTrack[]>({ op: 'serverAlbum', id: album.id }).then((tracks) => ({ albums: [], tracks })) : call<{ albums: RemoteAlbum[]; tracks: RemoteTrack[] }>({ op: 'serverSearch', text });
-    ask.then((r) => {
-      if (!live) return;
-      setError('');
-      setData(r);
-    }, (e: unknown) => {
-      if (!live) return;
-      setData(null);
-      setError(e instanceof Error ? e.message : String(e));
-    });
-    return () => {
-      live = false;
-    };
-    // `key` résume tout ce qui change la question posée au serveur.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, ready]);
-
-  const fetchAll = async (tracks: RemoteTrack[]) => {
-    const mark = (v: 'busy' | 'done' | null) => setGot((g) => {
-      const n = { ...g };
-      for (const t of tracks) {
-        if (v) n[t.id] = v;
-        else delete n[t.id];
-      }
-      return n;
-    });
-    mark('busy');
-    try {
-      const r = await job<{ received: number; failed: [string, string][] }>({ op: 'serverFetch', tracks: tracks.map(({ id, title, artist, format }) => ({ id, title, artist, format })) });
-      mark(r.failed.length ? null : 'done');
-      if (r.failed.length) toast('warning', tr(`${r.failed.length} non reçus : ${r.failed[0]?.[1] ?? ''}`, `${r.failed.length} not received: ${r.failed[0]?.[1] ?? ''}`));
-      else toast('success', tr(`${r.received} morceaux ajoutés à la bibliothèque`, `${r.received} tracks added to the library`));
-    } catch (e) {
-      mark(null);
-      fail(e);
-    }
-  };
-  if (!ready) {
-    return (
-      <Empty title={tr('Votre serveur de musique', 'Your music server')}>
-        <p>{tr('Reliez Navidrome, Jellyfin ou tout serveur compatible Subsonic pour y chercher des morceaux et les récupérer ici.', 'Connect Navidrome, Jellyfin or any Subsonic-compatible server to search it and bring tracks here.')}</p>
-        <Btn className="primary" onClick={() => openSettings('library')}>{tr('Relier un serveur', 'Connect a server')}</Btn>
-      </Empty>
-    );
-  }
-  if (error) return <Empty title={tr('Le serveur n’a pas répondu', 'The server did not answer')}><p>{error}</p><Btn onClick={() => openSettings('library')}>{tr('Vérifier les réglages', 'Check settings')}</Btn></Empty>;
-  if (!data) return <Empty title={tr('Connexion au serveur…', 'Connecting to the server…')} />;
-  return (
-    <div className="server">
-      {album && <div className="line"><Btn small onClick={() => setAlbum(null)}><ArrowLeft size={13} /> {tr('Retour', 'Back')}</Btn><b>{album.title}</b><span className="grow">{album.artist}</span>{data.tracks.length > 0 && <Btn small onClick={() => void fetchAll(data.tracks)}><Download size={13} /> {tr('Tout récupérer', 'Get all')}</Btn>}</div>}
-      {data.albums.length > 0 && <h3>{text ? 'Albums' : tr('Derniers ajoutés', 'Recently added')}</h3>}
-      {data.albums.map((a) => (
-        <button type="button" key={a.id} className="server-row" onClick={() => setAlbum(a)}>
-          <Disc3 size={16} /><span className="grow">{a.title}<small>{a.artist}{a.year ? `, ${a.year}` : ''}</small></span><small>{tr(`${a.tracks} morceaux`, `${a.tracks} tracks`)}</small><ArrowRight size={14} />
-        </button>
-      ))}
-      {data.tracks.length > 0 && !album && <h3>{tr('Morceaux', 'Tracks')}</h3>}
-      {data.tracks.map((t) => (
-        <div key={t.id} className="server-row">
-          <span className="grow">{t.title}<small>{[t.artist, t.album].filter(Boolean).join(', ')}</small></span><span>{time(t.duration)}</span><small>{t.format.toUpperCase()}</small>
-          <Btn small disabled={!!got[t.id]} onClick={() => void fetchAll([t])}>{got[t.id] === 'busy' ? <i className="spin" /> : <Download size={13} />} {got[t.id] === 'done' ? tr('Reçu', 'Added') : tr('Récupérer', 'Get')}</Btn>
-        </div>
-      ))}
-      {!data.albums.length && !data.tracks.length && <Empty title={tr('Rien trouvé sur le serveur', 'Nothing found on the server')} />}
     </div>
   );
 }

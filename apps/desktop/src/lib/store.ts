@@ -63,8 +63,10 @@ function settle(j: Job): void {
 }
 
 /** Lance une tâche longue et attend son résultat, suivi de progression compris. */
-export async function job<T>(op: { op: string; [k: string]: unknown }): Promise<T> {
-  const id = await call<number>(op);
+export const job = async <T,>(op: { op: string; [k: string]: unknown }): Promise<T> => follow<T>(await call<number>(op));
+
+/** Attend une tâche déjà lancée. */
+export function follow<T>(id: number): Promise<T> {
   return new Promise<T>((ok, no) => {
     waiting.set(id, { ok: ok as (v: unknown) => void, no });
     const f = finished.get(id);

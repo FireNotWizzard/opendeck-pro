@@ -15,7 +15,8 @@ import type { CrossSide, DeviceInfo, DvsMode, InSource, OutSource, Settings } fr
 import { Btn, Fader, Field, Row, Seg, Select, Switch, cx } from '../ui/controls';
 import { Modal } from '../ui/overlays';
 import { Secret } from '../ui/Secret';
-import { PhonePage, ServerSection } from './Connected';
+import { PhonePage } from './Connected';
+import { SourcesSection } from './SourceConnect';
 import { useCrates } from './Library';
 import { ControllersPage } from './Controllers';
 import { Logo } from '../ui/Logo';
@@ -260,7 +261,7 @@ function LibraryPage() {
       <Row label={tr('Rangement automatique', 'Auto-organize')} hint={tr('Déplace les nouveaux fichiers des dossiers surveillés. Chaque lot peut être annulé.', 'Moves new files from watched folders. Every batch can be undone.')}><Switch on={l.organizeNew} disabled={!l.organizeRoot} onChange={(organizeNew) => set({ organizeNew })} label={tr('Actif', 'On')} /></Row>
       <Row label={tr('Sauvegardes gardées', 'Backups kept')} hint={tr('La base est copiée au démarrage, les plus anciennes sont retirées.', 'The database is copied at startup, oldest copies are removed.')}><Field type="number" min={1} max={60} width={70} label={tr('Sauvegardes', 'Backups')} value={l.backups} onCommit={(v) => int(v, 1, 60, (backups) => set({ backups }))} /><Btn small onClick={() => void call<string>({ op: 'backup' }).then((p) => toast('success', tr(`Sauvegarde créée : ${fileName(p)}`, `Backup created: ${fileName(p)}`))).catch(fail)}>{tr('Sauvegarder maintenant', 'Back up now')}</Btn></Row>
       <Row label={tr('Historique gardé', 'History kept')}><Field type="number" min={1} max={5000} width={80} label={tr('Soirées', 'Sessions')} value={l.sessions} onCommit={(v) => int(v, 1, 5000, (sessions) => set({ sessions }))} /> {tr('soirées', 'sessions')}</Row>
-      <ServerSection />
+      <SourcesSection />
     </>
   );
 }

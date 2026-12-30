@@ -1,6 +1,3 @@
-import { readFileSync } from 'node:fs';
-import { createServer } from 'node:http';
-import type { AddressInfo } from 'node:net';
 import type { Page } from '@playwright/test';
 import { deck, dock, drag, expect, row, test } from './fixtures';
 
@@ -121,51 +118,4 @@ test('téléphone : la télécommande pilote le deck, une adresse sans jeton est
   await ctx.close();
   await app.getByRole('button', { name: 'Fermer' }).last().click();
   await expect.poll(async () => (await server.state()).app.portal).toBeNull();
-});
-
-test('serveur personnel : chercher puis récupérer un morceau', async ({ app, server }) => {
-  const before = (await server.tracks()).map((t) => t.id);
-  const song = { id: 's1', title: 'Contre-jour', artist: 'Nora Vell', album: 'Rives', year: 2021, genre: 'House', duration: 12, size: 1, suffix: 'wav', isDir: false };
-  const audio = readFileSync(server.songs[1]?.path ?? '');
-  const asked: string[] = [];
-  // Le strict nécessaire de l'API Subsonic, telle que Navidrome la sert.
-  const remote = createServer((q, r) => {
-    const path = new URL(q.url ?? '/', 'http://x').pathname;
-    asked.push(q.url ?? '');
-    if (path.includes('download')) return void r.setHeader('content-type', 'audio/wav').end(audio);
-    const body = path.includes('search3') ? { searchResult3: { song: [song] } } : path.includes('getAlbumList2') ? { albumList2: { album: [{ id: 'a1', name: 'Rives', artist: 'Nora Vell', year: 2021, songCount: 1 }] } } : {};
-    r.setHeader('content-type', 'application/json').end(JSON.stringify({ 'subsonic-response': { status: 'ok', version: '1.16.1', ...body } }));
-  });
-  await new Promise<void>((ok) => remote.listen(0, '127.0.0.1', ok));
-  try {
-    await settings(app, 'Bibliothèque');
-    await app.getByRole('radio', { name: 'Navidrome, Subsonic' }).click();
-    const fill = async (label: string, v: string) => {
-      await app.getByLabel(label).fill(v);
-      await app.getByLabel(label).press('Enter');
-    };
-    await fill('Adresse du serveur', `http://127.0.0.1:${(remote.address() as AddressInfo).port}`);
-    await fill('Utilisateur du serveur', 'dj');
-    await fill('Mot de passe', 'secret-de-test');
-    await app.getByRole('button', { name: 'Vérifier la connexion' }).click();
-    await expect(app.getByText(/^Connecté\./)).toBeVisible();
-    await app.keyboard.press('Escape');
-
-    await app.getByRole('treeitem', { name: 'Mon serveur' }).click();
-    await expect(app.getByText('Derniers ajoutés')).toBeVisible();
-    await app.getByRole('searchbox', { name: 'Rechercher' }).fill('contre');
-    await app.getByRole('button', { name: 'Récupérer' }).click();
-    await expect(app.getByRole('button', { name: 'Reçu' })).toBeVisible();
-    await expect.poll(async () => (await server.tracks('Néon')).length).toBeGreaterThan(1);
-    // Le mot de passe ne voyage jamais en clair.
-    expect(asked.join('\n')).not.toContain('secret-de-test');
-    // Les parcours suivants partagent ce moteur : la copie s'appelle comme l'original et les gênerait.
-    const known = new Set(before);
-    await server.call('tracksRemove', { ids: (await server.tracks()).map((t) => t.id).filter((id) => !known.has(id)) });
-  } finally {
-    await server.call('settings', { patch: { server: { kind: 'off', url: '', user: '' } } });
-    await server.call('secretSet', { name: 'server', value: '' });
-    remote.closeAllConnections();
-    remote.close();
-  }
 });
