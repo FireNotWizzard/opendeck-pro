@@ -138,3 +138,13 @@
 - Zone de notification : version claire ou sombre selon la barre des tâches.
 - Preuve : `icons.test.ts` relit chaque fichier et chaque couche `.ico` et `.icns`, coins transparents, dessin ≥ 80 %.
   À confirmer à l'œil sur Windows et macOS.
+
+### G. Sources musicales (terminée côté logiciel)
+- Un contrat commun, `MusicSourceProvider`, et six sources : Subsonic et Navidrome, Jellyfin, WebDAV, Spotify, Deezer,
+  SoundCloud. Les morceaux d'un serveur personnel jouent pendant leur réception, avec toutes les fonctions.
+- Spotify, Deezer et SoundCloud interdisent de mixer leurs morceaux : leurs playlists sont reliées aux fichiers locaux, le
+  reste va dans la liste d'achats. La lecture SoundCloud prévue au cahier des charges demande un accord signé, voir
+  [docs/SOURCES.md](docs/SOURCES.md).
+- Échanges : export Traktor NML, crate Serato et CUE, import CUE et listes CSV, JSON, M3U8 ou texte.
+- Preuves : `crates/app-core/tests/sources.rs`, `crates/library/tests/exchange.rs` et `apps/desktop/e2e/sources.spec.ts`,
+  contre des serveurs locaux. Aucun vrai compte n'a été essayé.

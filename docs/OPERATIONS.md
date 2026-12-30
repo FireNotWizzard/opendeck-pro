@@ -9,14 +9,15 @@
 | | Linux | macOS | Windows |
 |---|---|---|---|
 | Bibliothèque, réglages, modèles | `~/.local/share/opendeckpro` | `~/Library/Application Support/org.OpenDeck.OpenDeckPro` | `%APPDATA%\OpenDeck\OpenDeckPro\data` |
-| Stems déjà calculés | `~/.cache/opendeckpro` | `~/Library/Caches/org.OpenDeck.OpenDeckPro` | `%LOCALAPPDATA%\OpenDeck\OpenDeckPro\cache` |
+| Stems déjà calculés, morceaux lus en ligne | `~/.cache/opendeckpro` | `~/Library/Caches/org.OpenDeck.OpenDeckPro` | `%LOCALAPPDATA%\OpenDeck\OpenDeckPro\cache` |
 | Journaux, sept jours | `…/opendeckpro/logs` | `…/org.OpenDeck.OpenDeckPro/logs` | `%LOCALAPPDATA%\OpenDeck\OpenDeckPro\data\logs` |
 | Enregistrements, fichiers reçus | `Musique/OpenDeck` | `Musique/OpenDeck` | `Musique\OpenDeck` |
 
-Vos morceaux ne sont jamais copiés. Pour tout garder dans un seul dossier, sur une clé par exemple :
-`opendeck-pro --data-dir /chemin/dossier`.
+Vos morceaux ne sont jamais copiés, sauf ceux d'un serveur : le cache les garde pour les rejouer sans attendre.
+Pour tout garder dans un seul dossier, sur une clé par exemple : `opendeck-pro --data-dir /chemin/dossier`.
 
-Le cache des stems est limité à 8 Go, réglable. Le vider ne perd rien : les stems seront recalculés.
+Le cache des stems et celui des morceaux lus en ligne sont limités à 8 Go chacun, réglables. Les vider ne perd rien : les
+stems seront recalculés, les morceaux redemandés au serveur.
 
 ## Sauvegardes
 La base est copiée et vérifiée à chaque démarrage, dans `sauvegardes/`. Les dix dernières sont gardées. Pour revenir en

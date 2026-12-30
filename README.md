@@ -16,8 +16,11 @@ d'abonnement, pas de télémétrie, pas de DRM.
 - **Effets, sampler, motifs rythmiques**, synthé **Jam** toujours dans la tonalité, métronome, limiteur, mesure LUFS
 - **Bibliothèque** : tempo, tonalité Camelot, énergie, phrases, pochettes, playlists intelligentes, recherche par
   critères, doublons, corrections et rangement annulables
-- **Import** rekordbox, Traktor, Serato, VirtualDJ, Mixxx, Engine DJ et M3U
-- **Votre serveur** Navidrome, Jellyfin ou Subsonic, et une **télécommande** sur téléphone
+- **Import** rekordbox, Traktor, Serato, VirtualDJ, Mixxx, Engine DJ, M3U et CUE, **export** vers rekordbox, Traktor et
+  Serato
+- **Vos serveurs** Navidrome, Jellyfin, Subsonic ou Nextcloud, joués sans copie, et une **télécommande** sur téléphone
+- **Playlists Spotify, Deezer et SoundCloud** reliées à vos fichiers, avec la liste des titres à acheter
+  ([ce que chaque service permet](docs/SOURCES.md))
 - **Automix et suggestions** selon tonalité, tempo et énergie
 - **Timeline** pour monter un mix et l'exporter plus vite que le temps réel
 - **Enregistrement** avec feuille CUE, diffusion Icecast et Shoutcast, visuels, vidéo, karaoké CDG, lumières Art-Net
