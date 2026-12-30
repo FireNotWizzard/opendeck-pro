@@ -140,6 +140,21 @@ impl App {
         });
     }
 
+    /// Même travail que la surveillance, à la demande : un disque réseau ne prévient pas toujours de ses changements.
+    pub fn refresh(self: &Arc<Self>) -> Result<()> {
+        let app = self.clone();
+        let label = self.tr("Relecture des dossiers", "Rescanning folders").to_string();
+        self.jobs.spawn(&self.bus, "refresh", label, move |_| {
+            app.lib.check_missing().map_err(text)?;
+            let roots: Vec<PathBuf> =
+                app.settings.read().library.watch.iter().filter(|p| p.is_dir()).cloned().collect();
+            app.import_quietly(&roots, "watch");
+            app.bus.emit(&Event::Library);
+            Ok(serde_json::Value::Null)
+        })?;
+        Ok(())
+    }
+
     pub(crate) fn import_quietly(self: &Arc<Self>, paths: &[PathBuf], source: &str) {
         match self.lib.import(paths, source, &AtomicBool::new(false), &|_, _| {}) {
             Ok(r) => {

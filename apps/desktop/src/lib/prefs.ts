@@ -4,6 +4,7 @@ import { call } from './transport';
 import type { SortKey } from './types';
 
 export type Layout = 'pro' | 'two' | 'four' | 'prep' | 'timeline' | 'pads' | 'stems' | 'diag';
+export type Side = 'automix' | 'sidelist' | 'related' | 'info' | 'lyrics';
 export type Dock = 'library' | 'fx' | 'sampler' | 'pattern' | 'jam' | 'assistant' | 'mic';
 export type PadMode = 'cue' | 'loops' | 'auto' | 'roll' | 'slicer' | 'jump' | 'pitch' | 'sampler' | 'stems' | 'padfx';
 
@@ -45,6 +46,17 @@ export interface Prefs {
   /** Grande bibliothèque : les decks se réduisent à une ligne. */
   tall: boolean;
   dense: boolean;
+  /** Écran Pro : colonne des listes et panneau de droite, ouverts ou non. */
+  treeOpen: boolean;
+  treeTab: 'lists' | 'history';
+  sideOpen: boolean;
+  side: Side;
+  /** Morceaux mis de côté, gardés d'une soirée à l'autre. */
+  sidelist: number[];
+  /** Ligne de paroles en cours posée sur la forme d'onde. */
+  lyricStrip: boolean;
+  /** Paroles en grand dans la fenêtre des visuels. */
+  karaoke: boolean;
   /** Le Sync accorde aussi la tonalité. */
   syncKey: boolean;
   jamFollow: boolean;
@@ -90,13 +102,20 @@ export const DEFAULTS: Prefs = {
   platter: true,
   tall: false,
   dense: false,
+  treeOpen: true,
+  treeTab: 'lists',
+  sideOpen: true,
+  side: 'automix',
+  sidelist: [],
+  lyricStrip: false,
+  karaoke: true,
   syncKey: false,
   jamFollow: true,
   jamRoot: 9,
   jamScale: 'minor',
   jamOctave: 4,
   jamChords: false,
-  columns: ['title', 'artist', 'wave', 'bpm', 'key', 'energy', 'duration', 'genre', 'rating'],
+  columns: ['no', 'state', 'wave', 'title', 'artist', 'duration', 'bpm', 'key', 'energy', 'genre', 'rating'],
   sort: 'artist',
   desc: false,
   keys: [],
@@ -114,7 +133,7 @@ export function restore(raw: Record<string, unknown> | null | undefined): Prefs 
   const out = structuredClone(DEFAULTS) as unknown as Record<string, unknown>;
   for (const [k, d] of Object.entries(DEFAULTS) as [string, unknown][]) {
     const v = raw?.[k];
-    const ok = Array.isArray(d) ? Array.isArray(v) && (['keys', 'columns', 'controllers'].includes(k) || v.length === d.length) : typeof v === typeof d;
+    const ok = Array.isArray(d) ? Array.isArray(v) && (['keys', 'columns', 'controllers', 'sidelist'].includes(k) || v.length === d.length) : typeof v === typeof d;
     if (ok) out[k] = v;
   }
   return out as unknown as Prefs;

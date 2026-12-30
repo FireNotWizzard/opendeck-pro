@@ -89,7 +89,7 @@ function Pro() {
           <div><Panel dock={dock} /></div>
         </section>
       )}
-      <Library />
+      <Library pro />
     </main>
   );
 }

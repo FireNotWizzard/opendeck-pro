@@ -328,3 +328,7 @@ button.stem-engine:hover { background: var(--key-2); }
 .bench-row > i { width: 14px; height: 14px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--key-2); flex: none; }
 .bench-row small { display: block; color: var(--dim); font-size: 11px; }
 .bench-row.ok svg { color: var(--ok); }
+.karaoke { position: absolute; inset: auto 6vw 50%; transform: translateY(50%); display: grid; gap: 2.4vh; justify-items: center; text-align: center; text-shadow: 0 2px 22px rgb(0 0 0 / 0.85); }
+.karaoke p { font: 500 max(20px, 2.6vw)/1.2 var(--font); min-height: 1.2em; opacity: 0.55; text-wrap: balance; }
+.karaoke .now { font: 600 max(34px, 5.4vw)/1.1 var(--font); letter-spacing: -0.03em; opacity: 1; animation: title 0.35s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.karaoke i { width: min(32vw, 420px); height: 3px; border-radius: 3px; background: #fff; opacity: 0.7; transform-origin: left; transform: scaleX(0); }

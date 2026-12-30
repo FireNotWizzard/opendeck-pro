@@ -136,6 +136,8 @@ pub enum Request {
         #[serde(default)]
         online: bool,
     },
+    /// Relit les dossiers surveillés et repère les fichiers disparus.
+    Refresh,
     /// Dossiers et fichiers audio d'un emplacement ; sans chemin, les points de départ utiles.
     Browse {
         path: Option<PathBuf>,
@@ -653,6 +655,7 @@ impl App {
                 ok(self.lib.tracks_by_ids(&ids.into_iter().take(2_000).collect::<Vec<_>>()).map_err(text)?)
             }
             R::Lyrics { id, online } => ok(self.lyrics(id, online)?),
+            R::Refresh => self.refresh().and(unit),
             R::Browse { path } => ok(self.browse(path.as_deref())?),
             R::Track { id } => ok(self.lib.track(id).map_err(text)?),
             R::TrackDetails { id } => {
@@ -1170,7 +1173,9 @@ impl App {
                 }
             })
             .collect();
-        let p = write_tracklist(path, &rows, &s.name, f)?;
+        // Une soirée sans nom prend celui choisi pour le fichier.
+        let stem = path.file_stem().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        let p = write_tracklist(path, &rows, if s.name.is_empty() { &stem } else { &s.name }, f)?;
         Ok(json!({ "path": p, "tracks": rows.len() }))
     }
 

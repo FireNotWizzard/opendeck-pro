@@ -16,16 +16,15 @@ export async function removeTracks(ids: number[]): Promise<void> {
   if (ok) await run({ op: 'tracksRemove', ids });
 }
 
+/** Crée une playlist déjà nommée et la remplit. */
+export async function makeCrate(name: string, parent: number | null, tracks: number[]): Promise<void> {
+  const id = await call<number>({ op: 'crateCreate', name, parent, rules: null });
+  if (tracks.length) await call({ op: 'crateAdd', id, tracks });
+}
+
 export async function newCrate(parent: number | null, tracks: number[] = []): Promise<void> {
   const name = await prompt(tr('Nouvelle playlist', 'New playlist'), '', { placeholder: tr('Nom', 'Name'), ok: tr('Créer', 'Create') });
-  if (!name?.trim()) return;
-  try {
-    const c = await call<Crate | number>({ op: 'crateCreate', name, parent, rules: null });
-    const id = typeof c === 'number' ? c : c.id;
-    if (tracks.length) await call({ op: 'crateAdd', id, tracks });
-  } catch (e) {
-    fail(e);
-  }
+  if (name?.trim()) await makeCrate(name, parent, tracks).catch(fail);
 }
 
 export function trackMenu(tracks: Track[], crates: Crate[], inCrate: Crate | null, edit: (t: Track[]) => void): MenuItem[] {

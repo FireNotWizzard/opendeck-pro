@@ -1,14 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
 import { CDG_H, CDG_W, Cdg } from '../lib/cdg';
 import { engineState, headOf } from '../lib/engine';
+import { clamp } from '../lib/format';
 import { useCanvasSize, useFrame } from '../lib/hooks';
 import { setLang, tr } from '../lib/i18n';
-import { setPrefs, usePrefs, type Prefs } from '../lib/prefs';
+import { lineAt, useLyrics } from '../lib/lyrics';
+import { prefs, setPrefs, usePrefs, type Prefs } from '../lib/prefs';
 import { useApp } from '../lib/store';
 import { blob } from '../lib/transport';
 import type { DeckState, EngineState } from '../lib/types';
 import { hexRgb, levelsAt, type Rgb, type Wave } from '../lib/waveform';
-import { Seg } from '../ui/controls';
+import { Btn, Seg } from '../ui/controls';
 import { useWave } from './Waves';
 
 type Scene = Prefs['visual'];
@@ -191,6 +193,31 @@ function LyricsLayer({ d, weight }: { d: number; weight: React.RefObject<number[
   return <canvas ref={ref} className="vis-lyrics" width={CDG_W} height={CDG_H} />;
 }
 
+/** Paroles en grand : la ligne chantée au centre, la précédente et la suivante autour. */
+function Karaoke({ d, id }: { d: number; id: number }) {
+  const { lyrics } = useLyrics(id);
+  const [at, setAt] = useState(-1);
+  const bar = useRef<HTMLElement>(null);
+  const lines = lyrics?.synced ? lyrics.lines : [];
+  useFrame(() => {
+    const head = headOf(d);
+    const n = lineAt(lines, head);
+    if (n !== at) setAt(n);
+    // Une barre avance jusqu'à la ligne suivante : on sait quand reprendre après un passage instrumental.
+    const [a, b] = [lines[n]?.t ?? 0, lines[n + 1]?.t ?? null];
+    if (bar.current) bar.current.style.transform = `scaleX(${b === null || b - a < 0.1 ? 0 : clamp((head - a) / (b - a), 0, 1)})`;
+  });
+  if (!lines.length) return null;
+  return (
+    <div className="karaoke" data-testid="karaoke">
+      <p>{lines[at - 1]?.text}</p>
+      <p className="now" key={at}>{lines[at]?.text || '♪'}</p>
+      <i ref={bar} />
+      <p>{lines[at + 1]?.text}</p>
+    </div>
+  );
+}
+
 const HIST = 128;
 
 /** Fenêtre des visuels : à glisser sur un second écran ou un projecteur. */
@@ -198,6 +225,7 @@ export function Visuals() {
   const lang = useApp((a) => a.settings.lang);
   setLang(lang);
   const scene = usePrefs((s) => s.visual);
+  const karaoke = usePrefs((s) => s.karaoke);
   const colors = usePrefs((s) => s.colors);
   const decks = useApp((a) => a.decks);
   const waves: (Wave | null)[] = [
@@ -265,6 +293,7 @@ export function Visuals() {
     const key = (e: KeyboardEvent) => {
       const n = SCENES()[Number(e.key) - 1];
       if (n) setPrefs({ visual: n.v });
+      if (e.key === 'p') setPrefs({ karaoke: !prefs().karaoke });
       if (e.key === 'f' || e.key === 'F11') {
         e.preventDefault();
         void (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => undefined);
@@ -287,9 +316,10 @@ export function Visuals() {
       }} />
       {decks.map((d, i) => (d.hasVideo ? <VideoLayer key={`v${i}-${d.loadId}`} d={i} weight={weight} /> : null))}
       {decks.map((d, i) => (d.hasLyrics ? <LyricsLayer key={`l${i}-${d.loadId}`} d={i} weight={weight} /> : null))}
+      {karaoke && t && !decks[lead]?.hasLyrics && <Karaoke key={t.id} d={lead} id={t.id} />}
       {error && <p className="vis-error">{error}</p>}
       {t && !decks[lead]?.hasLyrics && <div className="vis-title" key={t.id}><b>{t.title}</b><span>{t.artist}</span></div>}
-      <div className="vis-bar"><Seg<Scene> label={tr('Scène', 'Scene')} value={scene} options={SCENES()} onChange={(visual) => setPrefs({ visual })} /><small>{tr('F : plein écran. 1 à 4 : scène.', 'F: full screen. 1 to 4: scene.')}</small></div>
+      <div className="vis-bar"><Seg<Scene> label={tr('Scène', 'Scene')} value={scene} options={SCENES()} onChange={(visual) => setPrefs({ visual })} /><Btn small on={karaoke} onClick={() => setPrefs({ karaoke: !karaoke })}>{tr('Paroles', 'Lyrics')}</Btn><small>{tr('F : plein écran. 1 à 4 : scène. P : paroles.', 'F: full screen. 1 to 4: scene. P: lyrics.')}</small></div>
     </div>
   );
 }

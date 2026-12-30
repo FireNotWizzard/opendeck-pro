@@ -546,6 +546,7 @@ export interface Settings {
     tempo: { minBpm: number; maxBpm: number; flexible: boolean };
     backups: number;
     sessions: number;
+    lyricsOnline: boolean;
   };
   stems: {
     model: string;
@@ -562,6 +563,7 @@ export interface Settings {
     style: TransitionStyle;
     beats: number;
     endless: boolean;
+    repeat: boolean;
     restoreTempo: boolean;
     weights: Weights;
   };
@@ -714,6 +716,30 @@ export interface Parts {
   genre: number;
   mood: number;
   vocal: number;
+}
+export interface LyricLine {
+  /** Seconde ; absente quand les paroles ne sont pas synchronisées. */
+  t: number | null;
+  text: string;
+}
+export interface Lyrics {
+  source: '' | 'file' | 'tags' | 'online';
+  synced: boolean;
+  lines: LyricLine[];
+}
+export interface FolderEntry {
+  name: string;
+  path: string;
+  /** Morceau déjà dans la bibliothèque. */
+  track: number | null;
+  size: number;
+}
+export interface FolderView {
+  path: string | null;
+  parent: string | null;
+  dirs: FolderEntry[];
+  files: FolderEntry[];
+  cut: boolean;
 }
 export interface Suggestion {
   track: Track;

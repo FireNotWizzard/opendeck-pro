@@ -80,15 +80,15 @@ test('recherche par critères, albums, corrections annulables', async ({ app, se
   const all = (await server.tracks()).length;
   await app.getByRole('searchbox', { name: 'Rechercher' }).fill('bpm:>130');
   await expect(row(app, 'Verre pilé')).toBeVisible();
-  await expect(count).toContainText('1 morceaux');
+  await expect(count).toContainText('1 titre ');
   await app.getByRole('button', { name: 'Effacer' }).click();
 
   await app.getByRole('treeitem', { name: 'Albums' }).click();
   await app.getByRole('button', { name: /^Sous-sol/ }).click();
   await expect(row(app, 'Ligne 13')).toBeVisible();
-  await expect(count).toContainText('1 morceaux');
+  await expect(count).toContainText('1 titre ');
   await app.getByRole('treeitem', { name: 'Toute la musique' }).click();
-  await expect(count).toContainText(`${all} morceaux`);
+  await expect(count).toContainText(`${all} titres`);
 
   const t = (await server.tracks('Orage')).find((x) => x.title === 'Orage sec');
   await server.call('trackUpdate', { id: t?.id, patch: { title: 'Orage sec (Official Video)' } });

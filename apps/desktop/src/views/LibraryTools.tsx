@@ -1,12 +1,14 @@
 import { useState } from 'react';
 import { bytes, dateTime, fileName, time } from '../lib/format';
+import { startDrag } from '../lib/drag';
 import { useAsync } from '../lib/hooks';
 import { num, tr } from '../lib/i18n';
 import { closeModal, fail, pick, pickSave, toast } from '../lib/overlay';
-import { job, patchSettings, useSettings } from '../lib/store';
+import { freeDeck, job, load, patchSettings, useSettings, useStore } from '../lib/store';
+import { makeCrate } from '../lib/trackMenu';
 import { call } from '../lib/transport';
 import type { Crate, Found, Page, Software, Track } from '../lib/types';
-import { Btn, Empty, Field, Row, Select } from '../ui/controls';
+import { Btn, cx, Empty, Field, Row, Select } from '../ui/controls';
 import { Modal } from '../ui/overlays';
 
 const failures = (f: [string, string][]) => f.length > 0 && (
@@ -278,7 +280,7 @@ export function ExportCrate({ crate, all }: { crate: Crate | null; all: Crate[] 
   );
 }
 
-interface Session {
+export interface Session {
   id: number;
   name: string;
   startedAt: number;
@@ -291,41 +293,64 @@ interface Play {
   deck: number;
   playedAt: number;
 }
-export function HistoryView() {
-  const [sessions] = useAsync(() => call<Session[]>({ op: 'sessions' }), []);
-  const [open, setOpen] = useState<number | null>(null);
-  const id = open ?? sessions?.find((s) => s.plays > 0)?.id ?? null;
-  const [plays] = useAsync(() => (id === null ? Promise.resolve([]) : call<Play[]>({ op: 'sessionPlays', id })), [id]);
-  const s = sessions?.find((x) => x.id === id);
+
+/** Une soirée sans nom porte celui de sa date. */
+export const sessionName = (s: Session) => s.name || tr(`Set du ${dateTime(s.startedAt)}`, `Set of ${dateTime(s.startedAt)}`);
+
+/** Soirées où un morceau au moins a été joué, de la plus récente à la plus ancienne. */
+export function useSessions(): Session[] | null {
+  const version = useStore((s) => s.library);
+  const [v] = useAsync(() => call<Session[]>({ op: 'sessions' }), [version]);
+  return v && v.filter((s) => s.plays > 0);
+}
+
+/** Ce qui a été joué pendant une soirée, à exporter ou à transformer en playlist. */
+export function SessionPlays({ session: s }: { session: Session | undefined }) {
+  const id = s?.id ?? null;
+  const [plays] = useAsync(() => (id === null ? Promise.resolve([]) : call<Play[]>({ op: 'sessionPlays', id })), [id, s?.plays]);
   const save = async (format: string, ext: string) => {
-    const path = await pickSave(tr('Exporter la tracklist', 'Export tracklist'), `${(s?.name ?? 'session').replace(/[\\/:]/g, '-')}.${ext}`, ext);
+    const path = await pickSave(tr('Exporter la tracklist', 'Export tracklist'), `${(s ? sessionName(s) : 'session').replace(/[\\/:]/g, '-')}.${ext}`, ext);
     if (path && id !== null) call<{ path: string }>({ op: 'sessionExport', id, path, format }).then((r) => toast('success', r.path)).catch(fail);
   };
   const toCrate = async () => {
     const tracks = [...new Set((plays ?? []).map((p) => p.trackId).filter((x): x is number => x !== null))];
     try {
-      const c = await call<number>({ op: 'crateCreate', name: s?.name ?? 'Session', parent: null, rules: null });
-      await call({ op: 'crateAdd', id: c, tracks });
+      await makeCrate(s ? sessionName(s) : 'Session', null, tracks);
       toast('success', tr('Playlist créée depuis la session', 'Playlist created from session'));
     } catch (e) {
       fail(e);
     }
   };
+  if (!plays?.length) return <Empty title={tr('Aucune lecture enregistrée', 'No plays recorded')}><p>{tr('Un morceau entre dans l’historique après une vraie lecture, pas une simple écoute au casque.', 'A track enters history once it is really played, not just previewed.')}</p></Empty>;
+  return (
+    <>
+      <div className="line wrap">
+        <Btn small onClick={() => void save('txt', 'txt')}>{tr('Texte', 'Text')}</Btn><Btn small onClick={() => void save('markdown', 'md')}>Markdown</Btn><Btn small onClick={() => void save('csv', 'csv')}>CSV</Btn><Btn small onClick={() => void save('json', 'json')}>JSON</Btn>
+        <span className="grow" /><Btn small onClick={() => void toCrate()}>{tr('En faire une playlist', 'Turn into playlist')}</Btn>
+      </div>
+      <ol className="plays">
+        {plays.map((p, i) => (
+          <li key={i} className={cx(p.trackId === null && 'gone')} onDoubleClick={() => p.trackId !== null && void load(freeDeck(), p.trackId)} onPointerDown={(e) => {
+            const track = p.trackId;
+            if (track !== null) startDrag(e, () => ({ kind: 'tracks', ids: [track], from: null }), () => p.title);
+          }}>
+            <time>{time(p.playedAt - (plays[0]?.playedAt ?? 0))}</time><span className="grow">{p.artist && `${p.artist} · `}{p.title}</span><small>Deck {p.deck + 1}</small>
+          </li>
+        ))}
+      </ol>
+    </>
+  );
+}
+
+export function HistoryView() {
+  const sessions = useSessions();
+  const [open, setOpen] = useState<number | null>(null);
+  const s = sessions?.find((x) => x.id === open) ?? sessions?.[0];
   return (
     <Modal title={tr('Historique des sessions', 'Session history')} wide>
       <div className="split">
-        <div className="split-list">{sessions?.filter((x) => x.plays > 0).map((x) => <button type="button" key={x.id} className={x.id === id ? 'on' : ''} onClick={() => setOpen(x.id)}><b>{x.name}</b><small>{dateTime(x.startedAt)} · {x.plays}</small></button>)}</div>
-        <div className="split-main">
-          {!plays?.length ? <Empty title={tr('Aucune lecture enregistrée', 'No plays recorded')}><p>{tr('Un morceau entre dans l’historique après une vraie lecture, pas une simple écoute au casque.', 'A track enters history once it is really played, not just previewed.')}</p></Empty> : (
-            <>
-              <div className="line wrap">
-                <Btn small onClick={() => void save('txt', 'txt')}>Texte</Btn><Btn small onClick={() => void save('markdown', 'md')}>Markdown</Btn><Btn small onClick={() => void save('csv', 'csv')}>CSV</Btn><Btn small onClick={() => void save('json', 'json')}>JSON</Btn>
-                <span className="grow" /><Btn small onClick={() => void toCrate()}>{tr('En faire une playlist', 'Turn into playlist')}</Btn>
-              </div>
-              <ol className="plays">{plays.map((p, i) => <li key={i}><time>{time(p.playedAt - (plays[0]?.playedAt ?? 0))}</time><span className="grow">{p.artist} · {p.title}</span><small>Deck {p.deck + 1}</small></li>)}</ol>
-            </>
-          )}
-        </div>
+        <div className="split-list">{sessions?.map((x) => <button type="button" key={x.id} className={x.id === s?.id ? 'on' : ''} onClick={() => setOpen(x.id)}><b>{sessionName(x)}</b><small>{x.name && `${dateTime(x.startedAt)} · `}{tr(`${x.plays} titres`, `${x.plays} tracks`)}</small></button>)}</div>
+        <div className="split-main"><SessionPlays session={s} /></div>
       </div>
     </Modal>
   );

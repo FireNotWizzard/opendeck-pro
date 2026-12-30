@@ -1,0 +1,81 @@
+/* --- Navigateur de l'écran Pro -------------------------------------------- */
+.rail { width: 44px; flex: none; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 0; border-right: 1px solid var(--line); overflow: hidden auto; scrollbar-width: none; }
+.rail .icon { width: 32px; height: auto; flex: 0 1 30px; min-height: 23px; }
+.rail .icon.off { opacity: 0.45; }
+.rail .icon b { font: 600 11.5px/1 var(--font); letter-spacing: -0.01em; }
+.rail hr { width: 20px; border: 0; border-top: 1px solid var(--line); margin: 4px 0; flex: none; }
+.rail .grow { min-height: 6px; }
+.state-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--key-2); box-shadow: inset 0 0 0 1.5px var(--dim); flex: none; }
+.state-dot.ok { background: var(--ok); box-shadow: none; }
+.state-dot.bad { background: var(--bad); box-shadow: none; }
+
+.pro-lib .tree { width: 200px; }
+.pro-lib .list-bar { padding-top: 8px; }
+.pro-lib .search { width: 300px; }
+.tree-tabs { display: flex; align-items: center; gap: 2px; padding: 8px 6px 6px 10px; }
+.tree-tabs > div { display: flex; gap: 2px; margin-right: auto; }
+.tree-tabs [role='tab'] { padding: 6px 8px; border-radius: var(--r-key); color: var(--dim); font-weight: 500; }
+.tree-tabs [role='tab']:hover { color: var(--text); }
+.tree-tabs [role='tab'].on { color: var(--text); background: var(--key); }
+.tree-tabs .icon { width: 26px; height: 28px; }
+.crate .grow small { display: block; }
+.account { display: flex; align-items: center; gap: 8px; padding: 7px 14px; border-top: 1px solid var(--line); text-align: left; color: var(--soft); font-size: 12px; }
+.account:hover { background: var(--panel-2); color: var(--text); }
+.account .grow { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.account svg { color: var(--dim); }
+
+.session { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 6px; padding: 2px 14px 10px; overflow: hidden; }
+.session .plays { flex: 1; min-height: 0; max-height: none; overflow: auto; }
+.plays li.gone { color: var(--dim); }
+
+.explorer { flex: 1; min-height: 0; overflow: auto; padding: 0 8px 10px; }
+.explorer[aria-busy='true'] { opacity: 0.6; }
+.explorer header { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 8px; padding: 2px 0 6px; background: var(--panel); }
+.explorer header b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; unicode-bidi: plaintext; }
+.folder-row { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 32px; padding: 3px 10px; border-radius: var(--r-key); text-align: left; color: var(--soft); cursor: pointer; }
+.folder-row:hover { background: var(--panel-2); color: var(--text); }
+.folder-row.on { background: var(--key); color: var(--text); }
+.folder-row svg { color: var(--dim); flex: none; }
+.folder-row .grow { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.folder-row .btn { min-width: 28px; opacity: 0; }
+.folder-row:hover .btn, .folder-row .btn:focus-visible { opacity: 1; }
+
+/* Panneau de droite */
+.side-panel { width: 312px; flex: none; display: flex; flex-direction: column; min-height: 0; border-left: 1px solid var(--line); }
+.side-panel > nav { display: flex; padding: 8px 8px 2px; gap: 1px; flex: none; }
+.side-panel > nav button { flex: 1 1 auto; padding: 6px 4px; border-radius: var(--r-key); color: var(--dim); font-weight: 500; font-size: 12px; }
+.side-panel > nav button:hover { color: var(--text); }
+.side-panel > nav button.on { color: var(--text); background: var(--key); }
+.queue-box { display: flex; flex-direction: column; gap: 6px; min-height: 0; }
+.side-panel > .queue-box { flex: 1; padding: 6px 10px 8px; }
+.queue-box > header { display: flex; align-items: center; gap: 6px; min-height: 28px; }
+.queue-box > header b.grow { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.queue-box > header small.grow { text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.queue-opts .select { flex: 1 1 0; min-width: 0; }
+.queue-title { display: flex; align-items: center; gap: 6px; min-height: 26px; }
+.queue-title b { font-weight: 600; }
+.queue-row > small:first-child { min-width: 14px; text-align: right; }
+.queue-row .thumb { width: 28px; }
+.queue-bpm { text-align: right; min-width: 40px; }
+.queue-bpm small { display: block; }
+.side-panel .queue-row, .side-panel .sug { padding: 4px 4px; gap: 7px; }
+.side-panel .sug > .icon { display: none; }
+.side-panel .sug:hover > .icon { display: inline-grid; }
+.side-panel .sug:hover .sug-bpm { display: none; }
+.side-panel .radar { height: 128px; flex: none; align-self: center; }
+.side-foot { flex: none; text-align: right; }
+.side-info { flex: 1; min-height: 0; overflow: auto; padding: 8px 12px 12px; }
+.side-info .editor > label:not(.switch) { grid-template-columns: 78px 1fr; }
+.side-info .cover { width: 84px; height: 84px; }
+.queue-box > footer { display: flex; align-items: center; gap: 8px; justify-content: space-between; flex: none; padding-top: 4px; }
+
+.lyrics { position: relative; flex: 1; min-height: 0; overflow: auto; list-style: none; padding: 4px 0 40%; scrollbar-width: thin; }
+.lyrics li { padding: 4px 8px; border-radius: 6px; color: var(--soft); min-height: 24px; text-wrap: balance; }
+.lyrics.synced li { color: var(--dim); font-size: 14px; cursor: pointer; transition: color 0.2s; }
+.lyrics.synced li:hover { background: var(--panel-2); color: var(--text); }
+.lyrics.synced li.on { color: var(--text); font-weight: 600; }
+.wave-lyric { position: absolute; left: 50%; bottom: 9px; transform: translateX(-50%); max-width: 80%; padding: 3px 10px; border-radius: 6px; background: rgb(8 9 11 / 0.74); color: #fff; font: 500 13px/1.3 var(--font); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
+.wave-lyric:empty { display: none; }
+
+@media (max-width: 1340px) { .side-panel { width: 286px; } .pro-lib .tree { width: 176px; } .pro-lib .search { width: 220px; } }
+@media (max-width: 1160px) { .pro-lib .tree { width: 150px; } .side-panel { width: 262px; } .side-panel > nav button { font-size: 11px; padding: 6px 2px; } }

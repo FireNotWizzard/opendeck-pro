@@ -1,4 +1,4 @@
-import { AudioLines, ChevronDown, ChevronRight, CircleHelp, Clock, Disc3, FileQuestion, Folder, FolderPlus, HeartPulse, ListMusic, Pause, Play, Search, Radio, ShoppingBag, SlidersHorizontal, Sparkles, Star, Wand2, Wrench, X, type LucideIcon } from 'lucide-react';
+import { AudioLines, ChevronDown, ChevronRight, CircleHelp, Clock, Disc3, FileQuestion, Folder, FolderPlus, HeartPulse, FolderSearch, ListMusic, PanelRight, Pause, Play, Search, Radio, ShoppingBag, SlidersHorizontal, Sparkles, Star, Wand2, Wrench, X, type LucideIcon } from 'lucide-react';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { importFiles } from '../lib/actions';
 import { name as camName, parse } from '../lib/camelot';
@@ -18,7 +18,9 @@ import { Btn, cx, Empty } from '../ui/controls';
 import { KeyChip } from './Deck';
 import { SmartCrate } from './SmartCrate';
 import { Albums, HealthView, MiniWave, SearchHelp, Thumb, type HealthId } from './LibraryViews';
-import { DuplicatesView, ExportCrate, HistoryView, ImportCollection, OrganizeView, RelocateView } from './LibraryTools';
+import { DuplicatesView, ExportCrate, HistoryView, ImportCollection, OrganizeView, RelocateView, SessionPlays, useSessions } from './LibraryTools';
+import { Accounts, Explorer, Rail, SessionList, TreeTabs } from './Browser';
+import { SidePanel } from './Side';
 import { SOURCE_ICONS, SourcesHub, SourceView, WantedView } from './Sources';
 import { TrackEditor } from './TrackEditor';
 
@@ -30,7 +32,8 @@ interface Column {
   width: string;
   sort?: SortKey;
   num?: boolean;
-  cell: (t: Track) => React.ReactNode;
+  /** `i` : rang du morceau dans la liste affichée. */
+  cell: (t: Track, i: number) => React.ReactNode;
 }
 const Bar = ({ v, max }: { v: number | null; max: number }) => (v === null ? null : <span className="bar" title={`${v} / ${max}`}><i style={{ width: `${clamp(v / max, 0, 1) * 100}%` }} /></span>);
 
@@ -51,10 +54,18 @@ function Stars({ t }: { t: Track }) {
   );
 }
 
+/** Prêt à mixer, encore à analyser, ou introuvable sur le disque. */
+function State({ t }: { t: Track }) {
+  const [tone, text] = t.missing ? ['bad', tr('Fichier introuvable', 'File not found')] : t.analyzed ? ['ok', tr('Analysé, prêt à mixer', 'Analyzed, ready to mix')] : ['', tr('Pas encore analysé', 'Not analyzed yet')];
+  return <i className={cx('state-dot', tone)} role="img" aria-label={text} title={text} />;
+}
+
 export const COLUMNS = (): Column[] => [
+  { id: 'no', label: '#', width: '34px', num: true, cell: (_, i) => i + 1 },
+  { id: 'state', label: tr('État', 'Status'), width: '30px', cell: (t) => <State t={t} /> },
   { id: 'title', label: tr('Titre', 'Title'), width: 'minmax(120px,3fr)', sort: 'title', cell: (t) => t.title },
   { id: 'artist', label: tr('Artiste', 'Artist'), width: 'minmax(90px,2fr)', sort: 'artist', cell: (t) => t.artist },
-  { id: 'wave', label: tr('Forme d’onde', 'Waveform'), width: 'minmax(60px,1.5fr)', cell: (t) => <MiniWave t={t} /> },
+  { id: 'wave', label: tr('Onde', 'Wave'), width: 'minmax(60px,1.5fr)', cell: (t) => <MiniWave t={t} /> },
   { id: 'bpm', label: 'BPM', width: '52px', sort: 'bpm', num: true, cell: (t) => bpm(t.bpm) },
   { id: 'key', label: tr('Tonalité', 'Key'), width: '58px', sort: 'key', cell: (t) => (t.camelot ? <KeyChip camelot={t.camelot} /> : '') },
   { id: 'energy', label: tr('Énergie', 'Energy'), width: '58px', sort: 'energy', cell: (t) => <Bar v={t.energy} max={10} /> },
@@ -119,7 +130,7 @@ const range = (field: string, [a, b]: [string, string]): Rule[] => {
 
 const trackOn = (d: number) => useStore.getState().app?.decks[d]?.track;
 
-type Place = { kind: 'all' } | { kind: 'albums' } | { kind: 'sources' } | { kind: 'source'; id: SourceId } | { kind: 'wanted' } | { kind: 'album'; name: string } | { kind: 'crate'; id: number } | { kind: 'virtual'; id: string };
+export type Place = { kind: 'all' } | { kind: 'albums' } | { kind: 'sources' } | { kind: 'source'; id: SourceId } | { kind: 'wanted' } | { kind: 'album'; name: string } | { kind: 'crate'; id: number } | { kind: 'virtual'; id: string } | { kind: 'folder'; path: string | null } | { kind: 'session'; id: number };
 
 export function useCrates(): Crate[] {
   const n = useStore((s) => s.library);
@@ -216,20 +227,25 @@ const Row = memo(function Row({ t, cols, grid, selected, deckNo, now, onDown, on
           }}>{now ? <Pause size={12} fill="currentColor" strokeWidth={0} /> : <Play size={12} fill="currentColor" strokeWidth={0} />}</button>
         </span>
       </span>
-      {cols.map((c) => <span key={c.id} className={cx('td', c.id === 'title' && 'title', c.num && 'num')} role="cell">{c.cell(t)}</span>)}
+      {cols.map((c) => <span key={c.id} className={cx('td', c.id === 'title' && 'title', c.num && 'num')} role="cell">{c.cell(t, index)}</span>)}
     </div>
   );
 });
 
-export function Library({ prep }: { prep?: boolean }) {
+export function Library({ prep, pro }: { prep?: boolean; pro?: boolean }) {
   const crates = useCrates();
   const version = useStore((s) => s.library);
   const [place, setPlace] = useState<Place>({ kind: 'all' });
   const [text, setText] = useState('');
   const ROW = usePrefs((s) => s.dense) ? 26 : 34;
-  const ready = useSources().filter((s) => s.ready).map((s) => s.id);
+  const sources = useSources();
+  const ready = sources.filter((s) => s.ready).map((s) => s.id);
+  const sessions = useSessions();
+  const treeOpen = usePrefs((s) => s.treeOpen);
+  const treeTab = usePrefs((s) => s.treeTab);
+  const sideOpen = usePrefs((s) => s.sideOpen);
   // Contenu venu d'ailleurs : la liste locale reste en place derrière, sans réagir aux commandes.
-  const online = place.kind === 'sources' || place.kind === 'source' || place.kind === 'wanted';
+  const online = place.kind === 'sources' || place.kind === 'source' || place.kind === 'wanted' || place.kind === 'folder' || place.kind === 'session';
   const [filters, setFilters] = useState<Filters>(NONE);
   const [showFilters, setShowFilters] = useState(false);
   const sort = usePrefs((s) => s.sort);
@@ -474,31 +490,38 @@ export function Library({ prep }: { prep?: boolean }) {
     { label: tr('Historique des sessions…', 'Session history…'), run: () => openModal('history', <HistoryView />) },
   ];
 
+  const history = pro && treeTab === 'history';
   return (
-    <section className={cx('library', prep && 'prep')} style={{ '--row': `${ROW}px` } as React.CSSProperties} aria-label={tr('Bibliothèque', 'Library')} data-files="library">
-      <aside className={cx('tree', pane === 'tree' && 'active')}>
-        <div className="tree-list" role="tree">
+    <section className={cx('library', prep && 'prep', pro && 'pro-lib')} style={{ '--row': `${ROW}px` } as React.CSSProperties} aria-label={tr('Bibliothèque', 'Library')} data-files="library">
+      {pro && <Rail place={place} go={go} sources={sources} />}
+      {(!pro || treeOpen) && <aside className={cx('tree', pane === 'tree' && 'active')}>
+        {pro && <TreeTabs />}
+        {history ? <div className="tree-list" role="tree"><SessionList sessions={sessions ?? []} place={place} go={go} /></div> : <div className="tree-list" role="tree">
           <Fixed to={{ kind: 'all' }} icon={AudioLines} label={tr('Toute la musique', 'All music')} place={place} go={go} />
           <Fixed to={{ kind: 'albums' }} icon={Disc3} label="Albums" place={place} go={go} />
           {VIRTUAL().map((v) => <Fixed key={v.id} to={{ kind: 'virtual', id: v.id }} icon={v.icon} label={v.label} place={place} go={go} />)}
-          <h3>Sources</h3>
-          <Fixed to={{ kind: 'sources' }} icon={Radio} label={tr('Toutes les sources', 'All sources')} place={place} go={go} />
-          {ready.map((id) => <Fixed key={id} to={{ kind: 'source', id }} icon={SOURCE_ICONS[id]} label={sourceName(id)} place={place} go={go} />)}
-          <Fixed to={{ kind: 'wanted' }} icon={ShoppingBag} label={tr('Liste d’achats', 'Wanted list')} place={place} go={go} />
+          {!pro && <>
+            <h3>Sources</h3>
+            <Fixed to={{ kind: 'sources' }} icon={Radio} label={tr('Toutes les sources', 'All sources')} place={place} go={go} />
+            {ready.map((id) => <Fixed key={id} to={{ kind: 'source', id }} icon={SOURCE_ICONS[id]} label={sourceName(id)} place={place} go={go} />)}
+            <Fixed to={{ kind: 'wanted' }} icon={ShoppingBag} label={tr('Liste d’achats', 'Wanted list')} place={place} go={go} />
+            <Fixed to={{ kind: 'folder', path: null }} icon={FolderSearch} label={tr('Dossiers de l’ordinateur', 'Computer folders')} place={place} go={go} />
+          </>}
           <h3>Playlists</h3>
           {crates.filter((c) => c.parentId === null).map((c) => <CrateRow key={c.id} c={c} all={crates} depth={0} place={place} go={go} />)}
           {!crates.length && <p className="hint">{tr('Créez une playlist ou une playlist intelligente ci-dessous.', 'Create a playlist or a smart playlist below.')}</p>}
-        </div>
-        <div className="tree-foot">
+        </div>}
+        {pro && <Accounts sources={sources} go={(id) => go({ kind: 'source', id })} />}
+        {!history && <div className="tree-foot">
           <Btn small onClick={() => void newCrate(null)}><FolderPlus size={13} /> Playlist</Btn>
           <Btn small data-testid="new-smart" onClick={() => openModal('smart', <SmartCrate crate={null} parent={null} />)}><Wand2 size={12} /> {tr('Intelligente', 'Smart')}</Btn>
-        </div>
-      </aside>
+        </div>}
+      </aside>}
       <div className="list">
         <div className="list-bar">
           <label className="search">
             <Search size={14} />
-            <input data-search type="search" value={text} placeholder={place.kind === 'source' ? tr(`Chercher dans ${sourceName(place.id)}`, `Search ${sourceName(place.id)}`) : place.kind === 'wanted' ? tr('Chercher un titre', 'Find a track') : place.kind === 'albums' ? tr('Chercher un album', 'Find an album') : tr('Titre, artiste, bpm:120-126, clé:~8A', 'Title, artist, bpm:120-126, key:~8A')} aria-label={tr('Rechercher', 'Search')} onChange={(e) => {
+            <input data-search type="search" value={text} placeholder={place.kind === 'source' ? tr(`Chercher dans ${sourceName(place.id)}`, `Search ${sourceName(place.id)}`) : place.kind === 'wanted' ? tr('Chercher un titre', 'Find a track') : place.kind === 'albums' ? tr('Chercher un album', 'Find an album') : place.kind === 'folder' ? tr('Filtrer ce dossier', 'Filter this folder') : tr('Titre, artiste, bpm:120-126, clé:~8A', 'Title, artist, bpm:120-126, key:~8A')} aria-label={tr('Rechercher', 'Search')} onChange={(e) => {
               setText(e.target.value);
               // Le hub n'a rien à chercher : on retrouve toute la musique.
               if (place.kind === 'sources') go({ kind: 'all' });
@@ -526,8 +549,9 @@ export function Library({ prep }: { prep?: boolean }) {
           }}><Sparkles size={12} /> {tr('Compatible', 'Match')}</Btn></>}
           <span className="grow" />
           <button type="button" className="icon" aria-label={tr('Santé de la bibliothèque', 'Library health')} title={tr('Santé de la bibliothèque', 'Library health')} onClick={health}><HeartPulse size={15} /></button>
-          {songs && <span className="count" data-testid="track-count">{tr(`${num(data.total)} morceaux`, `${num(data.total)} tracks`)}{data.secs > 0 && `, ${duration(data.secs)}`}</span>}
+          {songs && <span className="count" data-testid="track-count">{tr(`${num(data.total)} titre${data.total > 1 ? 's' : ''}`, `${num(data.total)} track${data.total === 1 ? '' : 's'}`)}{data.secs > 0 && ` · ${duration(data.secs)}`}</span>}
           <Btn small data-testid="library-tools" onClick={(e) => menuUnder(e.currentTarget, tools())}><Wrench size={12} /> {tr('Outils', 'Tools')} <ChevronDown size={11} /></Btn>
+          {pro && <button type="button" className={cx('icon', sideOpen && 'on')} aria-pressed={sideOpen} aria-label={tr('Panneau Automix, infos et paroles', 'Automix, info and lyrics panel')} title={tr('Panneau Automix, infos et paroles', 'Automix, info and lyrics panel')} onClick={() => setPrefs({ sideOpen: !sideOpen })}><PanelRight size={15} /></button>}
         </div>
         {place.kind === 'albums' && <Albums text={q} onOpen={(name) => {
           setText('');
@@ -536,6 +560,11 @@ export function Library({ prep }: { prep?: boolean }) {
         {place.kind === 'sources' && <SourcesHub onOpen={(id) => go(id === 'wanted' ? { kind: 'wanted' } : { kind: 'source', id })} />}
         {place.kind === 'source' && <SourceView key={place.id} id={place.id} text={slow} active={pane === 'list'} onHub={() => go({ kind: 'sources' })} />}
         {place.kind === 'wanted' && <WantedView text={text} />}
+        {place.kind === 'folder' && <Explorer path={place.path} text={text} go={(path) => {
+          setText('');
+          go({ kind: 'folder', path });
+        }} />}
+        {place.kind === 'session' && <div className="session"><SessionPlays session={sessions?.find((x) => x.id === place.id)} /></div>}
         {songs && showFilters && (
           <div className="filters">
             {([['bpm', 'BPM'], ['energy', tr('Énergie', 'Energy')]] as const).map(([k, l]) => (
@@ -591,6 +620,7 @@ export function Library({ prep }: { prep?: boolean }) {
           )}
         </div>
       </div>
+      {pro && sideOpen && <SidePanel crates={crates} />}
       {prep && <aside className="inspector">{selected.length ? <TrackEditor key={selected.map((t) => t.id).join()} tracks={selected} inline /> : <Empty title={tr('Aucun morceau choisi', 'No track selected')}><p>{tr('Sélectionnez un morceau pour corriger ses informations.', 'Select a track to edit its details.')}</p></Empty>}</aside>}
     </section>
   );

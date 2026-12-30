@@ -12,7 +12,7 @@ test('premier lancement : la musique s’ajoute depuis l’interface, tempos jus
     const welcome = page.getByRole('dialog', { name: 'Bienvenue dans OpenDeck Pro' });
     await welcome.getByRole('button', { name: /Ajouter ma musique/ }).click();
     await answer(page, join(s.dir, 'ma musique'));
-    await expect(page.getByTestId('track-count')).toContainText('3 morceaux', { timeout: 20_000 });
+    await expect(page.getByTestId('track-count')).toContainText('3 titres', { timeout: 20_000 });
     await s.analysed(3);
     for (const t of await s.tracks()) {
       const want = songs.find((x) => x.title === t.title)?.bpm ?? 0;
@@ -35,17 +35,17 @@ test('playlist intelligente créée à la souris', async ({ app, server }) => {
   await expect(m.getByTestId('rule-count')).toContainText(`${n} morceaux`);
   await m.getByRole('button', { name: 'Créer la playlist' }).click();
   await app.getByRole('treeitem', { name: /Rapides/ }).click();
-  await expect(app.getByTestId('track-count')).toContainText(`${n} morceaux`);
+  await expect(app.getByTestId('track-count')).toContainText(`${n} titres`);
 });
 
 test('recherche, note et annulation d’un filtre', async ({ app, server }) => {
   await app.getByRole('searchbox', { name: 'Rechercher' }).fill('nora');
-  await expect(app.getByTestId('track-count')).toContainText('2 morceaux');
+  await expect(app.getByTestId('track-count')).toContainText('2 titres');
   await row(app, 'Marée basse').getByRole('button', { name: '4', exact: true }).click();
   await expect.poll(async () => (await server.tracks('Marée'))[0]?.rating).toBe(4);
   await app.getByRole('button', { name: 'Effacer' }).click();
   // D'autres parcours ajoutent des morceaux au même moteur.
-  await expect(app.getByTestId('track-count')).toContainText(`${(await server.tracks()).length} morceaux`);
+  await expect(app.getByTestId('track-count')).toContainText(`${(await server.tracks()).length} titres`);
 });
 
 test('des métadonnées piégées restent du texte', async ({ app, server }) => {
@@ -56,7 +56,7 @@ test('des métadonnées piégées restent du texte', async ({ app, server }) => 
   await server.call('import', { paths: [join(dir, 'x.wav')] });
   await expect.poll(async () => (await server.tracks('DROP')).length).toBe(1);
   await app.getByRole('searchbox', { name: 'Rechercher' }).fill('DROP');
-  await expect(app.getByTestId('track-count')).toContainText('1 morceau');
+  await expect(app.getByTestId('track-count')).toContainText('1 titre ');
   await expect(app.getByRole('grid')).toContainText('<img src=x');
   await app.getByRole('grid').getByRole('row').first().click();
   await app.keyboard.press('Enter');

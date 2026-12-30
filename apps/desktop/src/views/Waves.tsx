@@ -6,6 +6,7 @@ import { clamp } from '../lib/format';
 import { beatAt, eachBeat, placeAt } from '../lib/grid';
 import { useCanvasSize, useFrame } from '../lib/hooks';
 import { num, tr } from '../lib/i18n';
+import { lineAt, useLyrics } from '../lib/lyrics';
 import { fail } from '../lib/overlay';
 import { prefs, usePrefs } from '../lib/prefs';
 import { load, run, useApp } from '../lib/store';
@@ -225,6 +226,7 @@ function WaveStrip({ d, grid }: { d: number; grid: boolean }) {
   const drop = useDrop<HTMLDivElement>((p) => p.kind === 'tracks', (p) => p.kind === 'tracks' && p.ids[0] !== undefined && void load(d, p.ids[0]));
   const style = useDeckStyle(d);
   const empty = !info?.track;
+  const strip = usePrefs((s) => s.lyricStrip);
   const pending = !empty && !wave;
   return (
     <div
@@ -267,10 +269,24 @@ function WaveStrip({ d, grid }: { d: number; grid: boolean }) {
       }} aria-label={tr(`Forme d’onde du deck ${d + 1}`, `Deck ${d + 1} waveform`)} role="img" />
       <span className="wave-tag"><b className="deck-no">{d + 1}</b>{!empty && <span ref={count} className="wave-count" title={tr('Phrase, mesure, temps', 'Phrase, bar, beat')} data-testid={`place-${d}`} />}</span>
       {grid && !empty && <div className="wave-grid" onPointerDown={(e) => e.stopPropagation()}><GridTools d={d} /></div>}
+      {strip && info?.track && <LyricLine d={d} id={info.track.id} />}
       {empty && <span className="wave-note">{tr('Glissez un morceau ici', 'Drop a track here')}</span>}
       {pending && !info.decoding && <span className="wave-note">{info.track?.analyzed ? tr('Lecture de la forme d’onde', 'Loading waveform') : tr('Analyse en cours', 'Analyzing')}</span>}
     </div>
   );
+}
+
+/** Ligne chantée en ce moment, posée au bas de l'onde. */
+function LyricLine({ d, id }: { d: number; id: number }) {
+  const { lyrics } = useLyrics(id);
+  const ref = useRef<HTMLSpanElement>(null);
+  useFrame(() => {
+    const el = ref.current;
+    if (!el) return;
+    const text = lyrics?.synced ? (lyrics.lines[lineAt(lyrics.lines, headOf(d))]?.text ?? '') : '';
+    if (el.textContent !== text) el.textContent = text;
+  });
+  return <span ref={ref} className="wave-lyric" data-testid={`lyric-${d}`} />;
 }
 
 /** Tempo tapé à l'oreille ; la grille le prend quand les appuis s'arrêtent. */

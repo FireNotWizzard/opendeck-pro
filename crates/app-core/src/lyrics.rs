@@ -6,6 +6,7 @@ use opendeck_library::paths::percent_encode_path;
 use opendeck_library::validate::clean_text;
 use serde::Serialize;
 use serde_json::Value;
+use sha2::{Digest, Sha256};
 
 use crate::sources::http;
 use crate::{App, Result, text};
@@ -123,7 +124,10 @@ impl App {
     pub fn lyrics(&self, id: i64, ask: bool) -> Result<Lyrics> {
         let t = self.lib.track(id).map_err(text)?;
         let path = Path::new(&t.path);
-        let kept = self.paths.lyrics().join(format!("{id}.lrc"));
+        // Un numéro de morceau peut resservir après une suppression : le nom vient du morceau lui-même.
+        let key = Sha256::digest(format!("{}\n{}\n{:.0}", t.artist, t.title, t.duration));
+        let name: String = key.iter().take(12).map(|b| format!("{b:02x}")).collect();
+        let kept = self.paths.lyrics().join(format!("{name}.lrc"));
         let own = beside(path).and_then(|p| read(&p)).map(|s| ("file", s));
         let found = own
             .or_else(|| opendeck_library::tags::lyrics(path).map(|s| ("tags", s)))

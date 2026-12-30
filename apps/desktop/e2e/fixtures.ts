@@ -89,7 +89,7 @@ export const test = base.extend<{ app: Page }, { server: Server }>({
       await expect.poll(async () => (await server.deck(d)).playing).toBe(false);
       await server.call('eject', { deck: d });
     }
-    await server.call('settings', { patch: { lang: 'fr', ui: { layout: 'two', dock: 'library', day: false, keys: [], padMode: ['cue', 'cue', 'cue', 'cue'], cueBank: [0, 0, 0, 0], tall: false } } });
+    await server.call('settings', { patch: { lang: 'fr', ui: { layout: 'two', dock: 'library', day: false, keys: [], padMode: ['cue', 'cue', 'cue', 'cue'], cueBank: [0, 0, 0, 0], tall: false, loopBeats: 4, jumpBeats: 4 } } });
     const errors: string[] = [];
     page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
     page.on('pageerror', (e) => errors.push(e.message));
@@ -98,7 +98,7 @@ export const test = base.extend<{ app: Page }, { server: Server }>({
       void d.dismiss();
     });
     await page.goto(server.url);
-    await expect(page.getByTestId('track-count')).toContainText('morceaux');
+    await expect(page.getByTestId('track-count')).toContainText('titres');
     await use(page);
     expect(errors).toEqual([]);
   },
