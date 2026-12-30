@@ -35,6 +35,23 @@ fn entry(p: &Path, name: Option<String>) -> Entry {
     Entry { name: name.unwrap_or_else(|| p.display().to_string()), path: p.display().to_string(), track: None, size: 0 }
 }
 
+/// Lettres des disques présents. Un disque réseau débranché met de longues secondes à répondre : il est laissé de côté.
+#[cfg(windows)]
+fn drives() -> Vec<char> {
+    use std::time::{Duration, Instant};
+    let (tx, rx) = std::sync::mpsc::channel();
+    for c in 'A'..='Z' {
+        let tx = tx.clone();
+        std::thread::spawn(move || Path::new(&format!("{c}:\\")).is_dir().then(|| tx.send(c)));
+    }
+    drop(tx);
+    let end = Instant::now() + Duration::from_millis(800);
+    let mut found: Vec<char> =
+        std::iter::from_fn(|| rx.recv_timeout(end.saturating_duration_since(Instant::now())).ok()).collect();
+    found.sort_unstable();
+    found
+}
+
 /// Points de départ : musique, téléchargements, bureau, dossier personnel, disques et clés USB.
 fn roots(music: &Path) -> Vec<Entry> {
     let mut v = vec![];
@@ -46,12 +63,7 @@ fn roots(music: &Path) -> Vec<Entry> {
         v.push(entry(music, None));
     }
     #[cfg(windows)]
-    for c in 'A'..='Z' {
-        let p = PathBuf::from(format!("{c}:\\"));
-        if p.is_dir() {
-            v.push(entry(&p, Some(format!("{c}:"))));
-        }
-    }
+    v.extend(drives().into_iter().map(|c| entry(Path::new(&format!("{c}:\\")), Some(format!("{c}:")))));
     #[cfg(not(windows))]
     {
         let user = std::env::var("USER").unwrap_or_default();

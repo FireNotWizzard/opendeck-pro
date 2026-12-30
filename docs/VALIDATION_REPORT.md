@@ -24,7 +24,7 @@ Machine de mesure : Linux, 4 cœurs, sans carte son ni carte graphique.
 |---|---|
 | Aucune allocation dans le rappel audio, C++ compris | 0 `malloc` ou `free` sur l'ensemble des fonctions (`realtime.rs`, qui vérifie aussi que la sonde les voit) |
 | Quatre decks étirés, douze effets | 10 % d'un cœur en moyenne |
-| Endurance de 25 minutes : 4 decks, effets, enregistrement et analyse ensemble | 0 coupure, mémoire +0,4 Mo, charge 18 %, crête 65 %, alors que des compilations occupaient la machine |
+| Endurance de 25 minutes, mesurée sur la 0.1.0, à refaire sur la 0.2.0 : 4 decks, effets, enregistrement et analyse ensemble | 0 coupure, mémoire +0,4 Mo, charge 18 %, crête 65 %, alors que des compilations occupaient la machine |
 | Boucles à l'échantillon près, sans clic | `loops_are_sample_accurate_and_click_free` |
 | Synchro : tempo, temps et mesure en un appui, temps tenus après un saut | `smart_sync_locks_tempo_and_phase_and_holds`, `synced_deck_stays_in_phase_after_any_jump`, `sync_shows_and_fixes_a_bar_offset` |
 | Le limiteur ne laisse rien dépasser | `never_exceeds_ceiling_even_on_brutal_input` |
