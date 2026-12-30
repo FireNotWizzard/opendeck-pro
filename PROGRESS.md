@@ -27,8 +27,13 @@
 - Reste à faire sur un vrai boîtier : voir `docs/VALIDATION_REPORT.md`.
 
 ## Séparation de stems (terminée)
-- Mode Lite sans modèle, MDX-Net et HTDemucs par ONNX Runtime téléchargé à la demande avec SHA-256, cache LRU, calcul
-  prioritaire autour de la tête de lecture.
+- SCNet, SCNet-large, Mel-RoFormer et MDX-Net, tous sous licence MIT, par ONNX Runtime téléchargé à la demande avec
+  SHA-256. Cache LRU, calcul prioritaire autour de la tête de lecture, qualité maximale pour les morceaux préparés.
+- Rééchantillonnage exact vers 44,1 kHz et retour, raccords en cosinus surélevé de 25 ou 50 % à poids normalisés, test
+  automatique : la somme des stems redonne le morceau.
+- Aucun repli silencieux : modèle et accélérateur réels toujours affichés, modèle absent annoncé, essai de vitesse à
+  l'installation.
+- Par deck : volume, égaliseur, coupure, solo et effets par stem, écoute A/B, StemSwap entre decks.
 
 ## Cœur applicatif (terminé)
 - `crates/app-core` relie tout : requêtes typées, événements, automix, suggestions, sampler, enregistrement,

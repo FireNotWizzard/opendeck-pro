@@ -55,9 +55,22 @@ renvoie. Le serveur est ensuite tué puis relancé : la lecture continue, et le 
 ### Analyse, stems et bibliothèque
 - Tempo, grille, tonalité (les 24) et structure retrouvés sur des morceaux de synthèse dont la réponse est connue. **La
   précision sur de la vraie musique n'est pas chiffrée** : aucun corpus libre annoté n'a été utilisé.
-- Stems : séparateur léger mesuré ; chaîne ONNX vérifiée avec de petits modèles fabriqués pour le test. **Les modèles
-  MDX-Net et HTDemucs n'ont jamais été téléchargés ni exécutés ici**, le réseau de la machine de mesure l'interdisant. Leurs
-  empreintes SHA-256 viennent des pages de leurs auteurs : si l'une est fausse, l'installation est refusée.
+- Stems : les cinq modèles du catalogue ont été téléchargés, leurs empreintes vérifiées, puis exécutés sur un processeur
+  virtuel à 4 cœurs, sur 24 secondes de musique de synthèse dont chaque partie est connue.
+
+  | Modèle | Vitesse, 4 cœurs | Somme des stems, écart au morceau | Batterie / basse retrouvées |
+  |---|---|---|---|
+  | SCNet-large (INT8) | 0,5 × la lecture | −75 dB | 30 / 38 dB |
+  | SCNet (INT8) | 2,0 × | −75 dB | 27 / 36 dB |
+  | Mel-RoFormer (FP16) | 0,3 × | −78 dB | voix et instrumental seuls |
+  | MDX-Net voix | 3,1 × | −78 dB | voix et instrumental seuls |
+  | MDX-Net 4 stems | 0,8 × | −75 dB | 21 / 24 dB |
+
+  Sur ces extraits, aucun décalage, aucune valeur invalide, aucune saturation ajoutée. La voix de synthèse n'a rien d'une
+  vraie voix : elle est retrouvée à 7 dB par MDX-Net, 6 dB par Mel-RoFormer et 2 dB par les SCNet, ce qui ne dit rien de
+  la qualité sur un chanteur. **Aucune mesure n'a été faite sur de la vraie musique, ni sur une carte graphique.**
+- Le parcours complet est joué avec MDX-Net et SCNet-large : téléchargement, empreinte, essai de vitesse, séparation sur un
+  deck, relecture depuis le cache. Sans modèle, un test vérifie que rien n'est séparé et que l'écran le dit.
 - Imports et exports rekordbox, Traktor, Serato et M3U relus après écriture, à partir de fichiers construits d'après les
   formats documentés, pas de collections réelles.
 - Imports VirtualDJ, Mixxx et Engine DJ lus dans des bases fabriquées d'après leurs structures publiées. **Aucune
@@ -123,8 +136,8 @@ Le DJ Console Mk2 a en plus un test guidé, avec un rapport à copier : [son gui
 | Deux cartes à la fois | Casque sur une autre carte | Pas de décalage au bout de 30 minutes |
 | Débranchement USB | Retirer la carte pendant la lecture | La lecture continue, le son revient en rebranchant |
 | Platines à timecode | Réglages, Vinyle timecode, Vérifier le signal | 1,00× à 33 tours |
-| MDX-Net et HTDemucs | Les installer, séparer un morceau | Voix et instruments nets |
-| CUDA, DirectML, CoreML | Choisir le moteur de calcul | Plus rapide que le processeur, sinon repli |
+| Modèles de stems sur de vrais morceaux | Vue Stems, télécharger, séparer, puis **A Original / B Somme** | Voix et instruments nets, aucune différence de niveau entre A et B |
+| CUDA, DirectML, CoreML | Installer un modèle, lire l'étiquette et la vitesse annoncée | L'accélérateur est nommé et plus rapide que le processeur, sinon « CPU » s'affiche |
 | Lumières Art-Net | Un boîtier sur le réseau local | Couleurs calées sur le tempo |
 | Windows, macOS | Installer le paquet, jouer dix minutes | |
 

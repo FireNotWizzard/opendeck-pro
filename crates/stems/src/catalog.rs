@@ -125,8 +125,8 @@ pub const CATALOG: &[ModelInfo] = &[
         id: "scnet",
         name: "SCNet",
         description: [
-            "Voix, batterie, basse et mélodie. Trois fois plus rapide, pour un ordinateur modeste.",
-            "Vocals, drums, bass and melody. Three times faster, for a modest computer.",
+            "Voix, batterie, basse et mélodie. Bien plus rapide, pour un ordinateur modeste.",
+            "Vocals, drums, bass and melody. Much faster, for a modest computer.",
         ],
         license: "MIT (starrytong)",
         source: "https://github.com/starrytong/SCNet/issues/35",

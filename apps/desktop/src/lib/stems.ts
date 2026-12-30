@@ -69,7 +69,9 @@ export async function installModel(id: string, name: string): Promise<void> {
   try {
     const r = await job<{ speed: number | null; backend: string | null }>({ op: 'stemsInstall', model: id });
     const how = r.speed && r.backend ? ` : ${r.backend}, ${speedText(r.speed)}` : '';
-    toast('success', tr(`${name} est prêt${how}`, `${name} is ready${how}`));
+    // Plus lent que la lecture : utilisable, mais seulement sur des morceaux préparés.
+    if (r.speed && r.speed < 1) toast('warning', tr(`${name} est prêt${how}. Préparez vos morceaux à l’avance, ou choisissez un modèle plus léger.`, `${name} is ready${how}. Prepare your tracks ahead, or pick a lighter model.`));
+    else toast('success', tr(`${name} est prêt${how}`, `${name} is ready${how}`));
   } catch (e) {
     fail(e);
   }
