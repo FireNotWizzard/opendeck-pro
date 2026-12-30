@@ -97,7 +97,22 @@ function Info() {
   const loaded = useApp((a) => a.decks[d]?.track);
   const tracks = selected.length ? selected : loaded ? [loaded] : [];
   if (!tracks.length) return <Empty title={tr('Aucun morceau choisi', 'No track selected')}><p>{tr('Sélectionnez un morceau pour voir et corriger ses informations.', 'Select a track to see and edit its details.')}</p></Empty>;
-  return <div className="side-info"><TrackEditor key={tracks.map((t) => t.id).join()} tracks={tracks} inline /></div>;
+  const one = tracks.length === 1 ? tracks[0] : undefined;
+  return <div className="side-info"><TrackEditor key={tracks.map((t) => t.id).join()} tracks={tracks} inline />{one && <FileFacts id={one.id} />}</div>;
+}
+
+/** Où est le fichier, s'il existe en double, et si ses stems sont prêts. */
+function FileFacts({ id }: { id: number }) {
+  const version = useStore((s) => s.library);
+  const [f] = useAsync(() => call<{ path: string; here: boolean; stems: string | null; twins: [number, string][] }>({ op: 'trackFile', id }), [id, version]);
+  if (!f) return null;
+  return (
+    <dl className="file-facts" data-testid="file-facts">
+      <dt>{tr('Fichier', 'File')}</dt><dd className={cx(!f.here && 'gone')} title={f.path}>{f.here ? f.path : tr(`Introuvable : ${f.path}`, `Not found: ${f.path}`)}</dd>
+      <dt>Stems</dt><dd>{f.stems ? tr(`Prêts, ${f.stems}`, `Ready, ${f.stems}`) : tr('Pas encore séparés', 'Not separated yet')}</dd>
+      <dt>{tr('Doublons', 'Duplicates')}</dt><dd>{f.twins.length ? f.twins.map(([i, p]) => <span key={i} title={p}>{p}</span>) : tr('Aucun', 'None')}</dd>
+    </dl>
+  );
 }
 
 function LyricsTab() {

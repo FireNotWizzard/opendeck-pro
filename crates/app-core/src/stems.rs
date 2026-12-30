@@ -160,6 +160,15 @@ impl App {
         }
     }
 
+    /// Modèle dont les stems de ce fichier sont déjà sur le disque.
+    pub fn stems_kept(&self, path: &Path) -> Option<&'static str> {
+        let c = self.stems.cache.as_ref()?;
+        let hash = hash_file(path, &Arc::new(AtomicBool::new(false))).ok()?;
+        let kept =
+            |m: &&ModelInfo| [Quality::Max, Quality::Fast].iter().any(|q| c.contains(&Cache::key(&hash, m.id, *q)));
+        opendeck_stems::catalog::CATALOG.iter().filter(|m| m.is_ai()).find(kept).map(|m| m.name)
+    }
+
     /// Stems déjà calculés avec ce modèle, la meilleure qualité d'abord.
     fn stem_cached(
         &self,

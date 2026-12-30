@@ -213,6 +213,8 @@ impl Live {
             (A::Cue { deck: d }, Value::Release) => deck(d, DeckCmd::CueUp),
             (A::Censor { deck: d }, Value::Press) => deck(d, DeckCmd::CensorBegin),
             (A::Censor { deck: d }, Value::Release) => deck(d, DeckCmd::CensorEnd),
+            (A::Brake { deck: d }, Value::Press) => deck(d, DeckCmd::Spin { back: false, beats: 2.0 }),
+            (A::Backspin { deck: d }, Value::Press) => deck(d, DeckCmd::Spin { back: true, beats: 2.0 }),
             (A::Roll { deck: d, beats }, Value::Press) => deck(d, DeckCmd::RollBegin { beats }),
             (A::Roll { deck: d, .. }, Value::Release) => deck(d, DeckCmd::RollEnd),
             (A::Slicer { deck: d, index }, Value::Press) => deck(d, DeckCmd::SlicerPress { index }),

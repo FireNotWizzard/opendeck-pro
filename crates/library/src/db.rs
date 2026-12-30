@@ -1,6 +1,7 @@
 //! Accès à la base. Une seule connexion protégée par un verrou ; WAL pour que les sauvegardes
 //! et les lectures externes ne bloquent pas l'écriture.
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -736,6 +737,30 @@ impl Library {
         let c = self.db();
         c.execute("INSERT INTO sessions(name,started_at) VALUES (?1,?2)", params![clean_text(name, 120), now()])?;
         Ok(c.last_insert_rowid())
+    }
+
+    /// Titres joués juste après celui-ci dans une même soirée, et combien de fois.
+    pub fn followers(&self, track: i64) -> Result<HashMap<i64, u32>> {
+        let c = self.db();
+        let mut q = c.prepare_cached(
+            "SELECT b.track_id, COUNT(*) FROM plays a JOIN plays b ON b.id =
+               (SELECT MIN(n.id) FROM plays n WHERE n.session_id=a.session_id AND n.id>a.id)
+             WHERE a.track_id=?1 AND b.track_id IS NOT NULL AND b.track_id<>?1 GROUP BY b.track_id",
+        )?;
+        let rows = q.query_map([track], |r| Ok((r.get(0)?, r.get(1)?)))?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// Autres fichiers du même titre : même artiste, même nom, durée à deux secondes près.
+    pub fn twins(&self, track: i64) -> Result<Vec<(i64, String)>> {
+        let c = self.db();
+        let mut q = c.prepare_cached(
+            "SELECT b.id, b.path FROM tracks a JOIN tracks b ON b.id<>a.id AND b.title=a.title COLLATE NOCASE
+               AND b.artist=a.artist COLLATE NOCASE AND ABS(b.duration-a.duration)<2.0
+             WHERE a.id=?1 AND a.title<>'' ORDER BY b.id LIMIT 20",
+        )?;
+        let rows = q.query_map([track], |r| Ok((r.get(0)?, r.get(1)?)))?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
     pub fn log_play(&self, session: i64, track: i64, deck: u8) -> Result<()> {

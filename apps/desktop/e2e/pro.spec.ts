@@ -33,6 +33,23 @@ test('écran « 2-Deck Pro » : chaque commande agit sur le vrai moteur', async 
   await one.getByRole('button', { name: 'Boucle', exact: true }).click();
   await one.getByRole('button', { name: 'Diviser' }).click();
 
+  // Repère en boucle, puis backspin : les pads de la platine agissent sur le vrai deck.
+  await server.call('engine', { cmds: [{ target: 'deck', deck: 0, cmd: { t: 'hotcueAssign', index: 0, sec: 8 } }] });
+  const pads = async (name: string) => {
+    await one.locator('.pad-modes [aria-haspopup=menu]').click();
+    await app.getByRole('menuitem', { name }).click();
+  };
+  await pads('Repères en boucle');
+  await one.locator('.pad').first().click();
+  await expect.poll(async () => (await d0()).loopIn).toBeCloseTo(8, 2);
+  await one.locator('.pad').first().click();
+  await expect.poll(async () => (await d0()).loopActive).toBe(false);
+  await one.getByRole('button', { name: 'SLIP' }).click();
+  await pads('Frein et backspin');
+  await one.getByRole('button', { name: /Backspin/ }).first().click();
+  await expect.poll(async () => (await d0()).playing).toBe(false);
+  await one.getByRole('button', { name: 'Lecture' }).click();
+
   // Tonalité : un demi-ton par bouton, douze au menu.
   await one.getByRole('button', { name: 'Un demi-ton plus haut' }).click();
   await expect.poll(async () => (await d0()).keyShift).toBe(1);

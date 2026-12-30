@@ -7,12 +7,29 @@
 [Raccourcis](#raccourcis) · [Dépannage](#dépannage)
 
 ## L'écran
-En haut, sept vues : **2 decks**, **4 decks**, **Pads**, **Stems**, **Préparation**, **Timeline** et **Diagnostic**.
-En bas, les panneaux Bibliothèque, Effets, Sampler, Motifs, Jam, Assistant et Micro. Tirez leur bord pour régler la
-hauteur, ou appuyez sur `²` pour donner toute la place à la liste : les decks restent en haut, sur une ligne chacun.
+En haut à gauche, le menu des vues : **2-Deck Pro**, ouverte au départ, **2-Deck**, **4-Deck**, **Pads**, **Stems**,
+**Préparation**, **Timeline** et **Diagnostic**, de `Ctrl 1` à `Ctrl 8`. À côté, **FX** et **…** ouvrent les effets, le sampler,
+les motifs, le Jam, l'assistant et le micro. `²` donne toute la place à la liste : les decks restent en haut, sur une ligne
+chacun.
 
 Au centre de la barre du haut, le **tempo général**, le **métronome** (au casque, ou dans la salle par clic droit) et
-**Caler tous les decks**. À droite, l'enregistrement, la diffusion et un voyant : vert, le son va bien.
+**Caler tous les decks**. À droite, le micro, l'enregistrement, la diffusion, le niveau **MASTER**, la durée du set (un clic
+montre l'heure) et un voyant : vert, le son va bien.
+
+### La vue 2-Deck Pro
+De haut en bas : les formes d'onde, les deux decks autour de la table, puis votre musique en quatre parties.
+- **Les icônes, à gauche** : toute la musique, albums, playlists, historique, nouvelle playlist, **dossiers de
+  l'ordinateur**, musique en ligne, liste d'achats et réglages. Un service pâle reste à connecter.
+- **La colonne** : vos **Listes**, ou l'**Historique** de vos soirées, à exporter ou à transformer en playlist. La baguette
+  range les fichiers, la flèche relit les dossiers surveillés. Un second clic sur l'icône des playlists ferme la colonne.
+- **La liste** : un point vert dit que le morceau est analysé, un point vide qu'il ne l'est pas encore, un point rouge que le
+  fichier a disparu.
+- **Le panneau de droite** : **Automix**, **Sidelist** (morceaux mis de côté, gardés d'une soirée à l'autre), **Proches**
+  (ce qui s'enchaîne avec le deck qui joue), **Infos** (fiche, emplacement, doublons, stems) et **Paroles**.
+
+Sur chaque deck, un clic sur la tonalité transpose de 12 demi-tons au plus. Le cadran se tourne à la souris comme un
+plateau, et son anneau montre l'écart de temps avec l'autre deck. **EQ 3**, au centre de la table, passe à deux bandes et un
+filtre, comme sur l'Inpulse 200 MK2.
 
 `Ctrl K` ouvre la **palette de commandes** : tapez ce que vous cherchez, « boucle deck 2 » ou « mode jour », puis Entrée.
 Survolez un bouton pour savoir à quoi il sert. `F8` passe en mode jour, lisible en plein soleil. Couleurs des decks,
@@ -27,6 +44,9 @@ sont lus directement ; les autres formats passent par FFmpeg s'il est installé.
 L'analyse mesure tempo, grille rythmique, tonalité, énergie, volume perçu et phrases. Vous pouvez mixer pendant ce
 temps, elle ralentit d'elle-même. Dans **Réglages, Bibliothèque**, un **dossier surveillé** ajoute tout ce que vous y
 déposez.
+
+Les **dossiers de l'ordinateur** se parcourent aussi sans rien ajouter : le bouton **1** ou **2** d'un fichier le charge sur ce
+deck et le met dans la bibliothèque.
 
 ### Venir d'un autre logiciel
 **Outils, Reprendre un autre logiciel DJ**. Les collections trouvées sur l'ordinateur et sur les clés USB sont proposées en
@@ -101,7 +121,8 @@ le premier temps. Pour un batteur humain, activez **Grille souple** dans Réglag
 
 ### Les pads
 Huit pads par deck. Leur mode se choisit au-dessus : **Repères**, **Boucles**, **Roll**, **Stems**, et dans **Plus** les
-boucles gardées, le slicer, les sauts, la mélodie et le sampler. Seize repères par morceau : **1-8** et **9-16**. En mode
+boucles gardées, le slicer, les sauts, la mélodie, le sampler, les effets au pad, les **repères en boucle** (le morceau part du
+repère et y tourne, un second appui le relâche) et **Frein et backspin**. Avec Slip, le morceau reprend sa place après l'effet. Seize repères par morceau : **1-8** et **9-16**. En mode
 Stems, un pad lance l'acapella, l'instrumental ou la batterie seule ; le même les remet. **A / B** compare l'original et
 la somme des stems.
 Clic sur un pad vide : le repère est posé. Clic droit : nom, couleur, suppression.
@@ -163,8 +184,11 @@ les raccourcis.
 
 ## Automix et suggestions
 Le panneau **Assistant** propose la suite d'après la tonalité, le tempo, l'énergie, le genre et l'humeur. Vous réglez
-l'importance de chaque critère. Glissez des morceaux dans la file, choisissez la transition, puis `F10`. Avec **Sans
-fin**, l'assistant complète la file. Reprenez la main quand vous voulez.
+l'importance de chaque critère. Une petite horloge signale un titre que vous avez déjà joué après celui-ci.
+
+Glissez des morceaux dans la file **Automix**, choisissez la durée, de 4 à 32 mesures, et le style, puis `F10`. **Ordre** range la
+file : meilleur enchaînement, tempo, énergie ou hasard. **Mixer** lance la transition maintenant, **Passer** écarte le titre
+prévu. La flèche en boucle répète la file, le signe infini laisse l'assistant la compléter. Reprenez la main quand vous voulez.
 
 ## Enregistrer et diffuser
 `F9` enregistre le mix. À l'arrêt, vous trouvez l'audio, une feuille CUE et la liste des morceaux dans
@@ -186,6 +210,12 @@ ou de stems. **Exporter** calcule le mix sans l'écouter.
 ## Visuels, vidéo, karaoké et lumières
 La **fenêtre des visuels** se glisse sur un second écran : `F` pour le plein écran, `1` à `4` pour la scène. Un clip vidéo
 chargé sur un deck suit le tempo (FFmpeg nécessaire). Pour le karaoké, placez le `.cdg` à côté du `.mp3` avec le même nom.
+
+Les **paroles** viennent d'un fichier `.lrc` posé à côté du morceau, ou du fichier audio lui-même. Sinon, un bouton les cherche sur
+LRCLIB, une base libre : le titre, l'artiste, l'album et la durée lui sont alors envoyés, et rien ne part sans votre clic ou
+votre accord dans le panneau **Paroles**. Cliquez une ligne pour y aller, **Sur l'onde** la montre sur la forme d'onde, et la
+flèche double les affiche en grand dans la fenêtre des visuels (`P` pour les cacher).
+
 **Réglages, Lumières** envoie des couleurs calées sur le tempo en Art-Net.
 
 ## Contrôleurs et platines

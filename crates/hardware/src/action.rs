@@ -33,6 +33,12 @@ pub enum Action {
     Censor {
         deck: u8,
     },
+    Brake {
+        deck: u8,
+    },
+    Backspin {
+        deck: u8,
+    },
     /// Retour au tout début du morceau.
     ToStart {
         deck: u8,

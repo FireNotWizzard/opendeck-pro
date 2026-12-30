@@ -100,6 +100,9 @@ impl LoopRegion {
     }
 }
 
+/// Vitesse au départ d'un backspin, en multiple de la lecture normale.
+const SPIN_BACK: f64 = 5.0;
+
 const HOLD_LOOP: u8 = 1;
 const HOLD_SCRATCH: u8 = 2;
 const HOLD_CUE: u8 = 4;
@@ -107,6 +110,7 @@ const HOLD_ROLL: u8 = 8;
 const HOLD_CENSOR: u8 = 16;
 const HOLD_SLICER: u8 = 32;
 const HOLD_REVERSE: u8 = 64;
+const HOLD_SPIN: u8 = 128;
 
 struct StemVoice {
     eq: [Isolator3; NUM_STEMS],
@@ -397,6 +401,15 @@ pub struct ChannelParams {
     pub cross_gain: Smoothed,
 }
 
+/// Frein ou backspin en cours.
+#[derive(Clone, Copy)]
+struct Spin {
+    back: bool,
+    /// Avancement et durée, en trames.
+    at: f64,
+    len: f64,
+}
+
 pub struct Deck {
     index: u8,
     sr: f64,
@@ -435,6 +448,7 @@ pub struct Deck {
 
     lp: LoopRegion,
     saved_loop: Option<LoopRegion>,
+    spin: Option<Spin>,
     slip: bool,
     diverged: bool,
     slip_pos: f64,
@@ -527,6 +541,7 @@ impl Deck {
             scratch_pending: 0.0,
             lp: LoopRegion::EMPTY,
             saved_loop: None,
+            spin: None,
             slip: false,
             diverged: false,
             slip_pos: 0.0,
@@ -605,6 +620,7 @@ impl Deck {
         self.holds = 0;
         self.diverged = false;
         self.scratching = false;
+        self.spin = None;
         self.scratch_pending = 0.0;
         self.reverse = false;
         self.censor = false;
@@ -879,6 +895,27 @@ impl Deck {
     pub fn command(&mut self, cmd: DeckCmd, events: &mut dyn FnMut(RtEvent)) {
         use DeckCmd::*;
         let sr = self.sr;
+        let takes_over = matches!(
+            cmd,
+            Play | Pause
+                | TogglePlay
+                | CueDown
+                | Seek { .. }
+                | SeekBy { .. }
+                | ScratchBegin
+                | HotcuePress { .. }
+                | CueLoop { .. }
+                | PitchPlay { .. }
+                | LoopToggle
+                | LoopSet { .. }
+                | RollBegin { .. }
+                | BeatJump { .. }
+                | SlicerPress { .. }
+                | CensorBegin
+        );
+        if takes_over && self.spin.take().is_some() {
+            self.release_hold(HOLD_SPIN);
+        }
         match cmd {
             Play => self.start_play(),
             Pause => {
@@ -1030,8 +1067,12 @@ impl Deck {
                     self.hotcue_version = self.hotcue_version.wrapping_add(1);
                 }
             }
-            HotcuePress { index } => self.press_hotcue(index, None, events),
-            PitchPlay { index, semitones } => self.press_hotcue(index, Some(semitones), events),
+            HotcuePress { index } => self.press_hotcue(index, None, None, events),
+            CueLoop { index, beats } => {
+                let beats = if beats.is_finite() { beats.clamp(1.0 / 32.0, 64.0) } else { 4.0 };
+                self.press_hotcue(index, None, Some(beats), events);
+            }
+            PitchPlay { index, semitones } => self.press_hotcue(index, Some(semitones), None, events),
             HotcueRelease { .. } => {
                 self.end_preview();
                 self.release_hold(HOLD_CUE);
@@ -1154,6 +1195,13 @@ impl Deck {
                 self.slice_active = None;
                 self.end_temp_loop();
                 self.release_hold(HOLD_SLICER);
+            }
+            Spin { back, beats } => {
+                if self.playing && beats.is_finite() && beats > 0.0 {
+                    let bpm = self.grid().map_or(120.0, |g| g.bpm_at(self.pos / sr)) * self.nominal_tempo().max(0.05);
+                    self.hold(HOLD_SPIN, false);
+                    self.spin = Some(self::Spin { back, at: 0.0, len: beats.min(16.0) * 60.0 / bpm.max(40.0) * sr });
+                }
             }
             CensorBegin => {
                 self.hold(HOLD_CENSOR, true);
@@ -1289,7 +1337,7 @@ impl Deck {
         }
     }
 
-    fn press_hotcue(&mut self, index: u8, semis: Option<f32>, events: &mut dyn FnMut(RtEvent)) {
+    fn press_hotcue(&mut self, index: u8, semis: Option<f32>, beats: Option<f64>, events: &mut dyn FnMut(RtEvent)) {
         let i = index as usize;
         if i >= NUM_HOTCUES || self.track.is_none() {
             return;
@@ -1304,6 +1352,7 @@ impl Deck {
             self.key_shift = s.clamp(-12.0, 12.0);
         }
         let target = sec * self.sr;
+        let loop_sec = beats.map_or(loop_sec, |b| self.beats_to_frames(target, b) / self.sr);
         self.hold(HOLD_CUE, false);
         if self.lp.active {
             self.lp.active = false;
@@ -1402,7 +1451,7 @@ impl Deck {
         let err = r.beat - mine / mult;
         let bar = 4.0;
         self.phase = err - (err / bar).round() * bar;
-        if self.sync != SyncMode::Smart || self.scratching || self.preview || self.diverged {
+        if self.sync != SyncMode::Smart || self.scratching || self.spin.is_some() || self.preview || self.diverged {
             return 0.0;
         }
         if self.align {
@@ -1475,6 +1524,23 @@ impl Deck {
             let mv = self.scratch_pending * a;
             self.scratch_pending -= mv;
             return (mv / nf).clamp(-32.0, 32.0);
+        }
+        if let Some(s) = &mut self.spin {
+            s.at += nf;
+            let left = (1.0 - s.at / s.len).max(0.0);
+            let (done, k) = (left == 0.0, if s.back { -SPIN_BACK * left.powf(1.5) } else { left });
+            if done {
+                self.spin = None;
+                let resumes = self.diverged && self.holds & HOLD_SPIN != 0;
+                self.release_hold(HOLD_SPIN);
+                if !resumes || self.diverged {
+                    self.playing = false;
+                    self.motor = 0.0;
+                    return 0.0;
+                }
+            } else {
+                return self.nominal_tempo() * k;
+            }
         }
         let dir = if self.reverse != self.censor { -1.0 } else { 1.0 };
         let mut rate = self.nominal_tempo() * self.motor * dir;
@@ -1553,7 +1619,12 @@ impl Deck {
     fn render_audio(&mut self, out: &mut [Frame], rate: f64, sync: &SyncRef) {
         let n = out.len();
         let r0 = if self.jumped { rate } else { self.rate };
-        let steady = !self.scratching && self.motor >= 1.0 && self.glide == 0 && !self.reverse && !self.censor;
+        let steady = !self.scratching
+            && self.spin.is_none()
+            && self.motor >= 1.0
+            && self.glide == 0
+            && !self.reverse
+            && !self.censor;
         let dvs_steady = self.dvs_mode == DvsMode::Internal || (self.dvs.speed - rate).abs() < 0.05;
         let shifted = self.key_shift != 0.0 || (self.keylock && (rate - 1.0).abs() > 1e-6);
         let mut use_stretch = steady && dvs_steady && shifted && (0.25..=3.0).contains(&rate);

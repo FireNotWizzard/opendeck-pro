@@ -249,8 +249,10 @@ fn hub_drives_the_simulator_end_to_end() {
         })
         .unwrap();
         hub.send(HubCmd::Simulator(Some(t)));
-        let d = wait(&rx, |e| if let HwEvent::Devices(d) = e { Some(d) } else { None });
-        assert!(d.iter().any(|d| d.transport == "simulator" && d.support == Support::Driver));
+        // La première liste peut précéder la console : sans accès aux ports, elle est publiée dès le départ, vide.
+        let ready =
+            |d: Vec<_>| d.iter().any(|d: &DeviceStatus| d.transport == "simulator" && d.support == Support::Driver);
+        wait(&rx, |e| if let HwEvent::Devices(d) = e { ready(d).then_some(()) } else { None });
         hub.send(HubCmd::Sim(SimInput::Button { id: "b.cue".into(), down: true }));
         let a = wait(&rx, |e| if let HwEvent::Action(a) = e { (a.value == Value::Press).then_some(a) } else { None });
         assert_eq!(a, p(Action::Cue { deck: 1 }));

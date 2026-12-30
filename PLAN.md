@@ -13,3 +13,17 @@
 | 8. Livraison | Paquets, documentation, rapport de validation, `v0.1.0` | Installeurs produits, limites connues écrites |
 
 Règle : on ne passe à la phase suivante qu'avec une compilation propre et des tests verts.
+
+## Mission du 30 décembre
+
+| Phase | Contenu | Critère de sortie |
+|---|---|---|
+| A. Clé et minutes | Secrets hors du dépôt, intégration continue allégée, contrôle local | Aucun secret dans l'historique, un script vérifie tout |
+| B. Icônes | Fond transparent, toutes tailles | Coins vides vérifiés par un test |
+| C. Inpulse 200 MK2 | Profil, chemin direct vers le moteur, guide de calage | Mille messages par seconde, aucun perdu |
+| D. Réactivité | Action à l'appui, repères en mémoire, démarrage réel | Latence mesurée et affichée |
+| E. Formes d'onde | Trois couleurs, zoom, phrases, voix | Pixels comptés dans une capture |
+| F. Stems | Modèles libres, sans remplacement silencieux | Somme des stems égale au mix |
+| G. Sources | Serveurs personnels, Spotify, Deezer, SoundCloud | Conditions de chaque service respectées |
+| H. 2-Deck Pro | Écran complet, fonctions reliées au moteur | Chaque commande vérifiée sur le moteur |
+| I. Livraison | Durcissement, endurance, outils, documentation | Tout est vert, limites écrites |

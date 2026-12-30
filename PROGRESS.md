@@ -184,6 +184,12 @@
 - Preuves : `apps/desktop/e2e/waves.spec.ts` compte les pixels de chaque couleur dans une capture de l'écran ; le même morceau
   18 dB plus bas donne le même dessin. À confirmer sur une vraie carte graphique et avec de vrais chanteurs.
 
+### F. Stems (terminée côté logiciel)
+- Aucun remplacement silencieux : sans modèle, l'application le dit et propose de le télécharger. L'étiquette nomme le modèle
+  et la carte qui travaillent. Détail dans « Séparation de stems », plus haut, et mesures dans le rapport de validation.
+- HTDemucs n'est pas proposé : ses poids ne sont pas libres. SCNet, SCNet-large, Mel-RoFormer et MDX-Net, sous licence MIT, le
+  remplacent.
+
 ### G. Sources musicales (terminée côté logiciel)
 - Un contrat commun, `MusicSourceProvider`, et six sources : Subsonic et Navidrome, Jellyfin, WebDAV, Spotify, Deezer,
   SoundCloud. Les morceaux d'un serveur personnel jouent pendant leur réception, avec toutes les fonctions.
@@ -193,3 +199,16 @@
 - Échanges : export Traktor NML, crate Serato et CUE, import CUE et listes CSV, JSON, M3U8 ou texte.
 - Preuves : `crates/app-core/tests/sources.rs`, `crates/library/tests/exchange.rs` et `apps/desktop/e2e/sources.spec.ts`,
   contre des serveurs locaux. Aucun vrai compte n'a été essayé.
+
+### H. Écran « 2-Deck Pro » (terminée côté logiciel)
+- Vue ouverte au départ : barre du haut, decks compacts, table à deux ou trois bandes, puis icônes, listes, morceaux et panneau
+  de droite (`ProDeck.tsx`, `Browser.tsx`, `Side.tsx`). Les sept autres vues restent.
+- Automix : durée en mesures, ordre, répétition, mixer maintenant, passer. Un titre illisible quitte la file au lieu de la
+  bloquer.
+- Paroles : `.lrc`, étiquettes du fichier, ou LRCLIB seulement à la demande. Sur la forme d'onde et en grand.
+- Dossiers de l'ordinateur, morceaux mis de côté, fiche avec emplacement, doublons et stems, enchaînements déjà joués.
+- **Manquaient au moteur, ajoutés** : frein vinyle, backspin et repères en boucle, aux pads, au clavier et sur tout
+  contrôleur.
+- **Trouvé et corrigé** : « En faire une playlist » échouait sur une soirée sans nom, et ces soirées s'affichaient sans titre.
+- Preuves : `e2e/pro.spec.ts` et `e2e/browser.spec.ts` agissent sur le vrai moteur ; `every_automation_curve_reaches_the_sound`
+  mesure chaque courbe de la Timeline ; l'essai à quatre decks vérifie aussi la découpe des enregistrements et la feuille CUE.

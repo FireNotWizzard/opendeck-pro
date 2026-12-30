@@ -52,6 +52,8 @@ test('morceaux proches et fiche suivent le deck et la sélection', async ({ app,
   await side(app).getByRole('tab', { name: 'Infos' }).click();
   await row(app, 'Ligne 13').click();
   await expect(side(app).getByLabel('Titre')).toHaveValue('Ligne 13');
+  await expect(side(app).getByTestId('file-facts')).toContainText('Pas encore séparés');
+  await expect(side(app).getByTestId('file-facts')).toContainText('musique');
 });
 
 test('les paroles suivent la lecture, se cliquent et passent en grand', async ({ app, server, context }) => {

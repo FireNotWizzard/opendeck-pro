@@ -570,6 +570,74 @@ mod tests {
         assert!(rms(&out[200_000..380_000]) < 1e-5);
     }
 
+    /// Égaliseur, filtre, effet et stems : chaque courbe laisse le début intact et change la suite dans le bon sens.
+    #[test]
+    fn every_automation_curve_reaches_the_sound() {
+        const SR: u32 = 48_000;
+        let n = SR as usize * 6;
+        let tone = |f: f64| -> Vec<Frame> {
+            (0..n).map(|i| [(std::f64::consts::TAU * f * i as f64 / SR as f64).sin() as f32 * 0.1; 2]).collect()
+        };
+        // Un son par stem, dans l'ordre voix, batterie, basse, mélodie, autre.
+        let tones = [700.0, 1_000.0, 80.0, 1_500.0, 9_000.0];
+        let set = Arc::new(StemSet::new(SR, n));
+        let mut mix = vec![[0.0f32; 2]; n];
+        for (s, f) in set.stems.iter().zip(tones) {
+            let t = tone(f);
+            for (i, c) in t.chunks(crate::buffer::CHUNK).enumerate() {
+                s.publish(i, c);
+            }
+            s.finish(n);
+            mix.iter_mut().zip(&t).for_each(|(m, x)| *m = [m[0] + x[0], m[1] + x[1]]);
+        }
+        let audio = Arc::new(TrackBuffer::from_frames(SR, &mix));
+        let play = |a: Automation, fx: Option<FxSetup>| {
+            let c = Clip { automation: a, fx, ..clip(1, 0.0, 6.0, 120.0) };
+            let p = Project { name: "x".into(), clips: vec![c], master_db: 0.0 };
+            let src = ClipAudio { audio: audio.clone(), stems: Some(set.clone()) };
+            let mut r = Renderer::new(p, SR, 0.0, move |_| Ok(src.clone())).unwrap();
+            let mut out = vec![[0.0; 2]; r.total_frames() as usize];
+            r.render(&mut out).unwrap();
+            out
+        };
+        // Niveau d'une fréquence sur une seconde.
+        let level = |x: &[Frame], f: f64| {
+            let (mut a, mut b) = (0.0, 0.0);
+            for (i, v) in x[..SR as usize].iter().enumerate() {
+                let w = std::f64::consts::TAU * f * i as f64 / SR as f64;
+                a += v[0] as f64 * w.sin();
+                b += v[0] as f64 * w.cos();
+            }
+            a.hypot(b)
+        };
+        let step = |from: f32, to: f32| Curve(vec![Point { t: 2.9, v: from }, Point { t: 3.0, v: to }]);
+        let base = play(Automation::default(), None);
+        let (early, late) = (SR as usize..SR as usize * 2, SR as usize * 4..SR as usize * 5);
+        let check = |name: &str, out: &[Frame], tone: f64, kept: f64| {
+            let ratio = |f: f64, r: &std::ops::Range<usize>| level(&out[r.clone()], f) / level(&base[r.clone()], f);
+            assert!((0.9..1.1).contains(&ratio(tone, &early)), "{name} : début changé, {}", ratio(tone, &early));
+            assert!(ratio(tone, &late) < 0.15, "{name} : {tone} Hz toujours là, {}", ratio(tone, &late));
+            assert!(ratio(kept, &late) > 0.7, "{name} : {kept} Hz perdu, {}", ratio(kept, &late));
+        };
+        let cut = || step(1.0, 0.0);
+        check("graves", &play(Automation { low: cut(), ..Default::default() }, None), 80.0, 1_000.0);
+        check("médiums", &play(Automation { mid: cut(), ..Default::default() }, None), 1_000.0, 80.0);
+        check("aigus", &play(Automation { high: cut(), ..Default::default() }, None), 9_000.0, 1_000.0);
+        check("filtre", &play(Automation { filter: step(0.0, -0.8), ..Default::default() }, None), 9_000.0, 80.0);
+        for (i, f) in tones.into_iter().enumerate() {
+            let mut a = Automation::default();
+            a.stems[i] = cut();
+            check(&format!("stem {i}"), &play(a, None), f, tones[(i + 1) % 5]);
+        }
+        let low_pass = FxSetup { kind: crate::fx::FxKind::LowPass, params: [0.3, 0.2, 0.5], wet: 1.0, beats: 1.0 };
+        check(
+            "effet",
+            &play(Automation { fx_wet: step(0.0, 1.0), ..Default::default() }, Some(low_pass)),
+            9_000.0,
+            80.0,
+        );
+    }
+
     #[test]
     fn transitions_beatmatch_and_overlap() {
         for style in

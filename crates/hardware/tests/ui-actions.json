@@ -341,6 +341,14 @@
   "deck": 0
  },
  {
+  "action": "brake",
+  "deck": 0
+ },
+ {
+  "action": "backspin",
+  "deck": 0
+ },
+ {
   "action": "toStart",
   "deck": 0
  },
@@ -806,6 +814,14 @@
   "deck": 1
  },
  {
+  "action": "brake",
+  "deck": 1
+ },
+ {
+  "action": "backspin",
+  "deck": 1
+ },
+ {
   "action": "toStart",
   "deck": 1
  },
@@ -1271,6 +1287,14 @@
   "deck": 2
  },
  {
+  "action": "brake",
+  "deck": 2
+ },
+ {
+  "action": "backspin",
+  "deck": 2
+ },
+ {
   "action": "toStart",
   "deck": 2
  },
@@ -1733,6 +1757,14 @@
  },
  {
   "action": "censor",
+  "deck": 3
+ },
+ {
+  "action": "brake",
+  "deck": 3
+ },
+ {
+  "action": "backspin",
   "deck": 3
  },
  {

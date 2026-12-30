@@ -142,6 +142,10 @@ pub enum Request {
     Browse {
         path: Option<PathBuf>,
     },
+    /// Emplacement, doublons et stems déjà prêts : ce que la fiche montre en plus des informations.
+    TrackFile {
+        id: i64,
+    },
     Track {
         id: i64,
     },
@@ -655,6 +659,11 @@ impl App {
                 ok(self.lib.tracks_by_ids(&ids.into_iter().take(2_000).collect::<Vec<_>>()).map_err(text)?)
             }
             R::Lyrics { id, online } => ok(self.lyrics(id, online)?),
+            R::TrackFile { id } => {
+                let path = PathBuf::from(self.lib.track(id).map_err(text)?.path);
+                ok(json!({ "path": path, "here": path.is_file(), "stems": self.stems_kept(&path),
+                    "twins": self.lib.twins(id).map_err(text)? }))
+            }
             R::Refresh => self.refresh().and(unit),
             R::Browse { path } => ok(self.browse(path.as_deref())?),
             R::Track { id } => ok(self.lib.track(id).map_err(text)?),

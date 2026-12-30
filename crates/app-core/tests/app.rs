@@ -590,7 +590,16 @@ fn four_decks_effects_recording_and_analysis_together() {
     assert!(s.decks.iter().all(|d| d.playing), "les quatre decks jouent toujours");
     assert_eq!(s.dropped_cmds, 0);
     let f = r.call(json!({ "op": "recordStop" }));
-    assert!(f["tracks"].as_array().unwrap().len() >= 4, "{f}");
+    // Un fichier par morceau joué, lisible, plus la feuille CUE et la liste des titres.
+    let parts = f["tracks"].as_array().unwrap();
+    assert!(parts.len() >= 4, "{f}");
+    let len = |p: &Value| decode_all(Path::new(p.as_str().unwrap()), 48_000, &AtomicBool::new(false)).unwrap().len();
+    let cut: usize = parts.iter().map(len).sum();
+    let whole = len(&f["file"]);
+    assert!(cut > whole / 2 && cut <= whole, "{cut} trames découpées sur {whole}");
+    let cue = std::fs::read_to_string(f["cue"].as_str().unwrap()).unwrap();
+    assert_eq!(cue.matches("TRACK").count(), parts.len(), "{cue}");
+    assert!(std::fs::read_to_string(f["tracklist"].as_str().unwrap()).unwrap().lines().count() >= parts.len());
 }
 
 /// Le calage est coupé d'origine ; un seul réglage le donne à tous les decks et au sampler, et il est retrouvé.
@@ -683,6 +692,33 @@ fn the_automix_queue_can_be_sorted_repeated_and_skipped() {
     r.call(json!({ "op": "automixSet", "on": false }));
     r.call(json!({ "op": "automixClear" }));
     assert!(r.try_call(json!({ "op": "automixNext" })).is_err(), "file vide");
+}
+
+#[test]
+fn a_track_knows_its_file_its_copies_and_what_was_played_after() {
+    let r = Rig::new();
+    let m = r.path("m");
+    let files = [
+        track(&m, "Nora - Un.wav", 120.0, 12.0),
+        track(&m, "Nora - Deux.wav", 121.0, 12.0),
+        track(&m, "Nora - Trois.wav", 121.0, 12.0),
+        track(&m.join("copie"), "Nora - Un.wav", 120.0, 12.5),
+    ];
+    let ids = r.import(&files);
+    let f = r.call(json!({ "op": "trackFile", "id": ids[0] }));
+    assert_eq!((f["here"].as_bool(), &f["stems"]), (Some(true), &Value::Null));
+    assert_eq!(f["twins"][0][0], ids[3], "{f}");
+    assert_eq!(f["twins"].as_array().unwrap().len(), 1);
+
+    let lib = &r.app.lib;
+    let s = lib.start_session("").unwrap();
+    [ids[0], ids[2], ids[1], ids[0], ids[2]].iter().for_each(|i| lib.log_play(s, *i, 0).unwrap());
+    let other = lib.start_session("").unwrap();
+    lib.log_play(other, ids[1], 0).unwrap();
+    let after = r.call(json!({ "op": "suggest", "id": ids[0], "limit": 5 }));
+    let by = |id: i64| after.as_array().unwrap().iter().find(|s| s["track"]["id"] == id).unwrap().clone();
+    assert_eq!((by(ids[2])["followed"].clone(), by(ids[1])["followed"].clone()), (json!(2), json!(0)));
+    assert!(by(ids[2])["score"].as_f64() > by(ids[1])["score"].as_f64(), "l'habitude départage deux titres semblables");
 }
 
 #[test]

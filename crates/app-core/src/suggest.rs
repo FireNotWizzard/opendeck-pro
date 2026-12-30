@@ -30,6 +30,8 @@ pub struct Suggestion {
     pub parts: Parts,
     /// Variation de tempo nécessaire, en pour cent.
     pub tempo_shift: f64,
+    /// Nombre de fois où vous avez déjà joué ce titre juste après.
+    pub followed: u32,
 }
 
 /// Écart de tempo à compenser pour caler `b` sur `a`, double et moitié admis.
@@ -127,9 +129,15 @@ impl App {
             .filter(|t| !skip.contains(&t.id))
             .map(|t| {
                 let (parts, tempo_shift) = compare(&a, &t);
-                Suggestion { score: score(&parts, &w), parts, tempo_shift, track: t }
+                Suggestion { score: score(&parts, &w), parts, tempo_shift, followed: 0, track: t }
             })
             .collect();
+        // Un enchaînement déjà choisi en soirée passe devant ses équivalents, sans effacer les critères.
+        let known = self.lib.followers(id).map_err(text)?;
+        for s in &mut out {
+            s.followed = known.get(&s.track.id).copied().unwrap_or(0);
+            s.score = (s.score + 0.04 * s.followed.min(3) as f32).min(1.0);
+        }
         out.sort_by(|x, y| y.score.total_cmp(&x.score).then(x.track.id.cmp(&y.track.id)));
         out.truncate(limit.clamp(1, 200));
         Ok(out)

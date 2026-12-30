@@ -1,4 +1,4 @@
-import { ArrowDownWideNarrow, ArrowRight, Infinity as InfinityIcon, ListPlus, Play, Repeat, SkipForward, X } from 'lucide-react';
+import { ArrowDownWideNarrow, ArrowRight, History, Infinity as InfinityIcon, ListPlus, Play, Repeat, SkipForward, X } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { keyColor, musical, name as camName, parse, relation, type Cam } from '../lib/camelot';
 import { startDrag, useDrop } from '../lib/drag';
@@ -157,6 +157,7 @@ export function MatchRow({ s, on, onHover }: { s: Suggestion; on: boolean; onHov
     >
       <b className="sug-score">{num(s.score * 100)}</b>
       <span className="grow">{s.track.title}<small>{s.track.artist}</small></span>
+      {s.followed > 0 && <span className="again" title={tr(`Déjà enchaîné ${s.followed} fois après ce titre`, `Already played ${s.followed} times after this track`)}><History size={12} /></span>}
       <KeyChip camelot={s.track.camelot} />
       <span className="sug-bpm">{bpm(s.track.bpm)}<small>{s.tempoShift > 0 ? '+' : ''}{num(s.tempoShift, 1)} %</small></span>
       <button type="button" className="icon tiny" aria-label={tr('Pré-écouter', 'Preview')} onClick={() => void preview(s.track.id, s.track.duration * 0.3)}><Play size={12} /></button>

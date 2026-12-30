@@ -174,6 +174,8 @@ function deckActions(d: number): Action[] {
     { id: `deck${d + 1}.jumpBack`, group: g, label: tr('Saut arrière', 'Beat jump back'), key: k('KeyD', 'KeyL'), run: () => jump(d, -1), repeat: true },
     { id: `deck${d + 1}.jumpFwd`, group: g, label: tr('Saut avant', 'Beat jump forward'), key: k('KeyF', 'Semicolon'), run: () => jump(d, 1), repeat: true },
     on('censor', tr('Censure (tenir)', 'Censor (hold)'), k('KeyC', 'KeyM'), { t: 'censorBegin' }, { t: 'censorEnd' }),
+    on('brake', tr('Frein vinyle', 'Vinyl brake'), undefined, { t: 'spin', back: false, beats: 2 }),
+    on('backspin', 'Backspin', undefined, { t: 'spin', back: true, beats: 2 }),
     ...digits.flatMap((n, i): Action[] =>
       [0, 4].map((o) => ({
         id: `deck${d + 1}.cue${i + o + 1}`, group: g, label: `Hot cue ${i + o + 1}`,

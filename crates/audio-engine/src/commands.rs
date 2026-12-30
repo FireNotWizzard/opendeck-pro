@@ -157,6 +157,11 @@ pub enum DeckCmd {
     HotcueRelease {
         index: u8,
     },
+    /// Part d'un hot cue et boucle aussitôt sur `beats` temps.
+    CueLoop {
+        index: u8,
+        beats: f64,
+    },
     /// Joue un hot cue transposé (Pitch Play).
     PitchPlay {
         index: u8,
@@ -194,6 +199,11 @@ pub enum DeckCmd {
     SetSlicer {
         domain_beats: f64,
         slice_beats: f64,
+    },
+    /// Le disque freine, ou est relancé en arrière, sur `beats` temps puis s'arrête. Avec Slip, le morceau reprend sa place.
+    Spin {
+        back: bool,
+        beats: f64,
     },
     CensorBegin,
     CensorEnd,

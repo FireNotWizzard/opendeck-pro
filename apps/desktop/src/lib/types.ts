@@ -30,6 +30,8 @@ export type DeckCmd =
   | { t: 'hotcueSet' | 'hotcueClear' | 'hotcuePress' | 'hotcueRelease' | 'slicerPress'; index: number }
   | { t: 'hotcueAssign'; index: number; sec: number; loopSec?: number }
   | { t: 'pitchPlay'; index: number; semitones: number }
+  | { t: 'cueLoop'; index: number; beats: number }
+  | { t: 'spin'; back: boolean; beats: number }
   | { t: 'loopScale'; factor: number }
   | { t: 'loopSet'; startSec: number; endSec: number; active: boolean }
   | { t: 'setSlicer'; domainBeats: number; sliceBeats: number }
@@ -746,6 +748,8 @@ export interface Suggestion {
   score: number;
   parts: Parts;
   tempoShift: number;
+  /** Fois où vous l'avez déjà joué juste après. */
+  followed: number;
 }
 
 export type Software = 'rekordbox' | 'serato' | 'traktor' | 'virtualdj' | 'mixxx' | 'enginedj';

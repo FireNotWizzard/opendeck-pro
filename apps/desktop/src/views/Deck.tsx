@@ -32,7 +32,11 @@ export const PAD_MODES = (): { v: PadMode; label: string }[] => [
   { v: 'pitch', label: tr('Mélodie', 'Pitch play') },
   { v: 'sampler', label: 'Sampler' },
   { v: 'padfx', label: 'Pad FX' },
+  { v: 'cueloop', label: tr('Repères en boucle', 'Cue loops') },
+  { v: 'vinyl', label: tr('Frein et backspin', 'Brake and backspin') },
 ];
+/** Durées de frein et de backspin, en temps. */
+const SPINS = [1, 2, 4];
 const MAIN_MODES: PadMode[] = ['cue', 'auto', 'roll', 'stems'];
 /** Ordre des onglets de l'écran « 2-Deck Pro ». */
 const PRO_MODES: PadMode[] = ['cue', 'padfx', 'jump', 'sampler', 'stems', 'roll'];
@@ -474,6 +478,8 @@ function usePads(d: number, mode: PadMode): Pad[] {
   const held = useDeck(d, (s) => s.padFx);
   const padFx = useApp((a) => a.mirror.padFx);
   const listen = useDeck(d, (s) => s.stemListen);
+  const slipOn = useDeck(d, (s) => s.slip);
+  const loopLen = usePrefs((s) => s.loopBeats);
   const [mutes, loaded, rev] = [useDeck(d, (s) => s.stemMutes), useDeck(d, (s) => s.stemsLoaded), useDeck(d, (s) => s.reverse)];
   const cue = (kind: 'hot' | 'loop', i: number) => info?.cues.find((c) => c.kind === kind && c.idx === i);
   const beatLen = loopIn !== null && loopOut !== null ? ((loopOut - loopIn) * (info?.track?.bpm ?? 0)) / 60 : 0;
@@ -525,6 +531,24 @@ function usePads(d: number, mode: PadMode): Pad[] {
         ...ROLLS.map((b): Pad => ({ label: beatText(b), sub: 'roll', down: () => deck(d, { t: 'rollBegin', beats: b }), up: () => deck(d, { t: 'rollEnd' }) })),
         { label: tr('Censure', 'Censor'), sub: tr('tenir', 'hold'), down: () => deck(d, { t: 'censorBegin' }), up: () => deck(d, { t: 'censorEnd' }) },
         { label: tr('Inverse', 'Reverse'), sub: rev ? tr('en marche', 'on') : tr('basculer', 'toggle'), on: rev, down: () => deck(d, { t: 'setReverse', on: !rev }) },
+      ];
+    case 'cueloop':
+      return hot.slice(cueBank, cueBank + 8).map((h, k): Pad => {
+        const i = cueBank + k;
+        const on = !!h && loopOn && loopIn !== null && Math.abs(loopIn - h.sec) < 0.01;
+        return {
+          label: h ? cue('hot', i)?.name || `Cue ${i + 1}` : String(i + 1), sub: h ? tr(`${beatText(loopLen)} temps`, `${beatText(loopLen)} beats`) : undefined, on, empty: !h,
+          color: h ? cueColor(cue('hot', i)?.color, i) : undefined,
+          // Un second appui rend le morceau ; un emplacement vide se remplit comme un repère.
+          down: () => deck(d, on ? { t: 'loopExit' } : h ? { t: 'cueLoop', index: i, beats: loopLen } : { t: 'hotcueSet', index: i }), up: () => hotcue(d, i, false),
+        };
+      });
+    case 'vinyl':
+      return [
+        ...SPINS.map((beats): Pad => ({ label: tr('Frein', 'Brake'), sub: tr(`${beats} temps`, `${beats} beats`), down: () => deck(d, { t: 'spin', back: false, beats }) })),
+        { label: tr('Censure', 'Censor'), sub: tr('tenir', 'hold'), down: () => deck(d, { t: 'censorBegin' }), up: () => deck(d, { t: 'censorEnd' }) },
+        ...SPINS.map((beats): Pad => ({ label: 'Backspin', sub: tr(`${beats} temps`, `${beats} beats`), down: () => deck(d, { t: 'spin', back: true, beats }) })),
+        { label: 'Slip', sub: slipOn ? tr('le morceau continue', 'track keeps going') : tr('coupé', 'off'), on: slipOn, down: () => deck(d, { t: 'setSlip', on: !slipOn }) },
       ];
     case 'stems': {
       if (!loaded) return Array.from({ length: 8 }, (_, i): Pad => ({ label: i ? '' : tr('Séparer', 'Separate'), sub: i ? undefined : tr('voix, batterie…', 'vocals, drums…'), empty: true, down: () => i === 0 && info?.track && void run({ op: 'stemsStart', deck: d }) }));
@@ -581,7 +605,7 @@ export function Pads({ d, big, pro }: { d: number; big?: boolean; pro?: boolean 
   const four = usePrefs((s) => s.fourPads) && !big;
   // Sur une rangée, les seize repères se parcourent quatre par quatre.
   const [page, setPage] = useState(0);
-  const from = !four ? 0 : mode === 'cue' ? page * 4 : (FOUR[mode] ?? 0);
+  const from = !four ? 0 : mode === 'cue' || mode === 'cueloop' ? page * 4 : (FOUR[mode] ?? 0);
   const pads = usePads(d, mode).slice(from, four ? from + 4 : undefined);
   const all = PAD_MODES();
   const set = (v: PadMode) => {
@@ -602,14 +626,14 @@ export function Pads({ d, big, pro }: { d: number; big?: boolean; pro?: boolean 
           { label: tr('Une seule rangée de pads', 'Single row of pads'), checked: four, run: () => setPrefs({ fourPads: !four }) },
         ])}>{other?.label ?? tr('Plus', 'More')} <ChevronDown size={11} /></button>}
         <span className="grow" />
-        {mode === 'cue' && pro && !four && (
+        {(mode === 'cue' || mode === 'cueloop') && pro && !four && (
           <button type="button" className="bank" aria-label={tr('Rangée de repères', 'Cue bank')} title={tr('Repères 1 à 8 ou 9 à 16', 'Cues 1 to 8 or 9 to 16')} onClick={() => {
             const n: typeof banks = [...banks];
             n[d as 0] = 1 - bank;
             setPrefs({ cueBank: n });
           }}>{bank ? '9-16' : '1-8'}</button>
         )}
-        {mode === 'cue' && !(pro && !four) && (
+        {(mode === 'cue' || mode === 'cueloop') && !(pro && !four) && (
           <Seg<number> label={tr('Rangée de repères', 'Cue bank')} value={four ? bank * 2 + page : bank} options={(four ? ['1-4', '5-8', '9-12', '13-16'] : ['1-8', '9-16']).map((label, v) => ({ v, label }))} onChange={(v) => {
             const n: typeof banks = [...banks];
             n[d as 0] = four ? v >> 1 : v;

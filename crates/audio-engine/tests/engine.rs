@@ -283,6 +283,69 @@ fn slip_roll_censor_and_slicer_return_to_the_right_place() {
 }
 
 #[test]
+fn brake_and_backspin_stop_the_record_or_give_it_back_in_slip() {
+    let mut r = Rig::new();
+    r.load(0, 120.0);
+    r.d(0, DeckCmd::Play);
+    r.run(6.0);
+    let t0 = r.pos(0);
+    // Frein de deux temps, soit une seconde : la vitesse tombe en ligne droite, donc une demi-seconde de musique.
+    r.d(0, DeckCmd::Spin { back: false, beats: 2.0 });
+    r.run(0.5);
+    let v = r.h.state().decks[0].rate;
+    assert!((0.4..0.6).contains(&v), "vitesse {v} à mi-course");
+    r.run(1.0);
+    assert!(!r.h.state().decks[0].playing);
+    assert!((r.pos(0) - t0 - 0.5).abs() < 0.05, "{}", r.pos(0) - t0);
+
+    r.d(0, DeckCmd::Play);
+    r.run(0.5);
+    let t1 = r.pos(0);
+    r.d(0, DeckCmd::Spin { back: true, beats: 2.0 });
+    r.run(1.5);
+    assert!(!r.h.state().decks[0].playing);
+    assert!((1.7..2.3).contains(&(t1 - r.pos(0))), "recul de {}", t1 - r.pos(0));
+
+    // En Slip, l'effet s'entend puis le morceau reprend là où il aurait été.
+    r.d(0, DeckCmd::SetSlip { on: true });
+    r.d(0, DeckCmd::Seek { sec: 8.0 });
+    r.d(0, DeckCmd::Play);
+    r.run(1.0);
+    let t2 = r.pos(0);
+    r.d(0, DeckCmd::Spin { back: true, beats: 1.0 });
+    r.run(2.0);
+    assert!(r.h.state().decks[0].playing);
+    assert!((r.pos(0) - t2 - 2.0).abs() < 0.05, "{}", r.pos(0) - t2);
+
+    // Lecture reprend la main pendant l'effet.
+    r.d(0, DeckCmd::SetSlip { on: false });
+    r.d(0, DeckCmd::Spin { back: false, beats: 4.0 });
+    r.run(0.3);
+    r.d(0, DeckCmd::Play);
+    r.run(3.0);
+    assert!(r.h.state().decks[0].playing);
+}
+
+#[test]
+fn a_cue_loop_starts_on_the_cue_and_stays_there() {
+    let mut r = Rig::new();
+    r.load(0, 120.0);
+    r.d(0, DeckCmd::HotcueAssign { index: 2, sec: 4.0, loop_sec: 0.0 });
+    r.d(0, DeckCmd::Play);
+    r.run(1.0);
+    r.d(0, DeckCmd::CueLoop { index: 2, beats: 2.0 });
+    r.run(3.3);
+    let d = r.h.state().decks[0].clone();
+    assert!(d.loop_active);
+    assert!((d.loop_in.unwrap() - 4.0).abs() < 1e-3 && (d.loop_out.unwrap() - 5.0).abs() < 1e-3);
+    assert!((4.0..5.0).contains(&r.pos(0)), "{}", r.pos(0));
+    // Le même repère, joué normalement, repart sans boucle.
+    r.d(0, DeckCmd::HotcuePress { index: 2 });
+    r.run(2.0);
+    assert!(!r.h.state().decks[0].loop_active && r.pos(0) > 5.5);
+}
+
+#[test]
 fn hotcues_quantize_and_store() {
     let mut r = Rig::new();
     r.load(0, 120.0);
@@ -600,6 +663,11 @@ fn every_deck_command_survives_empty_and_hostile_state() {
         HotcuePress { index: 0 },
         HotcueRelease { index: 9 },
         PitchPlay { index: 0, semitones: f32::INFINITY },
+        CueLoop { index: 0, beats: f64::NAN },
+        CueLoop { index: 200, beats: 1e9 },
+        Spin { back: true, beats: f64::NAN },
+        Spin { back: true, beats: 1e9 },
+        Spin { back: false, beats: 1.0 },
         LoopIn,
         LoopOut,
         LoopToggle,

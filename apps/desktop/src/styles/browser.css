@@ -79,3 +79,9 @@
 
 @media (max-width: 1340px) { .side-panel { width: 286px; } .pro-lib .tree { width: 176px; } .pro-lib .search { width: 220px; } }
 @media (max-width: 1160px) { .pro-lib .tree { width: 150px; } .side-panel { width: 262px; } .side-panel > nav button { font-size: 11px; padding: 6px 2px; } }
+.file-facts { display: grid; grid-template-columns: 78px 1fr; gap: 5px 8px; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); font-size: 12px; }
+.file-facts dt { color: var(--dim); }
+.file-facts dd { overflow-wrap: anywhere; color: var(--soft); user-select: text; }
+.file-facts dd.gone { color: var(--bad); }
+.file-facts dd span { display: block; }
+.again { color: var(--ok); display: inline-grid; }
