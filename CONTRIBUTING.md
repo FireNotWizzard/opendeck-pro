@@ -12,7 +12,8 @@ Documentation et interface en **français** (l'interface existe aussi en anglais
 - **Zéro télémétrie**. Aucun appel réseau sans action explicite de l'utilisateur. La recherche de mise à jour ne part
   qu'après son accord, demandé une fois.
 - Secrets (Icecast, WebDAV, S3) dans le trousseau du système uniquement, jamais dans les journaux ni en base.
-- Pas de binaire audio, de modèle ONNX ni de secret dans Git.
+- Pas de binaire audio, de modèle ONNX ni de secret dans Git. La clé de signature reste hors du dossier du projet :
+  ne jamais la lire, l'afficher ni la journaliser, passer par `scripts/import-signing-key`.
 - Dire honnêtement ce qui n'a pas été testé sur du vrai matériel (`docs/VALIDATION_REPORT.md`).
 
 ## Commandes
@@ -23,6 +24,7 @@ Documentation et interface en **français** (l'interface existe aussi en anglais
 just check                  # fmt + clippy + tsc + eslint
 just test                   # tests Rust + Vitest
 just e2e                    # Playwright contre le vrai moteur
+just verify                 # tout ce que fait l'intégration continue, sur place ; --rapide avant un commit
 ./scripts/build-release.sh  # paquets de la plateforme courante
 ```
 Lancer un seul test : `cargo test -p opendeck-engine --test engine -- smart_sync`.

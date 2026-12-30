@@ -24,14 +24,26 @@ coverage/
 *.db-shm
 /data/
 /recordings/
-# Secrets
+# Secrets. La clé de signature des mises à jour reste hors du dépôt, quel que soit le nom de son fichier.
 .env
 .env.*
 !.env.example
 *.pem
 *.key
+*.key.pub
+*.minisign
 *.p12
+*.pfx
 id_rsa*
+id_ed25519*
+*secret*
+*updater*.txt
+*signing*.txt
+*signature*.txt
+# Le code qui parle de secrets n'en est pas un.
+!*[sS]ecret*.rs
+!*[sS]ecret*.ts
+!*[sS]ecret*.tsx
 *.log
 .DS_Store
 Thumbs.db

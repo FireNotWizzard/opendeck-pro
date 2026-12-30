@@ -1,17 +1,29 @@
 name: CI
 
+# Économe : rien ne tourne pour un simple envoi sur une branche. `scripts/verify-local` fait les mêmes contrôles sur place.
 on:
   pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths-ignore: ['**.md', 'docs/**', 'LICENSE']
+  push:
+    tags: ['v*']
   workflow_dispatch:
+    inputs:
+      complet:
+        description: Aussi les parcours de l'interface, Windows et macOS
+        type: boolean
+        default: true
   # Appelé à chaque changement de main par la publication : rien n'est publié si un contrôle échoue.
   workflow_call:
 
 permissions:
   contents: read
 
+# Un nouvel envoi rend le précédent inutile. Sans danger pour une publication : elles passent déjà l'une après l'autre.
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: true
 
 env:
   CARGO_TERM_COLOR: always
@@ -20,6 +32,7 @@ env:
 jobs:
   style:
     name: Format, clippy, types, interface
+    if: github.event.pull_request.draft != true
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
@@ -37,6 +50,7 @@ jobs:
 
   tests:
     name: Tests du moteur et du cœur
+    if: github.event.pull_request.draft != true
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -61,6 +75,8 @@ jobs:
 
   e2e:
     name: Parcours dans un navigateur
+    needs: style
+    if: github.event.pull_request.draft != true && (github.event_name != 'workflow_dispatch' || inputs.complet)
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
@@ -70,6 +86,12 @@ jobs:
         with: { cache: e2e }
       - run: pnpm build
       - run: cargo build --locked -p opendeck-cli --no-default-features
+      - id: navigateur
+        run: echo "version=$(pnpm --filter @opendeck/desktop exec playwright --version | cut -d' ' -f2)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.navigateur.outputs.version }}
       - run: pnpm --filter @opendeck/desktop exec playwright install --with-deps chromium
       - run: pnpm e2e --trace off
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -81,6 +103,7 @@ jobs:
 
   securite:
     name: Audits, licences, secrets
+    if: github.event.pull_request.draft != true
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -99,10 +122,13 @@ jobs:
       - run: shellcheck scripts/*.sh .githooks/* deploy/linux/*.sh
 
   # Gratuit sur un dépôt public. Sur un dépôt privé, les minutes Windows et macOS sont comptées et chères : seulement
-  # à la main ou avant une publication.
+  # à la main ou avant une publication. Dans tous les cas, après les contrôles rapides : inutile d'y compiler du code refusé.
   systemes:
     name: Tests sur ${{ matrix.os }}
-    if: github.event_name != 'pull_request' || !github.event.repository.private
+    needs: style
+    if: >-
+      github.event.pull_request.draft != true && (github.event_name != 'workflow_dispatch' || inputs.complet)
+      && (github.event_name != 'pull_request' || !github.event.repository.private)
     strategy:
       fail-fast: false
       matrix:

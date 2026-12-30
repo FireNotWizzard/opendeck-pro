@@ -10,6 +10,11 @@ if bad="$(grep -iE '\.(wav|mp3|flac|aiff?|m4a|aac|ogg|opus|mp4|onnx|ort|pt|th|db
   printf 'Fichiers interdits dans le dépôt :\n%s\n' "$bad" >&2
   exit 1
 fi
+# La clé de signature des mises à jour, sous n'importe quel nom de fichier, même sans gitleaks installé.
+if git diff --cached -U0 --no-color | grep -qE '^\+.*(untrusted comment: (rsign|minisign) (encrypted )?secret key|dW50cnVzdGVkIGNvbW1lbnQ6I(HJzaWdu|G1pbmlzaWdu)I(GVuY3J5cHRlZCBz|HNl)[A-Za-z0-9+/=]{40})'; then
+  echo "Une clé privée de signature est sur le point d'entrer dans Git : retirez-la." >&2
+  exit 1
+fi
 if grep -q '\.rs$' <<<"$files"; then
   cargo fmt --all --check >/dev/null || { echo "Code Rust non formaté : lancez cargo fmt --all" >&2; exit 1; }
 fi

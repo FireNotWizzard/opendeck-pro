@@ -26,8 +26,12 @@ jobs:
     name: Numéro de version
     runs-on: ubuntu-24.04
     timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
     outputs:
       numero: ${{ steps.v.outputs.numero }}
+      verifie: ${{ steps.deja.outputs.verifie }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false, fetch-depth: 0 }
@@ -43,10 +47,21 @@ jobs:
         run: |
           [ -n "$CLE" ] || { echo "::error::Secret TAURI_SIGNING_PRIVATE_KEY absent : voir docs/OPERATIONS.md, Clé de signature"; exit 1; }
 
+      # Le même commit déjà contrôlé en entier sur sa demande de fusion n'a pas à l'être deux fois. Sur un dépôt privé,
+      # Windows et macOS y sont sautés : on ne peut alors pas s'y fier.
+      - id: deja
+        if: ${{ !github.event.repository.private }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          n="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&event=pull_request&status=success" --jq .total_count || echo 0)"
+          echo "Contrôles déjà réussis sur ce commit : $n"
+          echo "verifie=$([ "$n" -gt 0 ] && echo oui || echo non)" >> "$GITHUB_OUTPUT"
+
   # Une fabrication manuelle ne publie rien : inutile de rejouer tous les contrôles.
   controles:
     needs: version
-    if: github.event_name == 'push'
+    if: github.event_name == 'push' && needs.version.outputs.verifie != 'oui'
     uses: ./.github/workflows/ci.yml
 
   paquets:
@@ -79,12 +94,14 @@ jobs:
           # L'image de GitHub n'a pas FUSE : l'outil AppImage s'extrait au lieu de se monter.
           APPIMAGE_EXTRACT_AND_RUN: 1
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ''
+          # Vide si la clé n'a pas de mot de passe.
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
       - if: runner.os == 'Windows'
         run: ./scripts/build-release.ps1
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ''
+          # Vide si la clé n'a pas de mot de passe.
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: paquets-${{ matrix.nom }}
@@ -106,7 +123,10 @@ jobs:
 
   publier:
     name: Publier sur GitHub
-    if: github.event_name == 'push'
+    # Des contrôles sautés parce que déjà réussis comptent comme réussis ; un échec ou une annulation bloquent tout.
+    if: >-
+      !cancelled() && github.event_name == 'push' && needs.paquets.result == 'success'
+      && (needs.controles.result == 'success' || (needs.controles.result == 'skipped' && needs.version.outputs.verifie == 'oui'))
     needs: [version, controles, paquets]
     runs-on: ubuntu-24.04
     permissions:
@@ -132,6 +152,7 @@ jobs:
   mise-a-jour:
     name: Mise à jour depuis la version précédente
     needs: [version, publier]
+    if: "!cancelled() && needs.publier.result == 'success'"
     runs-on: windows-2025
     timeout-minutes: 20
     steps:

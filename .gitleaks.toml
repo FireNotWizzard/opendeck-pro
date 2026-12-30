@@ -2,6 +2,12 @@
 [extend]
 useDefault = true
 
+[[rules]]
+id = "cle-minisign"
+description = "Clé privée de signature des mises à jour (Tauri, rsign ou minisign), en clair ou en base64"
+regex = '''(?:untrusted comment: (?:rsign|minisign) (?:encrypted )?secret key|dW50cnVzdGVkIGNvbW1lbnQ6I(?:HJzaWdu|G1pbmlzaWdu)I(?:GVuY3J5cHRlZCBz|HNl)[A-Za-z0-9+/=]{40,})'''
+keywords = ["untrusted comment", "dw50cnvzdgvkignvbw1lbnq6"]
+
 [[allowlists]]
 description = "Codes de touches, comme Ctrl+Shift+KeyO"
 regexes = ['''^(Ctrl\+|Alt\+|Shift\+)*(Key[A-Z]|Digit\d|Comma)$''']

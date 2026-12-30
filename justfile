@@ -43,6 +43,16 @@ e2e:
     cargo build --locked -p opendeck-cli --no-default-features
     pnpm e2e --trace off
 
+# Tous les contrôles de l'intégration continue, sur cette machine
+[unix]
+verify *options:
+    ./scripts/verify-local.sh {{options}}
+
+# Tous les contrôles de l'intégration continue, sur cette machine
+[windows]
+verify *options:
+    ./scripts/verify-local.ps1 {{options}}
+
 # Failles connues et secrets
 audit:
     cargo audit

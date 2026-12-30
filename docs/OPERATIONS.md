@@ -122,8 +122,20 @@ lance chacun d'eux, l'arrête brutalement et le relance (`scripts/try-packages.s
   onze fois. La publication sort simplement plus tard.
 - **Fabriquer sans publier** : lancez *Publication* à la main, pour un seul système si vous voulez.
 
-GitHub Actions est gratuit sur un dépôt public. Sur un dépôt privé, une publication coûte environ 1,40 $ des 12 $ offerts
-chaque mois, surtout à cause de macOS, et l'application ne pourrait plus lire les nouvelles versions.
+### Économiser les minutes GitHub
+GitHub Actions est gratuit et illimité sur un dépôt public. Sur un dépôt privé, une publication coûte environ 1,40 $ des 12 $
+offerts chaque mois, surtout à cause de macOS, et l'application ne pourrait plus lire les nouvelles versions.
+
+Dans les deux cas, on ne lance que l'utile :
+- envoyer une branche ne lance rien : `./scripts/verify-local.sh` (`.\scripts\verify-local.ps1` sous Windows) fait les mêmes
+  contrôles sur place, `--rapide` avant chaque commit ;
+- les contrôles tournent sur une demande de fusion vers `main` prête à relire, sur une étiquette `v*`, ou à la main. Un nouvel
+  envoi annule le précédent, et un brouillon ou un changement de documentation ne lance rien ;
+- Windows, macOS et les parcours de l'interface attendent que les contrôles rapides soient verts ;
+- un commit déjà contrôlé en entier sur sa demande de fusion n'est pas recontrôlé avant d'être publié ;
+- compilations, paquets pnpm et navigateur d'essai sont gardés en cache d'une fois sur l'autre.
+
+La consommation se lit sur GitHub dans *Settings, Billing and licensing*.
 
 ### Clé de signature
 Les paquets sont signés avec une clé rangée dans les secrets du dépôt (*Settings, Secrets and variables, Actions*), sous le
@@ -132,6 +144,19 @@ nom `TAURI_SIGNING_PRIVATE_KEY`. La clé publique correspondante est dans `tauri
 **Gardez une copie de cette clé** dans un gestionnaire de mots de passe. Perdue, les applications installées refuseraient
 toute nouvelle version, et il faudrait les réinstaller à la main. Volée, elle permettrait de signer de fausses mises à
 jour : changez-la avec `pnpm tauri signer generate`, puis publiez une version à installer à la main.
+
+Elle vit dans un fichier texte **hors du dossier du projet**. Un script la range sans jamais l'afficher, après avoir vérifié
+que c'est bien celle de l'application :
+
+| | Windows | Linux, macOS |
+|---|---|---|
+| Vérifier la clé | `.\scripts\import-signing-key.ps1 C:\cle.txt` | `./scripts/import-signing-key.sh ~/cle.txt` |
+| La ranger sur GitHub | `… C:\cle.txt -GitHub` | `… ~/cle.txt --github` |
+| Signer sur cette machine | `… C:\cle.txt -Session`, puis `.\scripts\build-release.ps1` | `… ~/cle.txt --run ./scripts/build-release.sh` |
+
+Une clé protégée par un mot de passe demande aussi `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`, variable locale ou secret GitHub.
+**Sans clé, tout se compile et fonctionne** : seuls les fichiers de mise à jour ne sont pas produits. `.gitignore`, le crochet
+Git et `gitleaks` refusent chacun qu'une clé entre dans l'historique.
 
 ## Problèmes connus
 
