@@ -60,7 +60,7 @@ export const Overview = memo(function Overview({ d }: { d: number }) {
   const day = usePrefs((s) => s.day);
   const back = useRef<HTMLCanvasElement | null>(null);
   const front = useRef<HTMLCanvasElement | null>(null);
-  const redraw = () => back.current && drawOverview(back.current, w, paint, 1.6 * (info?.track?.autoGain ?? 1));
+  const redraw = () => back.current && drawOverview(back.current, w, paint);
   const sizeBack = useCanvasSize(redraw);
   const sizeFront = useCanvasSize();
   const redrawRef = useRef(redraw);
@@ -75,6 +75,9 @@ export const Overview = memo(function Overview({ d }: { d: number }) {
     if (!c || !g) return;
     g.clearRect(0, 0, c.width, c.height);
     const s = deckOf(engineState(), d);
+    const end = info?.track ? (engineState().guide[d]?.ending ?? 0) : 0;
+    if (end) c.dataset.end = String(end);
+    else delete c.dataset.end;
     const total = s.duration || dur;
     if (!info?.track || total <= 0) return;
     const r = c.width / Math.max(1, c.clientWidth);
@@ -84,9 +87,11 @@ export const Overview = memo(function Overview({ d }: { d: number }) {
       g.fillStyle = SECTION_COLORS[k.kind];
       g.fillRect(x(k.start), h - 2 * r, Math.max(1, x(k.end) - x(k.start) - 2 * r), 2 * r);
     }
+    g.fillStyle = STEM_COLORS[0] ?? '';
+    for (const [a, b] of info.vocals) g.fillRect(x(a), h - 4.5 * r, Math.max(r, x(b) - x(a)), 1.5 * r);
     const pos = x(headOf(d));
     g.fillStyle = day ? 'rgba(251,251,252,.68)' : 'rgba(18,19,23,.68)';
-    g.fillRect(0, 0, pos, h - 2 * r);
+    g.fillRect(0, 0, pos, h - 4.5 * r);
     if (s.loopIn !== null && s.loopOut !== null) {
       g.fillStyle = s.loopActive ? prefs().colors[d as 0] : 'rgba(140,146,154,.6)';
       g.globalAlpha = 0.45;

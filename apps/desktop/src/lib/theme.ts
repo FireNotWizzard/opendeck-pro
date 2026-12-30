@@ -1,6 +1,6 @@
 import type { CSSProperties } from 'react';
 import { usePrefs } from './prefs';
-import { paintFor, type Paint } from './waveform';
+import { paintFor, spectrum, type Paint } from './waveform';
 
 /** Police des dessins sur canevas, identique à celle des textes. */
 export const CANVAS_FONT = '"Geist Variable", system-ui, sans-serif';
@@ -16,9 +16,12 @@ export function useDeckStyle(d: number): CSSProperties {
   return { '--deck': c } as CSSProperties;
 }
 const paints = new Map<string, Paint>();
+/** Couleurs de la forme d'onde d'un deck : par fréquence, ou nuances de la couleur du deck. */
 export function useDeckPaint(d: number): Paint {
+  const rgb = usePrefs((s) => s.waveColor === 'rgb');
   const c = usePrefs((s) => s.colors[d as 0] ?? s.colors[0]);
   const day = usePrefs((s) => s.day);
+  if (rgb) return spectrum(day);
   const k = `${c}${day}`;
   const hit = paints.get(k) ?? paintFor(c, day);
   paints.set(k, hit);

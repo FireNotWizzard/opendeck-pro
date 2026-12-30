@@ -50,7 +50,12 @@ export function useCanvasSize(onSize?: () => void): (c: HTMLCanvasElement | null
       }
     };
     obs.current = new ResizeObserver(fit);
-    obs.current.observe(c);
+    // En pixels physiques, l'observateur voit aussi un changement d'échelle de l'écran à taille de page égale.
+    try {
+      obs.current.observe(c, { box: 'device-pixel-content-box' });
+    } catch {
+      obs.current.observe(c);
+    }
     fit();
   }, []);
 }

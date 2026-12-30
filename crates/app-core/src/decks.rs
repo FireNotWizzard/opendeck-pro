@@ -72,6 +72,9 @@ pub struct DeckSlot {
     pub flip_ready: bool,
     /// Version des hot cues du moteur déjà recopiée ; `None` tant que le morceau n'y est pas chargé.
     seen_cues: Option<u32>,
+    /// Passages chantés, en secondes.
+    pub vocals: Vec<[f32; 2]>,
+    pub(crate) vocals_from: Option<crate::vocals::Source>,
     pub on_air: f32,
     pub logged: bool,
 }

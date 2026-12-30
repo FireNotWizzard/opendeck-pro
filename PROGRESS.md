@@ -170,6 +170,20 @@
 - Preuves : blocs préparés identiques à la lecture complète sur dix formats et deux fréquences ; parcours Chromium avec une
   carte son qui ne répond qu'au bout de neuf secondes. Latence réelle à mesurer sur une vraie carte.
 
+### E. Formes d'onde (terminée côté logiciel)
+- **Bandeau vide, cause trouvée** : le gain automatique, en décibels, servait de facteur. Un morceau fort donnait un nombre
+  négatif, donc rien à l'écran. Chaque morceau est maintenant mis à l'échelle par ses propres niveaux, bande par bande, et une
+  correction lente garde les passages calmes visibles (`normalize` dans `apps/desktop/src/lib/waveform.ts`).
+- Graves en rouge, médiums en vert, aigus en bleu, partout : bandeau, vue d'ensemble, bibliothèque. La couleur du deck reste au
+  choix dans Réglages, Apparence.
+- Zoom en mesures visibles, de 2 à 32, commun à tous les decks et gardé : molette, boutons, touches `-` et `=`.
+- Position `phrase.mesure.temps`, noms des phrases, premiers temps marqués, et **présence de la voix** : estimée au
+  chargement, exacte dès que le stem de voix d'un modèle existe (`crates/analyzer/src/vocals.rs`).
+- Grille corrigible sur le bandeau, avec un tempo tapé. Fin de morceau signalée autour de la vue d'ensemble.
+- Le dessin suit un changement d'échelle de l'écran Windows sans redémarrage.
+- Preuves : `apps/desktop/e2e/waves.spec.ts` compte les pixels de chaque couleur dans une capture de l'écran ; le même morceau
+  18 dB plus bas donne le même dessin. À confirmer sur une vraie carte graphique et avec de vrais chanteurs.
+
 ### G. Sources musicales (terminée côté logiciel)
 - Un contrat commun, `MusicSourceProvider`, et six sources : Subsonic et Navidrome, Jellyfin, WebDAV, Spotify, Deezer,
   SoundCloud. Les morceaux d'un serveur personnel jouent pendant leur réception, avec toutes les fonctions.

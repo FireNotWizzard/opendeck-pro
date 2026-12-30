@@ -9,6 +9,7 @@ import { appState, freeDeck, load, patchSettings, preview, run, useStore } from 
 import { INSTRUMENTAL, VOCALS, nextListen, stemSwap, toggleOnly } from './stems';
 import { call, native } from './transport';
 import type { DeckCmd } from './types';
+import { zoomBy } from './zoom';
 
 export interface Action {
   id: string;
@@ -220,8 +221,8 @@ export function actions(): Action[] {
     { id: 'day', group: show, label: tr('Mode jour / nuit', 'Day / night mode'), key: 'F8', run: toggleDay },
     { id: 'vertical', group: show, label: tr('Formes d’onde verticales', 'Vertical waveforms'), run: () => setPrefs({ vertical: !prefs().vertical }) },
     { id: 'laptop', group: show, label: tr('Mode Laptop', 'Laptop mode'), run: () => setPrefs({ laptop: !prefs().laptop }) },
-    { id: 'zoomIn', group: show, label: tr('Zoom avant', 'Zoom in'), key: 'Equal', run: () => setPrefs({ zoom: Math.min(600, prefs().zoom * 1.25) }), repeat: true },
-    { id: 'zoomOut', group: show, label: tr('Zoom arrière', 'Zoom out'), key: 'Minus', run: () => setPrefs({ zoom: Math.max(12, prefs().zoom / 1.25) }), repeat: true },
+    { id: 'zoomIn', group: show, label: tr('Zoom avant', 'Zoom in'), key: 'Equal', run: () => zoomBy(1), repeat: true },
+    { id: 'zoomOut', group: show, label: tr('Zoom arrière', 'Zoom out'), key: 'Minus', run: () => zoomBy(-1), repeat: true },
     { id: 'fullscreen', group: show, label: tr('Plein écran', 'Full screen'), key: 'F11', run: () => void fullscreen() },
     { id: 'visuals', group: show, label: tr('Fenêtre des visuels', 'Visuals window'), run: () => void openVisuals() },
     ...(Object.keys(PALETTES) as (keyof typeof PALETTES)[]).map((p): Action => ({

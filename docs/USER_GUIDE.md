@@ -93,6 +93,11 @@ le premier temps. Pour un batteur humain, activez **Grille souple** dans Réglag
 - **Verrouiller la tonalité** garde la hauteur quand le tempo change. Transposez de 12 demi-tons au plus.
 - Le bouton **…** ouvre la grille, la lecture à l'envers, les séquences de repères et le vinyle timecode.
 - Faites tourner le plateau pour scratcher. Glissez la forme d'onde pour vous déplacer.
+- En haut, les morceaux défilent sur une même ligne de lecture : graves en rouge, médiums en vert, aigus en bleu. La molette, ou
+  les touches `-` et `=`, montre de 2 à 32 mesures. Le compteur `3.17.2` se lit phrase, mesure, temps.
+- Au bas du bandeau, la barre rose montre où l'on chante. C'est une estimation tant que les stems ne sont pas séparés.
+- Grille mal posée : le bouton en forme de grille ouvre les corrections. **Tap** fixe le tempo : tapez au moins quatre fois en
+  rythme, la grille suit une seconde après.
 
 ### Les pads
 Huit pads par deck. Leur mode se choisit au-dessus : **Repères**, **Boucles**, **Roll**, **Stems**, et dans **Plus** les

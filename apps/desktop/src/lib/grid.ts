@@ -1,4 +1,4 @@
-import type { Anchor } from './types';
+import type { Anchor, Section } from './types';
 
 /** Ancre active à l'instant `sec` ; la première vaut aussi pour ce qui la précède. */
 function anchorAt(a: Anchor[], sec: number): Anchor | undefined {
@@ -36,4 +36,15 @@ export function eachBeat(a: Anchor[], from: number, to: number, every: number, f
     if (s === null || s > to) return;
     f(s, b);
   }
+}
+
+/** Endroit du morceau : `phrase.mesure.temps`, comme « 6.68.2 », et la phrase en cours. */
+export function placeAt(a: Anchor[], sections: Section[], sec: number): { text: string; section: Section | null } | null {
+  const at = beatAt(a, sec);
+  if (at === null) return null;
+  // Un arrondi ne doit pas laisser affiché le temps d'avant quand la lecture est posée sur un temps.
+  const beat = Math.floor(at + 0.002);
+  const bar = `${Math.floor(beat / 4) + 1}.${(((beat % 4) + 4) % 4) + 1}`;
+  const i = sections.findIndex((s) => sec >= s.start - 0.01 && sec < s.end - 0.01);
+  return { text: i < 0 ? bar : `${i + 1}.${bar}`, section: sections[i] ?? null };
 }

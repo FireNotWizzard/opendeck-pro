@@ -11,7 +11,7 @@ import { openSettings } from '../lib/actions';
 import { Btn, Empty, Fader, Knob, Seg, Select, cx } from '../ui/controls';
 import { StemEngine } from '../ui/StemEngine';
 import { DeckFoot, useDeckDrop } from './Deck';
-import { WaveStrip } from './Waves';
+import { Waves } from './Waves';
 import { FxRack } from './Fx';
 import { Crossfader } from './Mixer';
 
@@ -145,7 +145,7 @@ export function StemsView() {
   const [pair, setPair] = useState(0);
   return (
     <main className="stage stems-view">
-      <div className="waves">{[0, 1].map((d) => <WaveStrip key={d + pair} d={d + pair} />)}</div>
+      <Waves key={pair} decks={[pair, pair + 1]} />
       <div className="stage-foot"><Seg<number> label="Decks" value={pair} options={[{ v: 0, label: 'Decks 1 / 2' }, { v: 2, label: 'Decks 3 / 4' }]} onChange={setPair} /><Crossfader /></div>
       <div className="stem-bar"><StemEngine /><StemSwap a={pair} b={pair + 1} /></div>
       <div className="stage-row">{[0, 1].map((d) => <StemDeck key={d + pair} d={d + pair} />)}</div>

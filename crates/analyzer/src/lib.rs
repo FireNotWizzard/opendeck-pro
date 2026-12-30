@@ -6,6 +6,7 @@ pub mod queue;
 pub mod spectral;
 pub mod structure;
 pub mod tempo;
+pub mod vocals;
 pub mod waveform;
 
 use std::sync::atomic::{AtomicBool, Ordering};

@@ -8,7 +8,7 @@ import { useDeckStyle } from '../lib/theme';
 import { Fader, Seg } from '../ui/controls';
 import { DeckFoot, KeyChip, Pads, useDeckDrop } from './Deck';
 import { SamplerDock } from './Sampler';
-import { WaveStrip } from './Waves';
+import { Waves } from './Waves';
 import { Crossfader } from './Mixer';
 
 export { STEMS };
@@ -18,7 +18,7 @@ export function PadsView() {
   const [pair, setPair] = useState(0);
   return (
     <main className="stage pads-view">
-      <div className="waves">{[0, 1].map((d) => <WaveStrip key={d + pair} d={d + pair} />)}</div>
+      <Waves key={pair} decks={[pair, pair + 1]} />
       <div className="stage-row">
         {[0, 1].map((d) => <BigPads key={d + pair} d={d + pair} />)}
       </div>

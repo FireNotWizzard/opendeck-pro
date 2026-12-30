@@ -271,7 +271,7 @@ export function TimelineView({ children }: { children: React.ReactNode }) {
       const asset = assets[c.trackId];
       const srcPps = (pps * dpr) / c.rate;
       const paint = paints[c.lane % 4];
-      if (asset?.wave && paint) drawSpan(g, asset.wave, paint, 1.2, { x: left, y: y + 18 * dpr, w: right - left, h: h - 22 * dpr }, c.sourceIn + (left - a) / srcPps, srcPps);
+      if (asset?.wave && paint) drawSpan(g, asset.wave, paint, { x: left, y: y + 18 * dpr, w: right - left, h: h - 22 * dpr }, c.sourceIn + (left - a) / srcPps, srcPps);
       for (const s of asset?.info?.sections ?? []) {
         const s0 = Math.max(left, a + (s.start - c.sourceIn) * srcPps);
         const s1 = Math.min(right, a + (s.end - c.sourceIn) * srcPps);

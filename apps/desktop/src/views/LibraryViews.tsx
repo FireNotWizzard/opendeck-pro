@@ -11,7 +11,7 @@ import { useStore } from '../lib/store';
 import { rank } from '../lib/search';
 import { call } from '../lib/transport';
 import type { Album, Health, TagBatch, TagFix, Track } from '../lib/types';
-import { drawOverview, loadWave, paintFor } from '../lib/waveform';
+import { drawOverview, loadWave, paintFor, spectrum } from '../lib/waveform';
 import { Btn, Empty, cx } from '../ui/controls';
 import { Modal } from '../ui/overlays';
 
@@ -19,6 +19,7 @@ import { Modal } from '../ui/overlays';
 export function MiniWave({ t }: { t: Track }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const day = usePrefs((s) => s.day);
+  const rgb = usePrefs((s) => s.waveColor === 'rgb');
   useEffect(() => {
     if (!t.analyzed) return;
     let live = true;
@@ -27,13 +28,13 @@ export function MiniWave({ t }: { t: Track }) {
       if (!live || !c) return;
       const r = Math.min(2, window.devicePixelRatio || 1);
       [c.width, c.height] = [Math.max(1, Math.round(c.clientWidth * r)), Math.max(1, Math.round(c.clientHeight * r))];
-      drawOverview(c, w, paintFor(day ? '#5b6472' : '#8c95a4', day), 1.5);
+      drawOverview(c, w, rgb ? spectrum(day) : paintFor(day ? '#5b6472' : '#8c95a4', day));
     }).catch(() => undefined), 90);
     return () => {
       live = false;
       clearTimeout(timer);
     };
-  }, [t.id, t.analyzed, day]);
+  }, [t.id, t.analyzed, day, rgb]);
   return t.analyzed ? <canvas ref={ref} className="mini-wave" aria-hidden /> : null;
 }
 

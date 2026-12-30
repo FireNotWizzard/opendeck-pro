@@ -24,7 +24,10 @@ export interface Prefs {
   colors: [string, string, string, string];
   vertical: boolean;
   bands: boolean;
-  zoom: number;
+  /** Formes d'onde colorées par fréquence, ou de la couleur du deck. */
+  waveColor: 'rgb' | 'deck';
+  /** Mesures visibles dans le bandeau, de 2 à 32. */
+  bars: number;
   eqWave: boolean;
   laptop: boolean;
   remain: boolean;
@@ -67,7 +70,8 @@ export const DEFAULTS: Prefs = {
   colors: [...PALETTES.signal.colors],
   vertical: false,
   bands: true,
-  zoom: 110,
+  waveColor: 'rgb',
+  bars: 8,
   eqWave: true,
   laptop: false,
   remain: true,

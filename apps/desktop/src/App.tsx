@@ -24,7 +24,7 @@ import { StemsView } from './views/Stems';
 import { TimelineView } from './views/Timeline';
 import { TopBar } from './views/TopBar';
 import { UpdateNotice } from './views/Update';
-import { WaveStrip } from './views/Waves';
+import { Waves } from './views/Waves';
 import { openWelcome } from './views/Welcome';
 import './views/Settings';
 
@@ -68,7 +68,7 @@ function Decks({ four }: { four: boolean }) {
   if (tall) {
     return (
       <main className="tall">
-        <div className="waves">{(four ? [2, 0, 1, 3] : [0, 1]).map((d) => <WaveStrip key={d} d={d} />)}</div>
+        <Waves decks={four ? [2, 0, 1, 3] : [0, 1]} />
         <div className="minis">{(four ? [0, 1, 2, 3] : [0, 1]).map((d) => <MiniDeck key={d} d={d} />)}</div>
         <Dock />
       </main>
@@ -76,7 +76,7 @@ function Decks({ four }: { four: boolean }) {
   }
   return (
     <main>
-      <div className="waves">{(four ? [2, 0, 1, 3] : [0, 1]).map((d) => <WaveStrip key={d} d={d} />)}</div>
+      <Waves decks={four ? [2, 0, 1, 3] : [0, 1]} />
       <div className={cx('decks', four && 'four')}>
         <div className="side"><DeckPanel d={0} compact={four} />{four && <DeckPanel d={2} compact />}</div>
         <Mixer four={four} />
@@ -95,7 +95,7 @@ function View() {
     case 'stems': return <><StemsView />{background}</>;
     case 'diag': return <><DiagnosticsView />{background}</>;
     case 'timeline': return <TimelineView><Library /></TimelineView>;
-    case 'prep': return <main className="prep"><div className="waves"><WaveStrip d={0} /></div><DeckPanel d={0} compact /><Library prep /></main>;
+    case 'prep': return <main className="prep"><Waves decks={[0]} /><DeckPanel d={0} compact /><Library prep /></main>;
     default: return <Decks four={layout === 'four'} />;
   }
 }

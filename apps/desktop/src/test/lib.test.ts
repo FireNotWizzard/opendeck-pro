@@ -5,16 +5,18 @@ import * as cam from '../lib/camelot';
 import { CDG_W, Cdg } from '../lib/cdg';
 import { busIndex, coalesce, coalesceKey, follow } from '../lib/engine';
 import { beats, bytes, db, duration, eqGain, eqKnob, fileName, time } from '../lib/format';
-import { beatAt, bpmAt, eachBeat, timeAt } from '../lib/grid';
+import { beatAt, bpmAt, eachBeat, placeAt, timeAt } from '../lib/grid';
 import { setLang } from '../lib/i18n';
 import { degree, notesOf, SCALES, scaleOf } from '../lib/jam';
 import { bindings, combo, keyLabel } from '../lib/keys';
 import { Mk2Reader } from '../lib/mk2';
 import { DEFAULTS, restore } from '../lib/prefs';
 import { share } from '../lib/share';
+import { newTaps, tap } from '../lib/tap';
 import { clipEnd, clipLen, emptyAutomation, getCurve, PARAMS, setCurve, snapTo, split, trimStart, valueAt } from '../lib/timeline';
 import type { Anchor, Catalog, Clip, EngineCmd } from '../lib/types';
 import { hexRgb, levelsAt, parseWave, pickLevel } from '../lib/waveform';
+import { spanOf, stepZoom } from '../lib/zoom';
 
 vi.mock('../lib/transport', () => ({ native: false, call: vi.fn(() => Promise.resolve(null)), blob: vi.fn(), subscribe: vi.fn() }));
 beforeEach(() => setLang('fr'));
@@ -198,11 +200,41 @@ describe('raccourcis', () => {
   });
 });
 
+describe('zoom, tempo tapé et position', () => {
+  it('avance par crans de mesures', () => {
+    expect(stepZoom(8, 1)).toBe(6);
+    expect(stepZoom(8, -1)).toBe(12);
+    expect(stepZoom(2, 1)).toBe(2);
+    expect(stepZoom(32, -1)).toBe(32);
+    expect(stepZoom(110, -1)).toBe(32);
+    expect(spanOf(8, 120)).toBe(16);
+    expect(spanOf(4, 0)).toBe(8);
+  });
+  it('trouve le tempo malgré des appuis irréguliers', () => {
+    const t = newTaps();
+    const late = [0, 12, -9, 7, -14, 10, 3, -6];
+    const got = late.map((e, i) => tap(t, 1000 + (i * 60_000) / 126 + e));
+    expect(got.slice(0, 3)).toEqual([null, null, null]);
+    expect(got.at(-1)).toBeGreaterThan(125);
+    expect(got.at(-1)).toBeLessThan(127);
+    expect(tap(t, 60_000)).toBeNull();
+    expect(t.at).toHaveLength(1);
+  });
+  it('compte la phrase, la mesure et le temps', () => {
+    const a = [{ pos: 0.5, beat: 0, bpm: 120 }];
+    const s = [{ start: 0, end: 16.5, bars: 8, energy: 3, kind: 'intro' as const }, { start: 16.5, end: 40, bars: 12, energy: 9, kind: 'drop' as const }];
+    expect(placeAt(a, [], 0.5)?.text).toBe('1.1');
+    expect(placeAt(a, s, 18.1)).toEqual({ text: '2.9.4', section: s[1] });
+    expect(placeAt(a, s, 0)?.text).toBe('1.0.4');
+    expect(placeAt([], s, 3)).toBeNull();
+  });
+});
+
 describe('préférences', () => {
   it('écarte ce qui est abîmé ou inconnu', () => {
-    const p = restore({ day: 'oui', zoom: 80, colors: ['#fff'], inconnu: 1, keys: [['a', 'KeyA']] });
+    const p = restore({ day: 'oui', bars: 16, colors: ['#fff'], inconnu: 1, keys: [['a', 'KeyA']] });
     expect(p.day).toBe(false);
-    expect(p.zoom).toBe(80);
+    expect(p.bars).toBe(16);
     expect(p.colors).toEqual(DEFAULTS.colors);
     expect(p.keys).toEqual([['a', 'KeyA']]);
     expect(p).not.toHaveProperty('inconnu');
@@ -251,6 +283,33 @@ describe('forme d’onde', () => {
     expect(levelsAt(w, 3777.5 / 150)[2]).toBeGreaterThan(0.5);
     expect(levelsAt(w, 3777.5 / 150)[0]).toBeLessThan(0.01);
     expect(levelsAt(w, -1)).toEqual([0, 0, 0]);
+  });
+  it('remplit le bandeau quel que soit le niveau du fichier', () => {
+    // Dix secondes calmes, dix secondes fortes ; le même morceau 18 dB plus bas doit donner le même dessin.
+    const song = (db: number) => {
+      const g = 10 ** (db / 40);
+      return parseWave(file(3000, (i) => {
+        const loud = i < 1500 ? 0.35 : 1;
+        const beat = i % 75 < 25 ? 1 : 0.5;
+        return [220, 230, 120, 60].map((v) => Math.round(v * loud * beat * g));
+      }));
+    };
+    const peak = (w: ReturnType<typeof parseWave>, from: number, band: number) => {
+      let m = 0;
+      for (let i = from; i < from + 600; i++) m = Math.max(m, w?.levels[0]?.data[i * 4 + band] ?? 0);
+      return m / 255;
+    };
+    const [hot, quiet] = [song(0), song(-18)];
+    for (const w of [hot, quiet]) {
+      expect(peak(w, 2200, 1)).toBeGreaterThan(0.9);
+      expect(peak(w, 2200, 3)).toBeGreaterThan(0.35);
+      // Un passage calme reste visible, et plus bas que le passage fort.
+      expect(peak(w, 300, 1)).toBeGreaterThan(0.4);
+      expect(peak(w, 300, 1)).toBeLessThan(0.75);
+    }
+    expect(Math.abs(peak(hot, 2200, 2) - peak(quiet, 2200, 2))).toBeLessThan(0.05);
+    const silence = parseWave(file(900, () => [2, 2, 1, 1]));
+    expect(peak(silence, 0, 1)).toBeLessThan(0.2);
   });
   it('lit les couleurs', () => expect(hexRgb('#ff8000').map((v) => Math.round(v * 255))).toEqual([255, 128, 0]));
 });

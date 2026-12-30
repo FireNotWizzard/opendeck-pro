@@ -12,7 +12,7 @@ use opendeck_core::diag::self_test;
 use opendeck_engine::decode::decode_all;
 use opendeck_engine::dvs::TimecodeDecoder;
 use opendeck_engine::encode::{AudioFormat, encode_file};
-use opendeck_engine::synth::groove;
+use opendeck_engine::synth::{groove, write_wav};
 use serde_json::{Value, json};
 
 #[test]
@@ -98,6 +98,30 @@ fn library_decks_and_persistence() {
     let t = r.call(json!({ "op": "track", "id": ids[1] }));
     assert_eq!((t["rating"].as_u64(), t["tags"][0].as_str()), (Some(5), Some("été")));
     assert!(std::fs::read_dir(r.path("app/data/sauvegardes")).unwrap().count() >= 1, "sauvegarde de fermeture");
+}
+
+#[test]
+fn a_loaded_deck_shows_where_someone_sings() {
+    let r = Rig::new();
+    let p = r.path("m").join("voix.wav");
+    std::fs::create_dir_all(r.path("m")).unwrap();
+    let mut f = groove(124.0, 40.0, 44_100, 0.0, None);
+    for (i, s) in f.iter_mut().enumerate() {
+        let t = i as f64 / 44_100.0;
+        // Des syllabes de durées inégales, sur les harmoniques d'une voix.
+        let k = (t * 4.3 + (t * 1.7).sin() * 0.9 + (t * 0.61).cos() * 1.3).fract().abs();
+        let env = (std::f64::consts::PI * k).sin().powi(2) * f64::from(u8::from((14.0..28.0).contains(&t)));
+        let phase = std::f64::consts::TAU * 220.0 * t - 60.0 * (t * 0.9).cos();
+        let v = ((2..14).map(|h| (phase * h as f64).sin() / h as f64).sum::<f64>() * env * 0.4) as f32;
+        *s = [s[0] * 0.5 + v, s[1] * 0.5 + v];
+    }
+    write_wav(&p, 44_100, &f).unwrap();
+    let id = r.import(&[p])[0];
+    r.load(0, id);
+    until("passages chantés", 20.0, || r.state()["decks"][0]["vocals"].as_array().is_some_and(|v| !v.is_empty()));
+    let v = r.state()["decks"][0]["vocals"].clone();
+    let (a, b) = (v[0][0].as_f64().unwrap(), v[0][1].as_f64().unwrap());
+    assert!((a - 14.0).abs() < 3.0 && (b - 28.0).abs() < 3.0, "{v}");
 }
 
 #[test]

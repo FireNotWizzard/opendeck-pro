@@ -29,6 +29,7 @@ mod stems;
 pub mod suggest;
 mod timeline;
 pub mod video;
+mod vocals;
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU64, Ordering};
@@ -322,6 +323,7 @@ impl App {
         self.poll_engine();
         self.poll_hardware();
         self.poll_loads();
+        self.poll_vocals();
         let st = self.engine.state();
         self.automix_tick(&st);
         // Toutes les 20 ms : l'interface extrapole la position entre deux instantanés.

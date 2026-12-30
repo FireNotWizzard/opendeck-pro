@@ -327,6 +327,8 @@ export interface DeckInfo {
   anchors: Anchor[];
   sections: Section[];
   cues: Cue[];
+  /** Passages chantés, en secondes. */
+  vocals: [number, number][];
   stems: DeckStems;
   flips: { id: number; name: string; jumps: number }[];
   flipReady: boolean;
