@@ -3,7 +3,7 @@ import { create } from 'zustand';
 import { call } from './transport';
 import type { SortKey } from './types';
 
-export type Layout = 'two' | 'four' | 'prep' | 'timeline' | 'pads' | 'stems' | 'diag';
+export type Layout = 'pro' | 'two' | 'four' | 'prep' | 'timeline' | 'pads' | 'stems' | 'diag';
 export type Dock = 'library' | 'fx' | 'sampler' | 'pattern' | 'jam' | 'assistant' | 'mic';
 export type PadMode = 'cue' | 'loops' | 'auto' | 'roll' | 'slicer' | 'jump' | 'pitch' | 'sampler' | 'stems' | 'padfx';
 
@@ -31,10 +31,16 @@ export interface Prefs {
   eqWave: boolean;
   laptop: boolean;
   remain: boolean;
+  /** Deux bandes et le filtre, comme sur une petite table : le médium reste neutre. */
+  eqBands: 2 | 3;
+  /** Horloge de la barre du haut : durée du set ou heure qu'il est. */
+  topClock: 'set' | 'time';
   keyNotation: 'camelot' | 'musical';
   padMode: [PadMode, PadMode, PadMode, PadMode];
   /** Rangée de repères affichée sur chaque deck : 0 pour 1 à 8, 1 pour 9 à 16. */
   cueBank: [number, number, number, number];
+  /** Pads sur une seule rangée de quatre. */
+  fourPads: boolean;
   platter: boolean;
   /** Grande bibliothèque : les decks se réduisent à une ligne. */
   tall: boolean;
@@ -63,7 +69,7 @@ export interface Prefs {
 }
 
 export const DEFAULTS: Prefs = {
-  layout: 'two',
+  layout: 'pro',
   dock: 'library',
   dockHeight: 330,
   day: false,
@@ -75,9 +81,12 @@ export const DEFAULTS: Prefs = {
   eqWave: true,
   laptop: false,
   remain: true,
+  eqBands: 3,
+  topClock: 'set',
   keyNotation: 'camelot',
   padMode: ['cue', 'cue', 'cue', 'cue'],
   cueBank: [0, 0, 0, 0],
+  fourPads: false,
   platter: true,
   tall: false,
   dense: false,

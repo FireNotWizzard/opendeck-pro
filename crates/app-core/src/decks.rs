@@ -359,7 +359,11 @@ impl App {
         for (id, deck) in plays {
             if self.session.load(Ordering::Relaxed) == 0 {
                 match self.lib.start_session("") {
-                    Ok(s) => self.session.store(s, Ordering::Relaxed),
+                    Ok(s) => {
+                        self.session.store(s, Ordering::Relaxed);
+                        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
+                        self.session_at.store(now.map_or(0, |d| d.as_secs() as i64), Ordering::Relaxed);
+                    }
                     Err(e) => tracing::warn!(error = %e, "session non créée"),
                 }
             }

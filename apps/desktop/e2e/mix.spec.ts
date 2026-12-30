@@ -99,7 +99,7 @@ test('clavier, palette et raccourci modifié', async ({ app, server }) => {
 test('jour, langue et disposition survivent au rechargement', async ({ app }) => {
   await app.getByTestId('day').click();
   await expect(app.locator('html')).toHaveAttribute('data-theme', 'day');
-  await layout(app, '4 decks');
+  await layout(app, '4-Deck');
   await expect(app.getByRole('region', { name: /^Deck \d$/ })).toHaveCount(4);
   await app.getByTestId('settings').click();
   await app.getByRole('tab', { name: 'Apparence' }).click();
@@ -110,7 +110,7 @@ test('jour, langue et disposition survivent au rechargement', async ({ app }) =>
   await expect(app.locator('html')).toHaveAttribute('data-theme', 'day');
   await expect(app.locator('html')).toHaveAttribute('lang', 'en');
   await expect(app.getByRole('region', { name: /^Deck \d$/ })).toHaveCount(4);
-  await expect(app.getByRole('navigation', { name: 'Views' })).toBeVisible();
+  await expect(app.getByTestId('views')).toHaveAccessibleName('Screen : 4-Deck');
 });
 
 test('la forme d’onde est dessinée et défile', async ({ app, server }) => {

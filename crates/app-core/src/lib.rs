@@ -98,6 +98,8 @@ pub struct App {
     pub(crate) video: video::Videos,
     pub(crate) watcher: Mutex<Option<FolderWatcher>>,
     pub(crate) session: AtomicI64,
+    /// Début du set, en secondes Unix ; 0 tant que rien n'a joué.
+    pub(crate) session_at: AtomicI64,
     pub(crate) meters: Mutex<diag::Meters>,
     dirty: AtomicBool,
     version: AtomicU64,
@@ -177,6 +179,7 @@ impl App {
             video: video::Videos::default(),
             watcher: Mutex::new(None),
             session: AtomicI64::new(0),
+            session_at: AtomicI64::new(0),
             meters: Mutex::new(diag::Meters::default()),
             dirty: AtomicBool::new(true),
             version: AtomicU64::new(0),

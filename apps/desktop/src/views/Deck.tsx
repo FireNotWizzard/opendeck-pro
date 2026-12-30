@@ -33,7 +33,11 @@ export const PAD_MODES = (): { v: PadMode; label: string }[] => [
   { v: 'sampler', label: 'Sampler' },
   { v: 'padfx', label: 'Pad FX' },
 ];
-const MAIN_MODES = 4;
+const MAIN_MODES: PadMode[] = ['cue', 'auto', 'roll', 'stems'];
+/** Ordre des onglets de l'écran « 2-Deck Pro ». */
+const PRO_MODES: PadMode[] = ['cue', 'padfx', 'jump', 'sampler', 'stems', 'roll'];
+/** Pads gardés sur une seule rangée : les longueurs et les sauts les plus courants, sinon les quatre premiers. */
+const FOUR: Partial<Record<PadMode, number>> = { auto: 3, roll: 1, jump: 2, pitch: 3 };
 const AUTO = [0.125, 0.25, 0.5, 1, 2, 4, 8, 16];
 const ROLLS = [1 / 16, 0.125, 0.25, 0.5, 1, 2];
 const JUMPS = [-16, -8, -4, -1, 1, 4, 8, 16];
@@ -136,48 +140,56 @@ export const Overview = memo(function Overview({ d }: { d: number }) {
 });
 
 /** Plateau : la pochette tourne à 33 tours et se scratche à la souris ; l'anneau montre l'avancement. */
-const TURN = 60 / (100 / 3);
+export const TURN = 60 / (100 / 3);
 const RING = 2 * Math.PI * 48.6;
+/** Gestes d'un plateau : le tourner scratche, à la vitesse d'un disque de 33 tours. */
+export function useSpin(d: number, on: boolean) {
+  const hand = useRef<number | null>(null);
+  const angle = (e: React.PointerEvent) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    return Math.atan2(e.clientY - r.top - r.height / 2, e.clientX - r.left - r.width / 2);
+  };
+  const end = () => {
+    if (hand.current !== null) deck(d, { t: 'scratchEnd' });
+    hand.current = null;
+  };
+  return {
+    onPointerDown: (e: React.PointerEvent) => {
+      if (e.button !== 0 || !on) return;
+      e.currentTarget.setPointerCapture(e.pointerId);
+      hand.current = angle(e);
+      deck(d, { t: 'scratchBegin' });
+    },
+    onPointerMove: (e: React.PointerEvent) => {
+      if (hand.current === null) return;
+      const a = angle(e);
+      let da = a - hand.current;
+      if (da > Math.PI) da -= Math.PI * 2;
+      if (da < -Math.PI) da += Math.PI * 2;
+      hand.current = a;
+      deck(d, { t: 'scratchMove', sec: (da / (Math.PI * 2)) * TURN });
+    },
+    onPointerUp: end,
+    onPointerCancel: end,
+  };
+}
+
 function Platter({ d }: { d: number }) {
   const ref = useRef<HTMLDivElement>(null);
   const ring = useRef<SVGCircleElement>(null);
   const track = useApp((a) => a.decks[d]?.track ?? null);
   const cover = useCover(track?.id ?? null);
-  const hand = useRef<{ a: number; t: number } | null>(null);
   useFrame(() => {
     const s = deckOf(engineState(), d);
     const p = headOf(d);
     ref.current?.style.setProperty('--turn', `${(((p / TURN) % 1) * 360).toFixed(2)}deg`);
     ring.current?.setAttribute('stroke-dashoffset', String(s.duration > 0 ? RING * (1 - clamp(p / s.duration, 0, 1)) : RING));
   });
-  const angle = (e: React.PointerEvent) => {
-    const r = e.currentTarget.getBoundingClientRect();
-    return Math.atan2(e.clientY - r.top - r.height / 2, e.clientX - r.left - r.width / 2);
-  };
-  const end = () => {
-    if (hand.current) deck(d, { t: 'scratchEnd' });
-    hand.current = null;
-  };
+  const spin = useSpin(d, !!track);
   return (
     <div
       ref={ref} className="platter" role="img" aria-label={tr('Plateau, à faire tourner pour scratcher', 'Platter, spin to scratch')}
-      onPointerDown={(e) => {
-        if (e.button !== 0 || !track) return;
-        e.currentTarget.setPointerCapture(e.pointerId);
-        hand.current = { a: angle(e), t: e.timeStamp };
-        deck(d, { t: 'scratchBegin' });
-      }}
-      onPointerMove={(e) => {
-        const h = hand.current;
-        if (!h) return;
-        const a = angle(e);
-        let da = a - h.a;
-        if (da > Math.PI) da -= Math.PI * 2;
-        if (da < -Math.PI) da += Math.PI * 2;
-        h.a = a;
-        deck(d, { t: 'scratchMove', sec: (da / (Math.PI * 2)) * TURN });
-      }}
-      onPointerUp={end} onPointerCancel={end}
+      {...spin}
     >
       <svg viewBox="0 0 100 100" aria-hidden>
         <circle className="ring-bg" cx="50" cy="50" r="48.6" />
@@ -209,21 +221,15 @@ export function DeckTitle({ d }: { d: number }) {
   );
 }
 
-function Header({ d }: { d: number }) {
-  const info = useApp((a) => a.decks[d]);
-  const live = useDeck(d, (s) => s.bpm);
-  const tempo = useDeck(d, (s) => s.tempo);
-  const semis = useDeck(d, (s) => s.keyShift);
-  const leader = useDeck(d, (s) => s.leader);
-  const remain = usePrefs((s) => s.remain);
-  const t = info?.track;
-  const st = info?.stems;
-  const menu = (): MenuItem[] => [
+export function deckMenu(d: number): MenuItem[] {
+  const t = appState().decks[d]?.track;
+  const { leader } = deckOf(engineState(), d);
+  return [
     { label: tr('Éjecter', 'Eject'), run: () => void run({ op: 'eject', deck: d }) },
     { label: tr('Analyser de nouveau', 'Analyze again'), run: () => t && void run({ op: 'analyze', ids: [t.id], unlock: true }) },
     { label: tr('Séparer les stems', 'Separate stems'), run: () => void run({ op: 'stemsStart', deck: d }) },
     { sep: true, label: '' },
-    ...([['setCuePoint', tr('Placer le CUE ici', 'Set CUE here')]] as const).map(([k, l]) => ({ label: l, run: () => deck(d, { t: k, sec: headOf(d) }) })),
+    { label: tr('Placer le CUE ici', 'Set CUE here'), run: () => deck(d, { t: 'setCuePoint', sec: headOf(d) }) },
     { label: tr('Piloter le tempo général', 'Lead the master tempo'), checked: leader, run: () => deck(d, { t: 'setLeader' }) },
     { sep: true, label: '' },
     { label: tr('Suggestions pour enchaîner', 'Suggest next track'), run: () => {
@@ -231,9 +237,19 @@ function Header({ d }: { d: number }) {
       setPrefs({ dock: 'assistant' });
     } },
   ];
+}
+
+function Header({ d }: { d: number }) {
+  const info = useApp((a) => a.decks[d]);
+  const live = useDeck(d, (s) => s.bpm);
+  const tempo = useDeck(d, (s) => s.tempo);
+  const semis = useDeck(d, (s) => s.keyShift);
+  const remain = usePrefs((s) => s.remain);
+  const t = info?.track;
+  const st = info?.stems;
   return (
     <header className="deck-head">
-      <button type="button" className="deck-no" onClick={(e) => menuUnder(e.currentTarget, menu())} aria-label={tr(`Menu du deck ${d + 1}`, `Deck ${d + 1} menu`)}>
+      <button type="button" className="deck-no" onClick={(e) => menuUnder(e.currentTarget, deckMenu(d))} aria-label={tr(`Menu du deck ${d + 1}`, `Deck ${d + 1} menu`)}>
         {d + 1}
       </button>
       <DeckCover d={d} />
@@ -275,37 +291,52 @@ function Phase({ d }: { d: number }) {
   return <span ref={ref} className="phase" aria-hidden><i ref={dot} /></span>;
 }
 
-export function Transport({ d }: { d: number }) {
-  const playing = useDeck(d, (s) => s.playing);
+export function SyncBtn({ d }: { d: number }) {
   const sync = useDeck(d, (s) => s.sync);
   const syncKey = usePrefs((s) => s.syncKey);
-  const id = `deck${d + 1}`;
   const track = useApp((a) => a.decks[d]?.track ?? null);
   // Sans grille, le calage attend la fin de l'analyse : on le montre plutôt que de laisser croire qu'il est fait.
   const wait = sync > 0 && !!track && !track.bpm;
   return (
-    <div className="transport">
-      <Hold className="cue-btn" action={`${id}.cue`} title={tr('Maintenir pour écouter depuis le CUE', 'Hold to play from CUE')} onDown={() => deck(d, { t: 'cueDown' })} onUp={() => deck(d, { t: 'cueUp' })}>CUE</Hold>
-      <Btn className={cx('play-btn solid', !track && 'idle')} on={playing} action={`${id}.play`} aria-label={playing ? tr('Pause', 'Pause') : tr('Lecture', 'Play')} press={() => deck(d, { t: 'togglePlay' })}>
-        {playing ? <Pause size={18} fill="currentColor" strokeWidth={0} /> : <Play size={18} fill="currentColor" strokeWidth={0} />}
-      </Btn>
-      <Btn
-        className={cx('sync-btn solid', wait && 'wait')} on={sync > 0} action={`${id}.sync`}
-        title={wait ? tr('Le calage se fera dès la fin de l’analyse', 'Will lock as soon as the analysis is done') : tr('Cale tempo, temps et mesure sur l’autre deck. Point au centre : c’est calé. Clic droit : options', 'Locks tempo, beat and bar to the other deck. Dot in the centre: locked. Right click: options')}
-        press={() => toggleSync(d)}
-        onContextMenu={(e) => openMenu(e, [
-          { label: tr('Caler tempo, temps et mesure', 'Lock tempo, beat and bar'), checked: sync === 2, run: () => deck(d, { t: 'setSync', mode: 'smart' }) },
-          { label: tr('Tempo seul', 'Tempo only'), checked: sync === 1, run: () => deck(d, { t: 'setSync', mode: 'simple' }) },
-          { label: tr('Sans Sync', 'No sync'), checked: sync === 0, run: () => deck(d, { t: 'setSync', mode: 'off' }) },
-          { sep: true, label: '' },
-          { label: tr('Le Sync accorde aussi la tonalité', 'Sync also matches the key'), checked: syncKey, run: () => setPrefs({ syncKey: !syncKey }) },
-        ])}
-      >{sync === 1 ? 'TEMPO' : 'SYNC'}<Phase d={d} /></Btn>
-    </div>
+    <Btn
+      className={cx('sync-btn solid', wait && 'wait')} on={sync > 0} action={`deck${d + 1}.sync`}
+      title={wait ? tr('Le calage se fera dès la fin de l’analyse', 'Will lock as soon as the analysis is done') : tr('Cale tempo, temps et mesure sur l’autre deck. Point au centre : c’est calé. Clic droit : options', 'Locks tempo, beat and bar to the other deck. Dot in the centre: locked. Right click: options')}
+      press={() => toggleSync(d)}
+      onContextMenu={(e) => openMenu(e, [
+        { label: tr('Caler tempo, temps et mesure', 'Lock tempo, beat and bar'), checked: sync === 2, run: () => deck(d, { t: 'setSync', mode: 'smart' }) },
+        { label: tr('Tempo seul', 'Tempo only'), checked: sync === 1, run: () => deck(d, { t: 'setSync', mode: 'simple' }) },
+        { label: tr('Sans Sync', 'No sync'), checked: sync === 0, run: () => deck(d, { t: 'setSync', mode: 'off' }) },
+        { sep: true, label: '' },
+        { label: tr('Le Sync accorde aussi la tonalité', 'Sync also matches the key'), checked: syncKey, run: () => setPrefs({ syncKey: !syncKey }) },
+      ])}
+    >{sync === 1 ? 'TEMPO' : 'SYNC'}<Phase d={d} /></Btn>
   );
 }
 
-function Stepper({ value, set, label }: { value: number; set: (v: number) => void; label: string }) {
+export function PlayCue({ d }: { d: number }) {
+  const playing = useDeck(d, (s) => s.playing);
+  const has = useApp((a) => !!a.decks[d]?.track);
+  const id = `deck${d + 1}`;
+  return (
+    <>
+      <Hold className="cue-btn" action={`${id}.cue`} title={tr('Maintenir pour écouter depuis le CUE', 'Hold to play from CUE')} onDown={() => deck(d, { t: 'cueDown' })} onUp={() => deck(d, { t: 'cueUp' })}>CUE</Hold>
+      <Btn className={cx('play-btn solid', !has && 'idle')} on={playing} action={`${id}.play`} aria-label={playing ? tr('Pause', 'Pause') : tr('Lecture', 'Play')} press={() => deck(d, { t: 'togglePlay' })}>
+        {playing ? <Pause size={18} fill="currentColor" strokeWidth={0} /> : <Play size={18} fill="currentColor" strokeWidth={0} />}
+      </Btn>
+    </>
+  );
+}
+
+export const Transport = ({ d }: { d: number }) => <div className="transport"><PlayCue d={d} /><SyncBtn d={d} /></div>;
+
+/** Change la longueur de boucle, et avec elle la boucle en cours. */
+export function sizeLoop(d: number, beats: number): void {
+  if (deckOf(engineState(), d).loopActive) deck(d, { t: 'loopScale', factor: beats / prefs().loopBeats });
+  setPrefs({ loopBeats: beats });
+}
+export const jumpMenu = (): MenuItem[] => STEPS.map((b) => ({ label: beatText(b), checked: b === prefs().jumpBeats, run: () => setPrefs({ jumpBeats: b }) }));
+
+export function Stepper({ value, set, label }: { value: number; set: (v: number) => void; label: string }) {
   const i = STEPS.reduce((b, x, k) => (Math.abs(x - value) < Math.abs((STEPS[b] ?? 1) - value) ? k : b), 0);
   return (
     <span className="stepper" role="group" aria-label={label}>
@@ -338,13 +369,34 @@ function flipMenu(d: number): MenuItem[] {
   ];
 }
 
+/** Outils plus rares d'un deck. */
+export function toolMenu(d: number): MenuItem[] {
+  const s = deckOf(engineState(), d);
+  const { loopActive: active, slip, dvsMode: dvs, reverse: rev, flipRecording: rec, flipPlaying: flip } = s;
+  const has = s.loopIn !== null && s.loopOut !== null;
+  return [
+    { label: tr('Reprendre la dernière boucle', 'Go back to the last loop'), disabled: !has || active, run: () => deck(d, { t: 'loopToggle' }) },
+    { label: tr('Accorder avec l’autre deck', 'Match the other deck’s key'), run: () => matchKey(d) },
+    { label: 'Slip', checked: slip, run: () => deck(d, { t: 'setSlip', on: !slip }) },
+    { sep: true, label: '' },
+    { label: tr('Jouer à l’envers', 'Play in reverse'), checked: rev, run: () => deck(d, { t: 'setReverse', on: !rev }) },
+    { label: tr('Séquence de repères (Flip)', 'Cue sequence (Flip)'), checked: rec || flip, items: flipMenu(d) },
+    { label: tr('Vinyle timecode (DVS)', 'Timecode vinyl (DVS)'), checked: dvs > 0, items: [
+      { label: tr('Interne', 'Internal'), checked: dvs === 0, run: () => deck(d, { t: 'setDvs', mode: 'internal' }) },
+      { label: tr('Vinyle relatif', 'Relative vinyl'), checked: dvs === 1, run: () => deck(d, { t: 'setDvs', mode: 'relative' }) },
+      { label: tr('Vinyle absolu', 'Absolute vinyl'), checked: dvs === 2, run: () => deck(d, { t: 'setDvs', mode: 'absolute' }) },
+    ] },
+    { sep: true, label: '' },
+    { label: tr('Réglages des decks…', 'Deck settings…'), run: () => openSettings('decks') },
+  ];
+}
+
 /** Boucles, sauts, et le menu des outils plus rares. */
 function Tools({ d }: { d: number }) {
   const active = useDeck(d, (s) => s.loopActive);
   const has = useDeck(d, (s) => s.loopIn !== null && s.loopOut !== null);
   const loop = usePrefs((s) => s.loopBeats);
   const jump = usePrefs((s) => s.jumpBeats);
-  const slip = useDeck(d, (s) => s.slip);
   const [rec, flip, dvs, rev] = [useDeck(d, (s) => s.flipRecording), useDeck(d, (s) => s.flipPlaying), useDeck(d, (s) => s.dvsMode), useDeck(d, (s) => s.reverse)];
   const [grid, setGrid] = useState(false);
   const id = `deck${d + 1}`;
@@ -355,34 +407,20 @@ function Tools({ d }: { d: number }) {
           <Btn small press={() => deck(d, { t: 'loopIn' })} title={tr('Début de boucle', 'Loop in')}>IN</Btn>
           <Btn small press={() => deck(d, { t: 'loopOut' })} title={tr('Fin de boucle', 'Loop out')}>OUT</Btn>
           <Btn small on={active} action={`${id}.loop`} aria-label={tr('Boucle', 'Loop')} press={() => toggleLoop(d)} title={tr('Boucle automatique', 'Auto loop')}><Repeat size={13} /></Btn>
-          <Stepper label={tr('Longueur de boucle, en temps', 'Loop length in beats')} value={loop} set={(v) => {
-            if (active) deck(d, { t: 'loopScale', factor: v / loop });
-            setPrefs({ loopBeats: v });
-          }} />
+          <Stepper label={tr('Longueur de boucle, en temps', 'Loop length in beats')} value={loop} set={(v) => sizeLoop(d, v)} />
           <Btn small className="reloop" disabled={!has || active} aria-label={tr('Reprendre la boucle', 'Reloop')} title={tr('Reprendre la dernière boucle', 'Go back to the last loop')} press={() => deck(d, { t: 'loopToggle' })}><RotateCcw size={12} /></Btn>
         </span>
         <span className="group">
           <Btn small action={`${id}.jumpBack`} aria-label={tr('Saut arrière', 'Jump back')} title={tr('Saut arrière', 'Jump back')} press={() => deck(d, { t: 'beatJump', beats: -jump })}>◂</Btn>
-          <Btn small aria-label={tr('Longueur de saut, en temps', 'Jump length in beats')} title={tr('Longueur de saut, en temps', 'Jump length in beats')} onClick={(e) => menuUnder(e.currentTarget, STEPS.map((b) => ({ label: beatText(b), checked: b === jump, run: () => setPrefs({ jumpBeats: b }) })))}>{beatText(jump)}</Btn>
+          <Btn small aria-label={tr('Longueur de saut, en temps', 'Jump length in beats')} title={tr('Longueur de saut, en temps', 'Jump length in beats')} onClick={(e) => menuUnder(e.currentTarget, jumpMenu())}>{beatText(jump)}</Btn>
           <Btn small action={`${id}.jumpFwd`} aria-label={tr('Saut avant', 'Jump forward')} title={tr('Saut avant', 'Jump forward')} press={() => deck(d, { t: 'beatJump', beats: jump })}>▸</Btn>
         </span>
         <span className="grow" />
-        <Btn small className="square" on={rec || flip || grid || rev || dvs > 0} tone={rec ? 'danger' : undefined} aria-label={tr('Plus d’outils', 'More tools')} title={tr('Grille rythmique, sens inverse, séquences, vinyle timecode', 'Beatgrid, reverse, sequences, timecode vinyl')} onClick={(e) => menuUnder(e.currentTarget, [
-          { label: tr('Reprendre la dernière boucle', 'Go back to the last loop'), disabled: !has || active, run: () => deck(d, { t: 'loopToggle' }) },
-          { label: tr('Accorder avec l’autre deck', 'Match the other deck’s key'), run: () => matchKey(d) },
-          { label: 'Slip', checked: slip, run: () => deck(d, { t: 'setSlip', on: !slip }) },
-          { sep: true, label: '' },
-          { label: tr('Corriger la grille rythmique', 'Edit beatgrid'), checked: grid, run: () => setGrid(!grid) },
-          { label: tr('Jouer à l’envers', 'Play in reverse'), checked: rev, run: () => deck(d, { t: 'setReverse', on: !rev }) },
-          { label: tr('Séquence de repères (Flip)', 'Cue sequence (Flip)'), checked: rec || flip, items: flipMenu(d) },
-          { label: tr('Vinyle timecode (DVS)', 'Timecode vinyl (DVS)'), checked: dvs > 0, items: [
-            { label: tr('Interne', 'Internal'), checked: dvs === 0, run: () => deck(d, { t: 'setDvs', mode: 'internal' }) },
-            { label: tr('Vinyle relatif', 'Relative vinyl'), checked: dvs === 1, run: () => deck(d, { t: 'setDvs', mode: 'relative' }) },
-            { label: tr('Vinyle absolu', 'Absolute vinyl'), checked: dvs === 2, run: () => deck(d, { t: 'setDvs', mode: 'absolute' }) },
-          ] },
-          { sep: true, label: '' },
-          { label: tr('Réglages des decks…', 'Deck settings…'), run: () => openSettings('decks') },
-        ])}><Ellipsis size={14} /></Btn>
+        <Btn small className="square" on={rec || flip || grid || rev || dvs > 0} tone={rec ? 'danger' : undefined} aria-label={tr('Plus d’outils', 'More tools')} title={tr('Grille rythmique, sens inverse, séquences, vinyle timecode', 'Beatgrid, reverse, sequences, timecode vinyl')} onClick={(e) => {
+          const menu = toolMenu(d);
+          menu.splice(4, 0, { label: tr('Corriger la grille rythmique', 'Edit beatgrid'), checked: grid, run: () => setGrid(!grid) });
+          menuUnder(e.currentTarget, menu);
+        }}><Ellipsis size={14} /></Btn>
       </div>
       {grid && <GridTools d={d} />}
     </>
@@ -535,12 +573,16 @@ function usePads(d: number, mode: PadMode): Pad[] {
   }
 }
 
-export function Pads({ d, big }: { d: number; big?: boolean }) {
+export function Pads({ d, big, pro }: { d: number; big?: boolean; pro?: boolean }) {
   const modes = usePrefs((s) => s.padMode);
   const banks = usePrefs((s) => s.cueBank);
   const mode = modes[d as 0];
   const bank = banks[d as 0] ?? 0;
-  const pads = usePads(d, mode);
+  const four = usePrefs((s) => s.fourPads) && !big;
+  // Sur une rangée, les seize repères se parcourent quatre par quatre.
+  const [page, setPage] = useState(0);
+  const from = !four ? 0 : mode === 'cue' ? page * 4 : (FOUR[mode] ?? 0);
+  const pads = usePads(d, mode).slice(from, four ? from + 4 : undefined);
   const all = PAD_MODES();
   const set = (v: PadMode) => {
     const n: typeof modes = [...modes];
@@ -549,18 +591,29 @@ export function Pads({ d, big }: { d: number; big?: boolean }) {
     if (v === 'slicer') deck(d, { t: 'setSlicer', domainBeats: 8, sliceBeats: 1 });
   };
   // La vue Pads montre déjà le sampler en dessous.
-  const shown = big ? all.filter((m) => m.v !== 'sampler' || m.v === mode) : all.slice(0, MAIN_MODES);
+  const shown = big ? all.filter((m) => m.v !== 'sampler' || m.v === mode) : (pro ? PRO_MODES : MAIN_MODES).flatMap((v) => all.filter((m) => m.v === v));
   const other = shown.some((m) => m.v === mode) ? undefined : all.find((m) => m.v === mode);
   return (
-    <div className={cx('pads-box', big && 'big')}>
+    <div className={cx('pads-box', big && 'big', four && 'one')}>
       <div className="pad-modes" role="tablist" aria-label={tr('Mode des pads', 'Pad mode')}>
         {shown.map((m) => <button type="button" key={m.v} role="tab" aria-selected={m.v === mode} className={cx(m.v === mode && 'on')} onClick={() => set(m.v)}>{m.label}</button>)}
-        {!big && <button type="button" className={cx(other && 'on')} aria-haspopup="menu" onClick={(e) => menuUnder(e.currentTarget, all.map((m) => ({ label: m.label, checked: m.v === mode, run: () => set(m.v) })))}>{other?.label ?? tr('Plus', 'More')} <ChevronDown size={11} /></button>}
+        {!big && <button type="button" className={cx(other && 'on')} aria-haspopup="menu" onClick={(e) => menuUnder(e.currentTarget, [
+          ...all.map((m): MenuItem => ({ label: m.label, checked: m.v === mode, run: () => set(m.v) })), { sep: true, label: '' },
+          { label: tr('Une seule rangée de pads', 'Single row of pads'), checked: four, run: () => setPrefs({ fourPads: !four }) },
+        ])}>{other?.label ?? tr('Plus', 'More')} <ChevronDown size={11} /></button>}
         <span className="grow" />
-        {mode === 'cue' && (
-          <Seg<number> label={tr('Rangée de repères', 'Cue bank')} value={bank} options={[{ v: 0, label: '1-8' }, { v: 1, label: '9-16' }]} onChange={(v) => {
+        {mode === 'cue' && pro && !four && (
+          <button type="button" className="bank" aria-label={tr('Rangée de repères', 'Cue bank')} title={tr('Repères 1 à 8 ou 9 à 16', 'Cues 1 to 8 or 9 to 16')} onClick={() => {
             const n: typeof banks = [...banks];
-            n[d as 0] = v;
+            n[d as 0] = 1 - bank;
+            setPrefs({ cueBank: n });
+          }}>{bank ? '9-16' : '1-8'}</button>
+        )}
+        {mode === 'cue' && !(pro && !four) && (
+          <Seg<number> label={tr('Rangée de repères', 'Cue bank')} value={four ? bank * 2 + page : bank} options={(four ? ['1-4', '5-8', '9-12', '13-16'] : ['1-8', '9-16']).map((label, v) => ({ v, label }))} onChange={(v) => {
+            const n: typeof banks = [...banks];
+            n[d as 0] = four ? v >> 1 : v;
+            setPage(four ? v & 1 : 0);
             setPrefs({ cueBank: n });
           }} />
         )}
@@ -568,10 +621,10 @@ export function Pads({ d, big }: { d: number; big?: boolean }) {
       <div className="pads">
         {pads.map((p, i) => (
           <Hold
-            key={`${mode}${i}`} className={cx('pad', p.empty && 'empty', p.off && 'off', p.wait && 'wait')} on={p.on} action={mode === 'cue' && !big ? `deck${d + 1}.cue${bank * 8 + i + 1}` : undefined}
+            key={`${mode}${from + i}`} className={cx('pad', p.empty && 'empty', p.off && 'off', p.wait && 'wait')} on={p.on} action={mode === 'cue' && !big ? `deck${d + 1}.cue${bank * 8 + from + i + 1}` : undefined}
             style={p.color ? ({ '--pad': p.color } as React.CSSProperties) : undefined} data-filled={p.color ? '' : undefined}
             onDown={p.down} onUp={p.up ?? (() => undefined)} onContextMenu={(e) => p.menu && openMenu(e, p.menu())}
-            aria-label={`Pad ${i + 1} ${p.label}`}
+            aria-label={`Pad ${from + i + 1} ${p.label}`}
           >
             <b>{p.label}</b>
             {p.sub && <small>{p.sub}</small>}
@@ -582,7 +635,8 @@ export function Pads({ d, big }: { d: number; big?: boolean }) {
   );
 }
 
-function Tempo({ d }: { d: number }) {
+/** Fader de tempo ; dans l'écran « 2-Deck Pro », SYNC est au-dessus et l'écart en direct entre les deux boutons. */
+export function Tempo({ d, pro }: { d: number; pro?: boolean }) {
   const tempo = useDeck(d, (s) => s.tempo);
   const sync = useDeck(d, (s) => s.sync);
   const ranges = useSettings((s) => s.decks.pitchRange);
@@ -590,6 +644,7 @@ function Tempo({ d }: { d: number }) {
   const v = clamp((tempo - 1) * 100, -range, range);
   return (
     <div className="tempo">
+      {pro && <SyncBtn d={d} />}
       <button type="button" className="range" title={tr('Course du tempo', 'Tempo range')} onClick={(e) => menuUnder(e.currentTarget, [4, 6, 8, 10, 16, 25, 50, 100].map((r) => ({
         label: `± ${r} %`, checked: r === range,
         run: () => {
@@ -608,6 +663,10 @@ function Tempo({ d }: { d: number }) {
       />
       <div className="bend">
         <Hold small action={`deck${d + 1}.bendDown`} aria-label={tr('Ralentir', 'Bend down')} onDown={() => deck(d, { t: 'bend', value: -0.04 })} onUp={() => deck(d, { t: 'bend', value: 0 })}>−</Hold>
+        {pro && <button type="button" className="live-pct" title={tr('Revenir au tempo d’origine', 'Back to the original tempo')} onClick={() => {
+          if (sync) deck(d, { t: 'setSync', mode: 'off' });
+          deck(d, { t: 'setTempo', value: 0 });
+        }}>{tempo > 1 ? '+' : ''}{num((tempo - 1) * 100, 1)}%</button>}
         <Hold small action={`deck${d + 1}.bendUp`} aria-label={tr('Accélérer', 'Bend up')} onDown={() => deck(d, { t: 'bend', value: 0.04 })} onUp={() => deck(d, { t: 'bend', value: 0 })}>+</Hold>
       </div>
     </div>

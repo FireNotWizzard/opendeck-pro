@@ -5,13 +5,15 @@ import { useFrame } from '../lib/hooks';
 import type { EngineState } from '../lib/types';
 import { cx } from './controls';
 
-/** Vumètre : -48 à 0 dBFS, crête retenue une seconde ; dessiné par transformation CSS, sans re-rendu React. */
-export function Meter({ get, horizontal, className }: { get: (e: EngineState) => number; horizontal?: boolean; className?: string }) {
+/** Vumètre : -48 à 0 dBFS, crête retenue une seconde, niveau moyen en trait si `rms` est donné ; dessiné par transformation CSS, sans re-rendu React. */
+export function Meter({ get, rms, horizontal, className }: { get: (e: EngineState) => number; rms?: (e: EngineState) => number; horizontal?: boolean; className?: string }) {
   const bar = useRef<HTMLSpanElement>(null);
   const hold = useRef<HTMLSpanElement>(null);
+  const mean = useRef<HTMLSpanElement>(null);
   const st = useRef({ v: 0, peak: 0, at: 0 });
   useFrame((now) => {
     const n = clamp((linToDb(get(engineState())) + 48) / 48, 0, 1);
+    if (rms) mean.current?.style.setProperty('--v', clamp((linToDb(rms(engineState())) + 48) / 48, 0, 1).toFixed(3));
     const s = st.current;
     s.v = n > s.v ? n : s.v + (n - s.v) * 0.2;
     if (n >= s.peak || now - s.at > 1000) {
@@ -26,6 +28,7 @@ export function Meter({ get, horizontal, className }: { get: (e: EngineState) =>
     <span className={cx('meter', horizontal && 'h', className)} aria-hidden>
       <span ref={bar} className="meter-bar" />
       <span ref={hold} className="meter-hold" />
+      {rms && <span ref={mean} className="meter-rms" />}
     </span>
   );
 }

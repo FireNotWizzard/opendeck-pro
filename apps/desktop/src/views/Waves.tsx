@@ -16,7 +16,7 @@ import type { Cue, DeckInfo, DeckState } from '../lib/types';
 import { ZOOMS, shownSecs, visibleSecs, wheelZoom, zoomBy } from '../lib/zoom';
 import { Btn } from '../ui/controls';
 
-const SECTIONS = () => ({ intro: 'Intro', verse: tr('Couplet', 'Verse'), build: tr('Montée', 'Build'), drop: 'Drop', break: 'Break', outro: 'Outro' });
+export const SECTIONS = () => ({ intro: 'Intro', verse: tr('Couplet', 'Verse'), build: tr('Montée', 'Build'), drop: 'Drop', break: 'Break', outro: 'Outro' });
 
 /** Forme d'onde d'un morceau ; relue quand l'analyse vient de se terminer. */
 export function useWave(id: number | null, ready: boolean, overview = false): Wave | null {

@@ -1,13 +1,13 @@
-import { Circle, Command, Crosshair, Link2, Magnet, MonitorPlay, Moon, Radio, Settings as Gear, Sun, Timer, Usb } from 'lucide-react';
+import { ChevronDown, Circle, Command, Crosshair, Ellipsis, LayoutPanelTop, Link2, Magnet, Mic, MonitorPlay, Moon, Radio, Settings as Gear, Sun, Timer, Usb } from 'lucide-react';
 import { useRef } from 'react';
-import { LAYOUTS, cycleMetronome, openSettings, openVisuals, syncAll, toggleDay, toggleRecord } from '../lib/actions';
+import { DOCKS, LAYOUTS, cycleMetronome, openSettings, openVisuals, syncAll, toggleDay, toggleRecord } from '../lib/actions';
 import { engineState, mixer, useEngine } from '../lib/engine';
-import { beats, bytes, percent, time } from '../lib/format';
+import { beats, bytes, clock, db, percent, time } from '../lib/format';
 import { useFrame } from '../lib/hooks';
 import { num, tr } from '../lib/i18n';
 import { keyLabel, keyOf } from '../lib/keys';
 import { menuUnder, openMenu, prompt, useOverlay, type MenuItem } from '../lib/overlay';
-import { setPrefs, usePrefs } from '../lib/prefs';
+import { prefs, setPrefs, usePrefs, type Dock } from '../lib/prefs';
 import { patchSettings, run, useApp, useSettings } from '../lib/store';
 import { cx } from '../ui/controls';
 import { Logo } from '../ui/Logo';
@@ -155,26 +155,98 @@ function Hud() {
   );
 }
 
-export function TopBar() {
+/** Choix de l'écran ; Ctrl et un chiffre y vont directement. */
+function ViewPicker() {
   const layout = usePrefs((s) => s.layout);
+  const now = LAYOUTS.find((l) => l.id === layout) ?? LAYOUTS[0];
+  return (
+    <button type="button" className="view-pick" data-testid="views" aria-haspopup="menu" aria-label={`${tr('Écran', 'Screen')} : ${now ? tr(now.fr, now.en) : ''}`} title={tr('Choisir l’écran', 'Choose the screen')} onClick={(e) => menuUnder(e.currentTarget, LAYOUTS.map((l): MenuItem => ({
+      label: tr(l.fr, l.en), hint: keyLabel(keyOf(`layout.${l.id}`)), checked: l.id === layout, run: () => setPrefs({ layout: l.id }),
+    })))}><LayoutPanelTop size={15} /> {now && tr(now.fr, now.en)} <ChevronDown size={12} /></button>
+  );
+}
+
+const toggleDock = (dock: Dock) => setPrefs({ dock: prefs().dock === dock ? 'library' : dock });
+/** Panneaux de jeu : les effets d'un geste, les autres au menu. */
+function Panels() {
+  const dock = usePrefs((s) => s.dock);
+  const layout = usePrefs((s) => s.layout);
+  if (!['pro', 'two', 'four'].includes(layout)) return null;
+  const more = DOCKS.filter((d) => d.id !== 'library' && d.id !== 'fx');
+  return (
+    <div className="top-group">
+      <button type="button" className={cx('top-btn', dock === 'fx' && 'on')} aria-pressed={dock === 'fx'} title={`${tr('Effets', 'Effects')} (${keyLabel(keyOf('dock.fx'))})`} onClick={() => toggleDock('fx')}>FX</button>
+      <button type="button" className={cx('top-btn', more.some((d) => d.id === dock) && 'on')} aria-haspopup="menu" aria-label={tr('Autres panneaux', 'Other panels')} title={tr('Sampler, motifs, jam, assistant, micro', 'Sampler, patterns, jam, assistant, mic')} onClick={(e) => menuUnder(e.currentTarget, more.map((d): MenuItem => ({
+        label: tr(d.fr, d.en), hint: keyLabel(keyOf(`dock.${d.id}`)), checked: d.id === dock, run: () => toggleDock(d.id),
+      })))}>{more.find((d) => d.id === dock) ? tr(more.find((d) => d.id === dock)?.fr ?? '', more.find((d) => d.id === dock)?.en ?? '') : <Ellipsis size={15} />}</button>
+    </div>
+  );
+}
+
+function MicButton() {
+  const on = useEngine((e) => e.micOn);
+  const talk = useEngine((e) => e.talkover);
+  const depth = useSettings((s) => s.mixer.talkoverDb);
+  const input = useApp((a) => a.audio?.input ?? null);
+  return (
+    <div className="top-mic">
+      <button type="button" className={cx('top-btn danger', on && 'on')} aria-pressed={on} aria-label={on ? tr('Fermer le micro', 'Turn the mic off') : tr('Ouvrir le micro', 'Turn the mic on')} title={input ?? tr('Aucune entrée choisie', 'No input selected')} onClick={() => mixer({ t: 'micOn', on: !on })}><Mic size={14} /> MIC <Meter horizontal get={(e) => e.micPeak} /></button>
+      <button type="button" className="icon tiny" aria-haspopup="menu" aria-label={tr('Réglages du micro', 'Mic options')} onClick={(e) => menuUnder(e.currentTarget, [
+        { label: 'Talkover', checked: talk, run: () => mixer({ t: 'talkover', on: !talk, depthDb: depth }) },
+        { label: tr('Niveau, égaliseur, réverbération…', 'Level, EQ, reverb…'), run: () => setPrefs({ dock: 'mic', ...(['pro', 'two', 'four'].includes(prefs().layout) ? {} : { layout: 'pro' as const }) }) },
+        { label: tr('Choisir l’entrée…', 'Choose the input…'), hint: input ?? undefined, run: () => openSettings('audio') },
+      ])}><ChevronDown size={12} /></button>
+    </div>
+  );
+}
+
+/** Niveau de la sortie et durée du set, ou l'heure. */
+function MasterMeter() {
+  const start = useApp((a) => a.sessionAt);
+  const mode = usePrefs((s) => s.topClock);
+  const ref = useRef<HTMLElement>(null);
+  useFrame(() => {
+    const t = mode === 'time' ? clock(Date.now()) : time(start ? Math.max(0, Date.now() / 1000 - start) : 0);
+    if (ref.current && ref.current.textContent !== t) ref.current.textContent = t;
+  });
+  const items = (): MenuItem[] => {
+    const e = engineState();
+    const lufs = (v: number) => (v > -60 ? `${num(v, 1)} LUFS` : '--');
+    return [
+      { label: tr('Durée du set', 'Set duration'), checked: mode === 'set', run: () => setPrefs({ topClock: 'set' }) },
+      { label: tr('Heure', 'Time of day'), checked: mode === 'time', run: () => setPrefs({ topClock: 'time' }) },
+      { sep: true, label: '' },
+      { label: tr('Crête', 'Peak'), hint: db(20 * Math.log10(Math.max(1e-5, ...e.masterPeak))), disabled: true },
+      { label: tr('Moyenne (RMS)', 'Average (RMS)'), hint: db(20 * Math.log10(Math.max(1e-5, e.masterRms))), disabled: true },
+      { label: tr('Niveau perçu, tout le set', 'Loudness, whole set'), hint: lufs(e.lufsI), disabled: true },
+      { label: tr('Niveau perçu, 3 s', 'Loudness, 3 s'), hint: lufs(e.lufsS), disabled: true },
+      { label: tr('Limiteur', 'Limiter'), hint: db(e.limiterDb), disabled: true },
+      { label: tr('Remettre la mesure à zéro', 'Reset the measurement'), run: () => mixer({ t: 'resetLoudness' }) },
+    ];
+  };
+  return (
+    <button type="button" className="top-master" data-testid="top-master" aria-haspopup="menu" aria-label={tr('Sortie générale et horloge', 'Master output and clock')} onClick={(e) => menuUnder(e.currentTarget, items())}>
+      <small>MASTER</small>
+      <span className="top-meters"><Meter horizontal get={(e) => e.masterPeak[0]} /><Meter horizontal get={(e) => e.masterPeak[1]} /></span>
+      <b ref={ref}>0:00</b>
+    </button>
+  );
+}
+
+export function TopBar() {
   const day = usePrefs((s) => s.day);
   return (
     <header className="topbar">
       <div className="brand"><Logo height={25} /></div>
-      <nav className="layouts" aria-label={tr('Vues', 'Views')}>
-        {LAYOUTS.map((l) => (
-          <button type="button" key={l.id} aria-current={layout === l.id ? 'page' : undefined} className={cx(layout === l.id && 'on')} onClick={() => setPrefs({ layout: l.id })}>{tr(l.fr, l.en)}</button>
-        ))}
-      </nav>
+      <ViewPicker />
+      <Panels />
       <span className="grow" />
       <Clock />
       <Quantize />
       <span className="grow" />
-      <div className="top-meters" title="Master">
-        <Meter horizontal get={(e) => e.masterPeak[0]} />
-        <Meter horizontal get={(e) => e.masterPeak[1]} />
-      </div>
+      <MicButton />
       <Live />
+      <MasterMeter />
       <Hud />
       <div className="top-icons">
         <button type="button" className="icon" aria-label={tr('Fenêtre des visuels', 'Visuals window')} title={tr('Fenêtre des visuels', 'Visuals window')} onClick={() => void openVisuals()}><MonitorPlay size={16} /></button>

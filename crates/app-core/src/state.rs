@@ -72,6 +72,7 @@ impl App {
             "timeline": self.preview.lock().view(),
             "portal": self.portal.lock().as_ref().map(|p| p.view()),
             "session": self.session.load(Ordering::Relaxed),
+            "sessionAt": self.session_at.load(Ordering::Relaxed),
             "jobs": self.jobs.list(),
             "settings": &*self.settings.read(),
         })

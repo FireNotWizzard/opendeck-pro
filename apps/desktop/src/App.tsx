@@ -1,5 +1,5 @@
 import { useEffect, type CSSProperties } from 'react';
-import { Maximize2, Minimize2 } from 'lucide-react';
+import { Maximize2, Minimize2, X } from 'lucide-react';
 import { DOCKS } from './lib/actions';
 import { listenFiles } from './lib/files';
 import { clamp } from './lib/format';
@@ -11,6 +11,7 @@ import { cx } from './ui/controls';
 import { Overlays } from './ui/overlays';
 import { AssistantDock } from './views/Assistant';
 import { DeckPanel, MiniDeck } from './views/Deck';
+import { ProDeck } from './views/ProDeck';
 import { DiagnosticsView } from './views/Diagnostics';
 import { FxDock } from './views/Fx';
 import { JamDock } from './views/Jam';
@@ -52,14 +53,44 @@ function Dock() {
       <div className="dock-body">
         {/* Toujours montée : le contrôleur parcourt la liste même quand un autre panneau est ouvert. */}
         <div className="dock-lib" hidden={!lib}><Library /></div>
-        {dock === 'fx' && <FxDock />}
-        {dock === 'sampler' && <SamplerDock />}
-        {dock === 'pattern' && <PatternDock />}
-        {dock === 'jam' && <JamDock />}
-        {dock === 'assistant' && <AssistantDock />}
-        {dock === 'mic' && <MicDock />}
+        <Panel dock={dock} />
       </div>
     </div>
+  );
+}
+
+const Panel = ({ dock }: { dock: string }) => (
+  <>
+    {dock === 'fx' && <FxDock />}
+    {dock === 'sampler' && <SamplerDock />}
+    {dock === 'pattern' && <PatternDock />}
+    {dock === 'jam' && <JamDock />}
+    {dock === 'assistant' && <AssistantDock />}
+    {dock === 'mic' && <MicDock />}
+  </>
+);
+
+/** Deux decks compacts, la bibliothèque toujours visible, et les autres panneaux dans une bande au-dessus d'elle. */
+function Pro() {
+  const dock = usePrefs((s) => s.dock);
+  const tall = usePrefs((s) => s.tall);
+  const open = dock !== 'library';
+  return (
+    <main className={cx('pro', open && 'band')}>
+      <Waves decks={[0, 1]} />
+      {tall ? <div className="minis"><MiniDeck d={0} /><MiniDeck d={1} /></div> : <div className="pro-decks"><ProDeck d={0} /><Mixer /><ProDeck d={1} /></div>}
+      {open && (
+        <section className="pro-band">
+          <header role="tablist" aria-label={tr('Panneaux', 'Panels')}>
+            {DOCKS.filter((d) => d.id !== 'library').map((d) => <button type="button" role="tab" key={d.id} aria-selected={dock === d.id} className={cx(dock === d.id && 'on')} onClick={() => setPrefs({ dock: d.id })}>{tr(d.fr, d.en)}</button>)}
+            <span className="grow" />
+            <button type="button" className="icon" aria-label={tr('Fermer le panneau', 'Close the panel')} onClick={() => setPrefs({ dock: 'library' })}><X size={14} /></button>
+          </header>
+          <div><Panel dock={dock} /></div>
+        </section>
+      )}
+      <Library />
+    </main>
   );
 }
 
@@ -91,6 +122,7 @@ function View() {
   const layout = usePrefs((s) => s.layout);
   const background = <div hidden><Library /></div>;
   switch (layout) {
+    case 'pro': return <Pro />;
     case 'pads': return <><PadsView />{background}</>;
     case 'stems': return <><StemsView />{background}</>;
     case 'diag': return <><DiagnosticsView />{background}</>;

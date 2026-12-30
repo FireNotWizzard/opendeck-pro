@@ -634,6 +634,8 @@ export interface AppState {
   timeline: { playing: boolean; track: number | string | null };
   portal: { url: string; qr: string; received: number; secondsLeft: number; remote: boolean; connected: boolean } | null;
   session: number;
+  /** Début du set, en secondes Unix ; 0 tant que rien n'a joué. */
+  sessionAt: number;
   jobs: Job[];
   settings: Settings;
 }

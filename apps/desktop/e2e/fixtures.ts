@@ -113,7 +113,10 @@ export const answer = async (p: Page, text: string) => {
   await p.getByRole('alertdialog').getByRole('button').last().click();
 };
 export const dock = (p: Page, name: string) => p.getByRole('tablist', { name: 'Panneaux' }).getByRole('tab', { name }).click();
-export const layout = (p: Page, name: string) => p.getByRole('navigation', { name: 'Vues' }).getByText(name, { exact: true }).click();
+export const layout = async (p: Page, name: string) => {
+  await p.getByTestId('views').click();
+  await p.getByRole('menuitem', { name }).first().click();
+};
 
 /** Glisse un morceau de la liste vers une cible, comme à la souris. */
 export async function drag(p: Page, from: Locator, to: Locator): Promise<void> {

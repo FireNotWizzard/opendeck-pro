@@ -37,6 +37,6 @@ test('Démarrage : l’écran s’efface seul quand tout est prêt', async ({ pa
   // Premier lancement sur un système en anglais.
   const en = await browser.newPage({ locale: 'en-US' });
   await en.goto(s.url);
-  await expect(en.getByRole('navigation', { name: 'Views' })).toBeVisible();
+  await expect(en.getByTestId('views')).toHaveAccessibleName(/^Screen/);
   await s.stop();
 });

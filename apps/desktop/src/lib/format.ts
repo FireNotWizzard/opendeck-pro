@@ -56,3 +56,5 @@ export const linToDb = (v: number) => (v > 1e-5 ? 20 * Math.log10(v) : -100);
 /** Bouton d'égaliseur 0..1 (0 = coupé, 0,5 = neutre, 1 = +6 dB) vers gain ; même courbe que `fx::iso_gain`. */
 export const eqGain = (v: number) => (v <= 0.5 ? (v * 2) ** 2 : 1 + (v - 0.5) * 2);
 export const eqKnob = (g: number) => (g <= 1 ? Math.sqrt(Math.max(0, g)) * 0.5 : 0.5 + (g - 1) * 0.5);
+/** Heure du mur, « 21:07 ». */
+export const clock = (ms: number) => new Date(ms).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });

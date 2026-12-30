@@ -24,8 +24,9 @@ export interface Action {
 }
 
 export const LAYOUTS: { id: Layout; fr: string; en: string }[] = [
-  { id: 'two', fr: '2 decks', en: '2 decks' },
-  { id: 'four', fr: '4 decks', en: '4 decks' },
+  { id: 'pro', fr: '2-Deck Pro', en: '2-Deck Pro' },
+  { id: 'two', fr: '2-Deck', en: '2-Deck' },
+  { id: 'four', fr: '4-Deck', en: '4-Deck' },
   { id: 'pads', fr: 'Pads', en: 'Pads' },
   { id: 'stems', fr: 'Stems', en: 'Stems' },
   { id: 'prep', fr: 'Préparation', en: 'Prep' },
