@@ -266,10 +266,12 @@ impl Library {
         self.ids("SELECT id FROM tracks ORDER BY id", [])
     }
 
+    /// Les morceaux d'un serveur sont analysés à leur première lecture : les demander tous remplirait le disque.
     pub fn unanalyzed(&self) -> Result<Vec<i64>> {
         self.ids(
             "SELECT t.id FROM tracks t LEFT JOIN analysis a ON a.track_id=t.id
-             WHERE t.missing=0 AND (t.analyzed=0 OR a.version IS NULL OR a.version<?1) ORDER BY t.added_at DESC",
+             WHERE t.missing=0 AND (t.analyzed=0 OR a.version IS NULL OR a.version<?1)
+               AND t.id NOT IN (SELECT track_id FROM remote_tracks) ORDER BY t.added_at DESC",
             [opendeck_analyzer::VERSION],
         )
     }

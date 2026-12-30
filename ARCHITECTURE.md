@@ -32,6 +32,21 @@ Interface / contrôleur ──commandes──► file sans verrou ──► Engi
 Le moteur est déplacé dans le rappel audio puis rendu à la fermeture du flux. Une carte débranchée fait basculer sur
 une sortie virtuelle : la lecture continue, et la carte est rouverte dès son retour.
 
+## Sources musicales
+Toutes les sources suivent un même contrat, `MusicSourceProvider` (`app-core/src/sources`) : parcourir, donner une pochette
+et, pour les serveurs personnels seulement, ouvrir un fichier à partir d'un octet. La méthode `open` refuse par défaut :
+un service qui interdit le mixage n'a aucun chemin vers un deck.
+
+```
+serveur ──► réception (reprise après coupure) ──► cache/flux/<empreinte>.part ──► décodeur ──► deck
+                                                        └── fichier entier ──► analyse, stems, export USB
+```
+- Le décodeur lit le fichier qui s'allonge et attend quand il rattrape la réception. Le moteur n'en sait rien.
+- Un morceau de serveur a sa fiche en base comme un fichier local : repères, playlists et historique le suivent. Effacé du
+  cache, il est redemandé au prochain chargement.
+- `library::matching` rapproche les titres d'un service et les fichiers locaux ; `library::wanted` garde les manquants et
+  les range dans leurs playlists quand le fichier arrive.
+
 ## Une seule porte d'entrée
 `opendeck_core::App` reçoit des requêtes typées (`Request`, `BlobRequest`) et publie des événements. L'application de
 bureau, `opendeck-cli serve`, les commandes par lots et les tests l'utilisent de la même façon : ce qui est testé dans un

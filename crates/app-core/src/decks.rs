@@ -9,7 +9,7 @@ use opendeck_analyzer::queue::Priority;
 use opendeck_engine::buffer::TrackBuffer;
 use opendeck_engine::commands::{CrossSide, DeckCmd};
 use opendeck_engine::deck::{FlipSeq, LoadedTrack, MAX_FLIP_EVENTS, RtEvent};
-use opendeck_engine::decode::{DecodeError, stream_load};
+use opendeck_engine::decode::DecodeError;
 use opendeck_engine::engine::Msg;
 use opendeck_engine::grid::{Anchor, BeatGrid};
 use opendeck_engine::shared::{DeckState, EngineState};
@@ -113,15 +113,8 @@ impl App {
             return Err(self.tr("Ce deck est en lecture.", "This deck is playing.").into());
         }
         let track = self.lib.track(id).map_err(text)?;
-        let path = std::path::Path::new(&track.path);
-        if !path.is_file() {
-            let _ = self.lib.check_missing();
-            self.bus.emit(&Event::Library);
-            return Err(self
-                .tr("Fichier introuvable. Utilisez « Relocaliser ».", "File not found. Use “Relocate”.")
-                .into());
-        }
-        let load = stream_load(path, self.engine.sample_rate()).map_err(text)?;
+        // `whole` : faux tant qu'un serveur envoie encore le morceau. L'analyse et les stems attendent la fin.
+        let (load, whole) = self.open_audio(&track)?;
         self.persist_deck(deck);
         let analysis = self.lib.analysis(id).map_err(text)?;
         let grid = self.lib.grid(id).map_err(text)?.map(Arc::new);
@@ -174,11 +167,13 @@ impl App {
         if play {
             self.deck_cmd(deck, DeckCmd::Play);
         }
-        if !analyzed {
+        if !analyzed && whole {
             self.analyze_tracks(&[id], Priority::Urgent);
         }
         self.touch();
-        self.stems_on_load(deck, stems_key, s.stems.auto);
+        if whole {
+            self.stems_on_load(deck, stems_key, s.stems.auto);
+        }
         Ok(())
     }
 

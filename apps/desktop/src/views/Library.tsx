@@ -1,4 +1,4 @@
-import { AudioLines, ChevronDown, ChevronRight, CircleHelp, Clock, Disc3, FileQuestion, Folder, FolderPlus, HeartPulse, ListMusic, Pause, Play, Search, Server, SlidersHorizontal, Sparkles, Star, Wand2, Wrench, X, type LucideIcon } from 'lucide-react';
+import { AudioLines, ChevronDown, ChevronRight, CircleHelp, Clock, Disc3, FileQuestion, Folder, FolderPlus, HeartPulse, ListMusic, Pause, Play, Search, Radio, ShoppingBag, SlidersHorizontal, Sparkles, Star, Wand2, Wrench, X, type LucideIcon } from 'lucide-react';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { importFiles } from '../lib/actions';
 import { name as camName, parse } from '../lib/camelot';
@@ -9,15 +9,17 @@ import { useAsync, useDebounced } from '../lib/hooks';
 import { num, tr } from '../lib/i18n';
 import { askColor, confirm, fail, menuUnder, openMenu, openModal, prompt, type MenuItem } from '../lib/overlay';
 import { setPrefs, usePrefs } from '../lib/prefs';
-import { freeDeck, load, onEvent, preview, run, useApp, useSettings, useStore } from '../lib/store';
+import { sourceName, useSources } from '../lib/sources';
+import { freeDeck, load, onEvent, preview, run, useApp, useStore } from '../lib/store';
 import { newCrate, removeTracks, trackMenu } from '../lib/trackMenu';
 import { call } from '../lib/transport';
-import type { Crate, Page, Query, Rule, SortKey, Track } from '../lib/types';
+import type { Crate, Page, Query, Rule, SortKey, SourceId, Track } from '../lib/types';
 import { Btn, cx, Empty } from '../ui/controls';
 import { KeyChip } from './Deck';
 import { SmartCrate } from './SmartCrate';
-import { Albums, HealthView, MiniWave, SearchHelp, ServerView, Thumb, type HealthId } from './LibraryViews';
+import { Albums, HealthView, MiniWave, SearchHelp, Thumb, type HealthId } from './LibraryViews';
 import { DuplicatesView, ExportCrate, HistoryView, ImportCollection, OrganizeView, RelocateView } from './LibraryTools';
+import { SOURCE_ICONS, SourcesHub, SourceView, WantedView } from './Sources';
 import { TrackEditor } from './TrackEditor';
 
 const PAGE = 200;
@@ -117,7 +119,7 @@ const range = (field: string, [a, b]: [string, string]): Rule[] => {
 
 const trackOn = (d: number) => useStore.getState().app?.decks[d]?.track;
 
-type Place = { kind: 'all' } | { kind: 'albums' } | { kind: 'server' } | { kind: 'album'; name: string } | { kind: 'crate'; id: number } | { kind: 'virtual'; id: string };
+type Place = { kind: 'all' } | { kind: 'albums' } | { kind: 'sources' } | { kind: 'source'; id: SourceId } | { kind: 'wanted' } | { kind: 'album'; name: string } | { kind: 'crate'; id: number } | { kind: 'virtual'; id: string };
 
 export function useCrates(): Crate[] {
   const n = useStore((s) => s.library);
@@ -225,7 +227,9 @@ export function Library({ prep }: { prep?: boolean }) {
   const [place, setPlace] = useState<Place>({ kind: 'all' });
   const [text, setText] = useState('');
   const ROW = usePrefs((s) => s.dense) ? 26 : 34;
-  const server = useSettings((s) => s.server.kind !== 'off');
+  const ready = useSources().filter((s) => s.ready).map((s) => s.id);
+  // Contenu venu d'ailleurs : la liste locale reste en place derrière, sans réagir aux commandes.
+  const online = place.kind === 'sources' || place.kind === 'source' || place.kind === 'wanted';
   const [filters, setFilters] = useState<Filters>(NONE);
   const [showFilters, setShowFilters] = useState(false);
   const sort = usePrefs((s) => s.sort);
@@ -326,15 +330,17 @@ export function Library({ prep }: { prep?: boolean }) {
   }, [at, data.total, reveal]);
 
   const [pane, setPane] = useState<'tree' | 'list'>('list');
+  const readyKey = ready.join();
   const flat = useMemo(() => {
-    const out: Place[] = [{ kind: 'all' }, { kind: 'albums' }, ...VIRTUAL().map((v): Place => ({ kind: 'virtual', id: v.id }))];
+    const sources = readyKey ? readyKey.split(',').map((id): Place => ({ kind: 'source', id: id as SourceId })) : [];
+    const out: Place[] = [{ kind: 'all' }, { kind: 'albums' }, ...VIRTUAL().map((v): Place => ({ kind: 'virtual', id: v.id })), { kind: 'sources' }, ...sources, { kind: 'wanted' }];
     const walk = (p: number | null) => crates.filter((c) => c.parentId === p).forEach((c) => {
       out.push({ kind: 'crate', id: c.id });
       walk(c.id);
     });
     walk(null);
     return out;
-  }, [crates]);
+  }, [crates, readyKey]);
   const go = useCallback((p: Place) => {
     setPlace(p);
     setManual(true);
@@ -342,7 +348,7 @@ export function Library({ prep }: { prep?: boolean }) {
 
   useEffect(() => {
     const step = (n: number) => {
-      if (pane === 'list') return moveBy(n);
+      if (pane === 'list') return online ? undefined : moveBy(n);
       const i = flat.findIndex((p) => JSON.stringify(p) === JSON.stringify(place));
       const p = flat[clamp(i + n, 0, flat.length - 1)];
       if (p) go(p);
@@ -353,7 +359,7 @@ export function Library({ prep }: { prep?: boolean }) {
       if (e.action === 'browse') step(Math.sign(e.value) * Math.max(1, Math.round(Math.abs(e.value))));
       else if (e.action === 'pane') setPane(e.value < 0 ? 'tree' : 'list');
       else if (e.action === 'enter') setPane((p) => (p === 'tree' ? 'list' : 'tree'));
-      else if (e.action === 'load') {
+      else if (e.action === 'load' && !online) {
         const t = useStore.getState().selected[0];
         if (t && e.deck !== null) void load(e.deck, t.id);
       }
@@ -362,7 +368,7 @@ export function Library({ prep }: { prep?: boolean }) {
       window.removeEventListener('od-browse', key);
       off();
     };
-  }, [pane, flat, place, go, moveBy]);
+  }, [pane, flat, place, go, moveBy, online]);
 
   const onDown = useCallback((e: React.PointerEvent, t: Track, i: number) => {
     if (e.button !== 0) return;
@@ -450,7 +456,7 @@ export function Library({ prep }: { prep?: boolean }) {
     setFilters(NONE);
     go({ kind: 'virtual', id });
   }} />);
-  const songs = place.kind !== 'albums' && place.kind !== 'server';
+  const songs = place.kind !== 'albums' && !online;
   // Un album ou une liste de la page Santé n'est pas dans la colonne de gauche : on dit où l'on est, et comment en sortir.
   const inside = place.kind === 'album' ? place.name : place.kind === 'virtual' ? HEALTH().find((v) => v.id === place.id)?.label : undefined;
   const tools = (): MenuItem[] => [
@@ -475,7 +481,10 @@ export function Library({ prep }: { prep?: boolean }) {
           <Fixed to={{ kind: 'all' }} icon={AudioLines} label={tr('Toute la musique', 'All music')} place={place} go={go} />
           <Fixed to={{ kind: 'albums' }} icon={Disc3} label="Albums" place={place} go={go} />
           {VIRTUAL().map((v) => <Fixed key={v.id} to={{ kind: 'virtual', id: v.id }} icon={v.icon} label={v.label} place={place} go={go} />)}
-          {server && <Fixed to={{ kind: 'server' }} icon={Server} label={tr('Mon serveur', 'My server')} place={place} go={go} />}
+          <h3>Sources</h3>
+          <Fixed to={{ kind: 'sources' }} icon={Radio} label={tr('Toutes les sources', 'All sources')} place={place} go={go} />
+          {ready.map((id) => <Fixed key={id} to={{ kind: 'source', id }} icon={SOURCE_ICONS[id]} label={sourceName(id)} place={place} go={go} />)}
+          <Fixed to={{ kind: 'wanted' }} icon={ShoppingBag} label={tr('Liste d’achats', 'Wanted list')} place={place} go={go} />
           <h3>Playlists</h3>
           {crates.filter((c) => c.parentId === null).map((c) => <CrateRow key={c.id} c={c} all={crates} depth={0} place={place} go={go} />)}
           {!crates.length && <p className="hint">{tr('Créez une playlist ou une playlist intelligente ci-dessous.', 'Create a playlist or a smart playlist below.')}</p>}
@@ -489,7 +498,11 @@ export function Library({ prep }: { prep?: boolean }) {
         <div className="list-bar">
           <label className="search">
             <Search size={14} />
-            <input data-search type="search" value={text} placeholder={place.kind === 'server' ? tr('Chercher sur le serveur', 'Search the server') : place.kind === 'albums' ? tr('Chercher un album', 'Find an album') : tr('Titre, artiste, bpm:120-126, clé:~8A', 'Title, artist, bpm:120-126, key:~8A')} aria-label={tr('Rechercher', 'Search')} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => {
+            <input data-search type="search" value={text} placeholder={place.kind === 'source' ? tr(`Chercher dans ${sourceName(place.id)}`, `Search ${sourceName(place.id)}`) : place.kind === 'wanted' ? tr('Chercher un titre', 'Find a track') : place.kind === 'albums' ? tr('Chercher un album', 'Find an album') : tr('Titre, artiste, bpm:120-126, clé:~8A', 'Title, artist, bpm:120-126, key:~8A')} aria-label={tr('Rechercher', 'Search')} onChange={(e) => {
+              setText(e.target.value);
+              // Le hub n'a rien à chercher : on retrouve toute la musique.
+              if (place.kind === 'sources') go({ kind: 'all' });
+            }} onKeyDown={(e) => {
               if (e.key === 'ArrowDown') {
                 e.preventDefault();
                 e.currentTarget.blur();
@@ -520,7 +533,9 @@ export function Library({ prep }: { prep?: boolean }) {
           setText('');
           go({ kind: 'album', name });
         }} />}
-        {place.kind === 'server' && <ServerView text={slow} />}
+        {place.kind === 'sources' && <SourcesHub onOpen={(id) => go(id === 'wanted' ? { kind: 'wanted' } : { kind: 'source', id })} />}
+        {place.kind === 'source' && <SourceView key={place.id} id={place.id} text={slow} active={pane === 'list'} onHub={() => go({ kind: 'sources' })} />}
+        {place.kind === 'wanted' && <WantedView text={text} />}
         {songs && showFilters && (
           <div className="filters">
             {([['bpm', 'BPM'], ['energy', tr('Énergie', 'Energy')]] as const).map(([k, l]) => (

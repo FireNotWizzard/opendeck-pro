@@ -6,7 +6,7 @@ import { call } from '../lib/transport';
 import { Btn, Row } from './controls';
 
 /** Saisie d'un secret : jamais relu, seulement remplacé ou effacé. */
-export function Secret({ name, label, onSaved }: { name: 'broadcast' | 'cloud' | 'cloud-secret-key' | 'cloud-passphrase' | 'server'; label: string; onSaved?: () => void }) {
+export function Secret({ name, label, onSaved }: { name: 'broadcast' | 'cloud' | 'cloud-secret-key' | 'cloud-passphrase' | 'server' | 'dav' | 'soundcloud-secret'; label: string; onSaved?: () => void }) {
   const [set, reload] = useAsync(() => call<Record<string, boolean>>({ op: 'secrets' }), []);
   const [v, setV] = useState('');
   const save = (value: string) => call<boolean>({ op: 'secretSet', name, value }).then((kept) => {

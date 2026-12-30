@@ -21,6 +21,8 @@ ticket public. Joignez la version, le système et, si possible, un fichier qui r
 | Appareil du réseau local | Portail fermé par défaut, adresse à 144 bits aléatoires, expiration, taille plafonnée, contenu vérifié | `crates/app-core/tests/network.rs` |
 | Modèle ou moteur IA altéré | Téléchargement en HTTPS, SHA-256 inscrit dans le code et vérifié avant usage | `crates/stems/tests` |
 | Fausse mise à jour | Paquet signé (Ed25519) avec une clé absente du dépôt, vérifié avant installation, version signée elle aussi : impossible de faire passer une ancienne version pour une nouvelle | `src-tauri/src/update.rs`, `scripts/manifest.mjs` |
+| Connexion à un compte détournée | OAuth avec PKCE dans votre navigateur, retour sur `127.0.0.1` protégé par une valeur aléatoire, jeton jamais montré à l'interface ni écrit dans un journal ou une adresse | `crates/app-core/tests/sources.rs` |
+| Réponse piégée d'un serveur de musique | Tailles bornées, chemins et textes nettoyés, contenu reconnu avant lecture, pochettes et extraits limités aux domaines du service, liens ouverts seulement vers une liste fermée | `crates/app-core/tests/sources.rs` |
 | Fournisseur cloud curieux | Chiffrement avant l'envoi : Argon2id, puis ChaCha20-Poly1305 par blocs | `crates/app-core/tests/network.rs` |
 | Dépendance vulnérable | Versions verrouillées, `cargo audit`, `cargo deny`, `pnpm audit` à chaque envoi | `.github/workflows/ci.yml` |
 
@@ -35,6 +37,8 @@ elle se coupe dans *Réglages, À propos*. Les autres suivent un geste de votre 
 | Installer un modèle ou ONNX Runtime | GitHub, Hugging Face ou NuGet, ou le miroir de votre choix |
 | Diffuser en direct | Votre serveur Icecast ou Shoutcast |
 | Synchroniser | Votre serveur WebDAV ou S3 |
+| Ouvrir ou relier une source musicale | Votre serveur, ou Spotify, Deezer ou SoundCloud. Rien tant que la source n'est pas reliée |
+| Cliquer sur une boutique ou sur un lien | Votre navigateur s'ouvre sur la page choisie |
 | Ouvrir le portail Wi-Fi | Écoute sur votre réseau local seulement |
 | Activer les lumières | Votre boîtier Art-Net sur le réseau local |
 
@@ -42,7 +46,8 @@ Le **portail Wi-Fi est en HTTP**, sans chiffrement : sur un réseau public, quel
 transiter. Servez-vous-en chez vous ou sur votre propre point d'accès.
 
 ## Secrets
-Les mots de passe Icecast et WebDAV, les clés S3 et la phrase de chiffrement sont dans le trousseau du système :
+Les mots de passe Icecast, WebDAV et de votre serveur, les jetons Spotify et SoundCloud, les clés S3 et la phrase de
+chiffrement sont dans le trousseau du système :
 Secret Service sous Linux, Trousseau sous macOS, Gestionnaire d'informations d'identification sous Windows. Ils ne sont
 jamais écrits en base ni dans les journaux. Sans trousseau, ils restent en mémoire et l'application le dit.
 

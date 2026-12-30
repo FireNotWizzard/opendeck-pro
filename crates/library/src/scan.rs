@@ -73,10 +73,11 @@ impl Library {
     }
 
     /// Met à jour le drapeau « manquant » de tous les morceaux. Renvoie le nombre de manquants.
+    /// Un morceau de serveur sorti du cache n'est pas perdu : il est redemandé au prochain chargement.
     pub fn check_missing(&self) -> Result<usize> {
         let rows: Vec<(i64, String, bool)> = self
             .db()
-            .prepare("SELECT id,path,missing FROM tracks")?
+            .prepare("SELECT id,path,missing FROM tracks WHERE id NOT IN (SELECT track_id FROM remote_tracks)")?
             .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
             .collect::<rusqlite::Result<_>>()?;
         let mut n = 0;

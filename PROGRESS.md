@@ -150,3 +150,13 @@
 - Preuves : 17 000 messages d'affilée sans perte ni écart, butées exactes en trois sauts ou en 128 pas, 1 000 messages par
   seconde pendant la lecture avec l'interface limitée à 60 images par seconde, aucune allocation dans le thread audio, et un
   parcours complet dans Chromium. Jamais essayé sur le vrai contrôleur.
+
+### G. Sources musicales (terminée côté logiciel)
+- Un contrat commun, `MusicSourceProvider`, et six sources : Subsonic et Navidrome, Jellyfin, WebDAV, Spotify, Deezer,
+  SoundCloud. Les morceaux d'un serveur personnel jouent pendant leur réception, avec toutes les fonctions.
+- Spotify, Deezer et SoundCloud interdisent de mixer leurs morceaux : leurs playlists sont reliées aux fichiers locaux, le
+  reste va dans la liste d'achats. La lecture SoundCloud prévue au cahier des charges demande un accord signé, voir
+  [docs/SOURCES.md](docs/SOURCES.md).
+- Échanges : export Traktor NML, crate Serato et CUE, import CUE et listes CSV, JSON, M3U8 ou texte.
+- Preuves : `crates/app-core/tests/sources.rs`, `crates/library/tests/exchange.rs` et `apps/desktop/e2e/sources.spec.ts`,
+  contre des serveurs locaux. Aucun vrai compte n'a été essayé.

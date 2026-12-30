@@ -6,6 +6,7 @@ export type Request = { op: string; [k: string]: unknown };
 export type BlobRequest =
   | { blob: 'waveform'; id: number; overview?: boolean }
   | { blob: 'cover'; id: number }
+  | { blob: 'sourceCover'; source: string; reference: string }
   | { blob: 'video' | 'cdg'; deck: number };
 
 export const native = isTauri();

@@ -68,13 +68,14 @@ pub struct App {
     pub engine: EngineHandle,
     pub bus: Arc<Bus>,
     pub jobs: Arc<Jobs>,
-    pub secrets: secrets::Secrets,
+    pub secrets: Arc<secrets::Secrets>,
     pub(crate) settings: RwLock<Settings>,
     pub(crate) audio: Mutex<Option<audio::AudioIo>>,
     pub(crate) decks: Mutex<[decks::DeckSlot; NUM_DECKS]>,
     pub(crate) mirror: Mutex<mirror::Mirror>,
     pub(crate) analysis: Mutex<Option<JobQueue<i64, ()>>>,
     pub(crate) stems: stems::StemService,
+    pub(crate) sources: sources::Sources,
     pub(crate) hub: Mutex<Option<Hub>>,
     pub(crate) hw: Mutex<hw::HwState>,
     pub(crate) plug: Mutex<Option<opendeck_hardware::Plug>>,
@@ -128,12 +129,13 @@ impl App {
         let (engine, handle) = EngineHandle::new(rate);
         let app = Arc::new(Self {
             stems: stems::StemService::new(&paths),
+            sources: sources::Sources::new(&paths, &lib),
             paths,
             lib: Arc::new(lib),
             engine: handle.clone(),
             bus: Arc::default(),
             jobs: Arc::default(),
-            secrets: secrets::Secrets::new(options.volatile_secrets),
+            secrets: Arc::new(secrets::Secrets::new(options.volatile_secrets)),
             settings: RwLock::new(settings.clone()),
             audio: Mutex::new(None),
             decks: Mutex::new(Default::default()),
@@ -404,6 +406,9 @@ impl App {
         }
         if new.stems.cache_mb < old.stems.cache_mb {
             self.stems.purge(new.stems.cache_mb);
+        }
+        if new.sources.cache_mb < old.sources.cache_mb {
+            self.trim_source_cache(new.sources.cache_mb);
         }
         self.touch();
         if new.audio != old.audio {

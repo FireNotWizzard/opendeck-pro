@@ -67,8 +67,10 @@ renvoie. Le serveur est ensuite tué puis relancé : la lecture continue, et le 
   formats documentés, pas de collections réelles.
 - Imports VirtualDJ, Mixxx et Engine DJ lus dans des bases fabriquées d'après leurs structures publiées. **Aucune
   installation réelle de ces logiciels n'a été essayée** : une version récente peut avoir changé.
-- Serveur personnel : l'API Subsonic et celle de Jellyfin sont essayées contre des serveurs locaux écrits pour le test, pas
-  contre un vrai Navidrome ou Jellyfin.
+- Sources musicales : Subsonic, Jellyfin, WebDAV, Spotify, Deezer et SoundCloud sont essayés de bout en bout contre des
+  serveurs locaux écrits pour le test, jamais contre les vrais services ni avec un vrai compte. Sont vérifiés : un morceau
+  qui joue avant d'être entièrement reçu, une coupure reprise sans redemander d'octet, une copie identique à l'original,
+  la connexion en trois étapes, le renouvellement des jetons à usage unique et l'attente imposée par un service saturé.
 
 ### Sécurité
 - 86 450 fichiers audio et 489 676 listes déformés. Deux défauts trouvés et corrigés : une panique du lecteur WAV de
@@ -132,6 +134,8 @@ Le DJ Console Mk2 a en plus un test guidé, avec un rapport à copier : [son gui
 | Platines à timecode | Réglages, Vinyle timecode, Vérifier le signal | 1,00× à 33 tours |
 | MDX-Net et HTDemucs | Les installer, séparer un morceau | Voix et instruments nets |
 | CUDA, DirectML, CoreML | Choisir le moteur de calcul | Plus rapide que le processeur, sinon repli |
+| Navidrome, Jellyfin, Nextcloud ou NAS | Toutes les sources, **Relier**, puis charger un morceau | Il joue avant la fin de la réception |
+| Compte Spotify Premium | [L'assistant en trois étapes](SOURCES.md) | « Connecté en tant que… », puis vos playlists |
 | Lumières Art-Net | Un boîtier sur le réseau local | Couleurs calées sur le tempo |
 | Windows, macOS | Installer le paquet, jouer dix minutes | |
 

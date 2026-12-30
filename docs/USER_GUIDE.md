@@ -41,7 +41,10 @@ logiciel actuel n'est jamais modifié.
 | VirtualDJ | `database.xml`, dans le dossier VirtualDJ |
 | Mixxx | `mixxxdb.sqlite`, dans le dossier de réglages de Mixxx |
 | Engine DJ | `m.db`, dans Engine Library, Database2 |
-| Autre | playlist `.m3u` ou `.m3u8` |
+| Autre | playlist `.m3u` ou `.m3u8`, feuille `.cue` d'un mix ou d'un album |
+
+Dans l'autre sens, **Exporter** sur une playlist écrit un fichier rekordbox XML, Traktor NML, M3U8, CUE ou texte, ou une
+crate Serato.
 
 ### Classer et trouver
 - La recherche porte sur le titre, l'artiste, l'album et les étiquettes. Ajoutez des critères : `bpm:120-126`,
@@ -56,10 +59,20 @@ logiciel actuel n'est jamais modifié.
 - **Ranger les fichiers** les déplace selon vos tags. Vous voyez l'aperçu avant, et chaque rangement s'annule.
 - **Exporter vers une clé USB** copie les morceaux avec des playlists M3U8 et un fichier rekordbox XML.
 
-### Votre serveur de musique
-Navidrome, Jellyfin ou tout serveur compatible Subsonic : **Réglages, Bibliothèque, Serveur de musique personnel**. Une
-fois relié, **Mon serveur** apparaît dans la colonne de gauche. Cherchez, puis **Récupérer** : le morceau est copié dans
-votre bibliothèque et analysé. Le mot de passe va dans le trousseau du système.
+### Musique en ligne
+Dans la colonne de gauche, **Toutes les sources** relie vos serveurs et vos services. L'étiquette de chaque source dit ce
+qu'elle permet.
+
+- **Streaming complet** : votre serveur Navidrome, Jellyfin ou Subsonic, ou un dossier Nextcloud ou NAS. Un morceau se
+  charge sur un deck et joue pendant qu'il arrive, avec repères, grille et stems. **Copier sur cet ordinateur** le garde
+  pour jouer sans réseau : faites-le avant une soirée.
+- **Playlists + match local** : Spotify, Deezer et SoundCloud. Ces services interdisent de mixer leurs morceaux. Vos
+  playlists retrouvent donc vos propres fichiers, marqués **Local OK**. **En faire ma playlist** crée la playlist et
+  envoie le reste dans la **Liste d'achats**, avec un lien vers Bandcamp, Beatport et Qobuz.
+- **Une liste de titres** : un fichier CSV, JSON, M3U8 ou texte venu de n'importe quel service.
+
+Un titre acheté rejoint seul ses playlists dès qu'il est dans la bibliothèque. Pour relier un compte pas à pas :
+[Sources musicales](SOURCES.md).
 
 ### Corriger une grille
 Sur le deck, **Plus d'outils, Corriger la grille rythmique** : décalez, doublez ou divisez le tempo, tapez-le, ou placez

@@ -230,6 +230,7 @@ export function ImportCollection() {
         <button type="button" disabled={busy} onClick={() => void go(false, ['xml'])}><b>VirtualDJ</b><span>{tr('database.xml, dans le dossier VirtualDJ', 'database.xml, in the VirtualDJ folder')}</span></button>
         <button type="button" disabled={busy} onClick={() => void go(false, ['sqlite'])}><b>Mixxx</b><span>{tr('mixxxdb.sqlite, dans les réglages de Mixxx', 'mixxxdb.sqlite, in the Mixxx settings folder')}</span></button>
         <button type="button" disabled={busy} onClick={() => void go(false, ['db'])}><b>Engine DJ</b><span>{tr('m.db, dans Engine Library/Database2', 'm.db, in Engine Library/Database2')}</span></button>
+        <button type="button" disabled={busy} onClick={() => void go(false, ['cue'])}><b>CUE</b><span>{tr('Feuille CUE d’un mix ou d’un album : chaque plage devient un repère', 'CUE sheet of a mix or album: every part becomes a cue')}</span></button>
         <button type="button" disabled={busy} onClick={() => void go(false, ['m3u', 'm3u8'])}><b>M3U</b><span>{tr('Playlist de n’importe quel lecteur', 'Playlist from any player')}</span></button>
       </div>
       {busy && <p>{tr('Import en cours…', 'Importing…')}</p>}
@@ -243,12 +244,13 @@ export function ExportCrate({ crate, all }: { crate: Crate | null; all: Crate[] 
   const [chosen, setChosen] = useState<number[]>(crate ? [crate.id] : []);
   const [busy, setBusy] = useState(false);
   const formats = [
-    { v: 'm3u8', ext: 'm3u8', label: tr('Playlist M3U8', 'M3U8 playlist') }, { v: 'rekordbox', ext: 'xml', label: 'rekordbox XML' }, { v: 'txt', ext: 'txt', label: 'Tracklist texte' },
+    { v: 'm3u8', ext: 'm3u8', label: tr('Playlist M3U8', 'M3U8 playlist') }, { v: 'rekordbox', ext: 'xml', label: 'rekordbox XML' }, { v: 'traktor', ext: 'nml', label: 'Traktor NML' }, { v: 'serato', ext: '', label: tr('Crate Serato', 'Serato crate') }, { v: 'cue', ext: 'cue', label: 'CUE' }, { v: 'txt', ext: 'txt', label: 'Tracklist texte' },
     { v: 'markdown', ext: 'md', label: 'Markdown' }, { v: 'csv', ext: 'csv', label: 'CSV' }, { v: 'json', ext: 'json', label: 'JSON' },
   ];
   const name = (crate?.name ?? 'OpenDeck').replace(/[^\p{L}\p{N} _-]/gu, '_');
   const file = async (f: (typeof formats)[number]) => {
-    const path = await pickSave(f.label, `${name}.${f.ext}`, f.ext);
+    // Serato lit un dossier `_Serato_`, à la racine du disque ou dans Musique : on choisit où il se trouve.
+    const path = f.ext ? await pickSave(f.label, `${name}.${f.ext}`, f.ext) : (await pick({ title: tr('Dossier Musique, ou disque qui contient _Serato_', 'Music folder, or drive holding _Serato_'), folder: true }))[0];
     if (!path) return;
     call<{ path: string; tracks: number }>({ op: 'exportCrate', id: crate?.id ?? null, path, format: f.v }).then((r) => toast('success', tr(`${r.tracks} morceaux écrits dans ${fileName(r.path)}`, `${r.tracks} tracks written to ${fileName(r.path)}`))).catch(fail);
   };

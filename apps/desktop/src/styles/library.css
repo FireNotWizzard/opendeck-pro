@@ -81,15 +81,11 @@
 .album b, .album small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .album b { font-weight: 500; }
 
-/* Serveur personnel */
-.server { flex: 1; min-height: 0; overflow: auto; padding: 4px 14px 14px; }
-.server h3 { margin: 12px 0 6px; }
+/* Dossiers d'une source en ligne */
 .server-row { display: flex; width: 100%; text-align: left; align-items: center; gap: 12px; padding: 7px 8px; border-radius: var(--r-key); }
 .server-row:hover { background: var(--panel-2); }
 .server-row .grow { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .server-row small { display: block; overflow: hidden; text-overflow: ellipsis; }
-.server-form { max-width: 520px; margin: 18px auto; display: grid; gap: 4px; }
-.server-form .row { grid-template-columns: 150px minmax(0, 1fr); }
 
 /* Santé de la bibliothèque */
 .tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 4px 0 18px; }

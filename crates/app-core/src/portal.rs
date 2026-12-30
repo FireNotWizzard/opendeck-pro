@@ -98,7 +98,7 @@ impl Drop for Portal {
 }
 
 /// Comparaison à durée constante : le temps de réponse ne révèle rien du jeton.
-fn same(a: &str, b: &str) -> bool {
+pub(crate) fn same(a: &str, b: &str) -> bool {
     a.len() == b.len() && a.bytes().zip(b.bytes()).fold(0u8, |x, (a, b)| x | (a ^ b)) == 0
 }
 
