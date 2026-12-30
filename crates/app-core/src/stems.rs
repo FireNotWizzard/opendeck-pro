@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use opendeck_engine::buffer::TrackBuffer;
-use opendeck_engine::decode::{decode_all, stream_load};
+use opendeck_engine::decode::decode_all;
 use opendeck_engine::engine::Msg;
 use opendeck_engine::stemset::StemSet;
 use opendeck_library::scan::hash_file;
@@ -152,14 +152,14 @@ impl App {
 
     fn stems_work(self: &Arc<Self>, deck: usize, id: i64, compute: bool) -> Result<()> {
         let cancel = Arc::new(AtomicBool::new(false));
-        let (load_id, audio, path) = {
+        let (load_id, audio, track) = {
             let mut g = self.decks.lock();
             let s = &mut g[deck];
             let (Some(t), Some(a)) = (&s.track, &s.audio) else { return Ok(()) };
             if t.id != id {
                 return Ok(());
             }
-            let r = (s.load_id, a.clone(), PathBuf::from(&t.path));
+            let r = (s.load_id, a.clone(), t.clone());
             if let Some(old) = s.stem_cancel.replace(cancel.clone()) {
                 old.store(true, Ordering::Release);
             }
@@ -172,6 +172,7 @@ impl App {
                 g[deck].stem_set = Some(set.clone());
             }
         };
+        let path = if compute { self.whole_file(&track)? } else { PathBuf::from(&track.path) };
         let model = self.usable_model(&self.settings.read().stems).0;
         let Ok(hash) = hash_file(&path, &cancel) else { return Ok(()) };
         let key = Cache::key(&hash, model.id);
@@ -265,9 +266,9 @@ impl App {
                 if c.cancelled() {
                     return Err(StemError::Cancelled.to_string());
                 }
-                let path = app.lib.track(*id).map_err(text)?.path;
-                let r = app.stems_for(Path::new(&path), app.engine.sample_rate(), &c.cancel, &|p| {
-                    c.progress((i as f32 + p) / n)
+                let t = app.lib.track(*id).map_err(text)?;
+                let r = app.whole_file(&t).and_then(|path| {
+                    app.stems_for(&path, app.engine.sample_rate(), &c.cancel, &|p| c.progress((i as f32 + p) / n))
                 });
                 if r.is_err() && !c.cancelled() {
                     failed += 1;
@@ -358,10 +359,5 @@ impl App {
         }
         self.touch();
         Ok(())
-    }
-
-    /// Décodage en continu réutilisable (pré-écoute).
-    pub(crate) fn open_stream(&self, path: &Path) -> Result<opendeck_engine::decode::StreamingLoad> {
-        stream_load(path, self.engine.sample_rate()).map_err(text)
     }
 }

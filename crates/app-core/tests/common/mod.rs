@@ -1,6 +1,8 @@
 //! Outils communs : une application complète, sortie audio virtuelle, dans un dossier temporaire.
 #![allow(dead_code)]
 
+pub mod net;
+
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};

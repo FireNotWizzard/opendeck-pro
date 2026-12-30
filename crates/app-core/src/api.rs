@@ -23,7 +23,7 @@ use opendeck_hardware::{Need, builtin, mixxx as mixxx_map};
 use opendeck_library::health::FixField;
 use opendeck_library::interop::detect::{Places, detect};
 use opendeck_library::interop::{
-    TracklistFormat, TracklistRow, engine_dj, m3u, mixxx, rekordbox, serato, tracklist, traktor, virtualdj,
+    TracklistFormat, TracklistRow, cue, engine_dj, m3u, mixxx, rekordbox, serato, tracklist, traktor, virtualdj,
 };
 use opendeck_library::model::{Query, SortKey, Track};
 use opendeck_library::tags::{TagEdit, cover, write as write_tags};
@@ -33,7 +33,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::decks::{GridEdit, check_deck};
-use crate::sources::Wanted;
+use crate::sources::{Browse, SourceId, Wanted};
 use crate::{App, Event, Result, text};
 
 /// Documents que l'interface peut créer ; les états internes ne lui sont pas accessibles.
@@ -49,6 +49,11 @@ pub enum ListFormat {
     Markdown,
     Csv,
     Json,
+    /// Collection Traktor (NML).
+    Traktor,
+    /// Dossier `_Serato_` : `path` est le disque ou le dossier qui le contient.
+    Serato,
+    Cue,
 }
 
 impl ListFormat {
@@ -382,21 +387,78 @@ pub enum Request {
         crates: Vec<i64>,
     },
     CloudPullFiles,
-    /// Serveur de musique personnel. Texte vide : derniers albums ajoutés.
-    ServerSearch {
-        text: String,
-    },
-    ServerAlbum {
-        id: String,
-    },
-    ServerFetch {
-        tracks: Vec<Wanted>,
-    },
     PortalOpen {
         #[serde(default)]
         remote: bool,
     },
     PortalClose,
+
+    // Sources musicales : serveurs personnels et services
+    Sources,
+    /// Sans liste ni texte : l'accueil de la source. `cursor` : la suite d'une réponse précédente.
+    SourceBrowse {
+        source: SourceId,
+        list: Option<String>,
+        #[serde(default)]
+        text: String,
+        cursor: Option<String>,
+    },
+    /// Fichiers locaux de titres déjà affichés, sans rien redemander au service.
+    SourceMatch {
+        source: SourceId,
+        tracks: Vec<Wanted>,
+    },
+    SourceConnect {
+        source: SourceId,
+    },
+    SourceDisconnect {
+        source: SourceId,
+    },
+    SourceLoad {
+        source: SourceId,
+        track: Wanted,
+        deck: u8,
+        #[serde(default)]
+        play: bool,
+    },
+    /// Range des morceaux de serveur dans la bibliothèque sans les copier.
+    SourceAdd {
+        source: SourceId,
+        tracks: Vec<Wanted>,
+        crate_id: Option<i64>,
+    },
+    /// Copie définitive sur l'ordinateur.
+    SourceFetch {
+        source: SourceId,
+        tracks: Vec<Wanted>,
+    },
+    SourceClip {
+        source: SourceId,
+        id: String,
+    },
+    SourceSync {
+        source: SourceId,
+        list: String,
+        name: String,
+    },
+    Wanted,
+    WantedAdd {
+        source: Option<SourceId>,
+        tracks: Vec<Wanted>,
+    },
+    WantedRemove {
+        ids: Vec<i64>,
+    },
+    WantedExport {
+        path: PathBuf,
+    },
+    /// Liste de titres : CSV, JSON, M3U8 ou texte.
+    ListImport {
+        path: PathBuf,
+    },
+    OpenLink {
+        url: String,
+    },
 
     // Matériel et diagnostic
     AudioDevices,
@@ -481,6 +543,11 @@ pub enum BlobRequest {
     },
     Cdg {
         deck: u8,
+    },
+    /// Pochette d'un service ou d'un serveur, relayée : la fenêtre n'a pas accès à Internet.
+    SourceCover {
+        source: SourceId,
+        reference: String,
     },
 }
 
@@ -654,6 +721,8 @@ impl App {
                 let app = self.clone();
                 let label = self.tr("Export vers la clé USB", "Exporting to USB drive").to_string();
                 ok(self.jobs.spawn(&self.bus, "usb", label, move |c| {
+                    // Une clé doit tout contenir : les morceaux d'un serveur sont d'abord reçus en entier.
+                    let _keep = app.fetch_crates(&crates, &c.cancel)?;
                     ok(app.lib.export_usb(&dir, &crates, &c.cancel, &|n, t| c.steps(n, t)).map_err(text)?)
                 })?)
             }
@@ -711,7 +780,7 @@ impl App {
                 let (path, bpm, name) = match (path, track) {
                     (_, Some(id)) => {
                         let t = self.lib.track(id).map_err(text)?;
-                        (PathBuf::from(&t.path), t.bpm.unwrap_or(0.0), t.title)
+                        (self.whole_file(&t)?, t.bpm.unwrap_or(0.0), t.title)
                     }
                     (Some(p), None) => {
                         let n = p.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
@@ -787,21 +856,43 @@ impl App {
             }
 
             R::Settings { patch } => ok(self.update_settings(patch)?),
-            R::SecretSet { name, value } => ok(self.secrets.set(&name, &value)?),
+            R::SecretSet { name, value } => ok(self.set_secret(&name, &value)?),
             R::Secrets => ok(self.secrets.present()),
             R::CloudPush => ok(self.cloud_push()?),
             R::CloudList => ok(self.cloud_list()?),
             R::CloudRestore { name } => ok(self.cloud_restore(name)?),
             R::CloudPushFiles { crates } => ok(self.cloud_push_files(crates)?),
             R::CloudPullFiles => ok(self.cloud_pull_files()?),
-            R::ServerSearch { text } => self.server_search(&text),
-            R::ServerAlbum { id } => self.server_album(&id),
-            R::ServerFetch { tracks } => ok(self.server_fetch(tracks)?),
             R::PortalOpen { remote } => self.portal_open(self.options.virtual_audio, remote),
             R::PortalClose => {
                 self.portal_close();
                 unit
             }
+
+            R::Sources => Ok(self.sources_view()),
+            R::SourceBrowse { source, list, text, cursor } => {
+                ok(self.source_browse(source, Browse { list, text, cursor })?)
+            }
+            R::SourceMatch { source, tracks } => ok(self.source_match(source, &tracks)?),
+            R::SourceConnect { source } => self.source_connect(source),
+            R::SourceDisconnect { source } => self.source_disconnect(source).and(unit),
+            R::SourceLoad { source, track, deck, play } => {
+                self.source_load(source, &track, check_deck(deck)?, play).and(unit)
+            }
+            R::SourceAdd { source, tracks, crate_id } => ok(self.source_add(source, &tracks, crate_id)?),
+            R::SourceFetch { source, tracks } => ok(self.source_fetch(source, tracks)?),
+            R::SourceClip { source, id } => self.source_clip(source, &id).and(unit),
+            R::SourceSync { source, list, name } => ok(self.source_sync(source, list, &name)?),
+            R::Wanted => self.wanted_list(),
+            R::WantedAdd { source, tracks } => ok(self.wanted_add(source, &tracks)?),
+            R::WantedRemove { ids } => self.library_edit(|l| l.unwish(&ids)),
+            R::WantedExport { path } => {
+                let p = with_ext(&path, &["csv", "m3u8"])?;
+                let n = self.wanted_export(&p)?;
+                Ok(json!({ "path": p, "tracks": n }))
+            }
+            R::ListImport { path } => ok(self.list_import(path)?),
+            R::OpenLink { url } => self.open_link(&url).and(unit),
 
             R::AudioDevices => ok(crate::audio::list_devices()),
             R::AudioPanel { id } => crate::audio::control_panel(&id).and(unit),
@@ -843,7 +934,7 @@ impl App {
         }
     }
 
-    pub fn blob(&self, r: BlobRequest) -> Result<Option<Blob>> {
+    pub fn blob(self: &Arc<Self>, r: BlobRequest) -> Result<Option<Blob>> {
         let raw = |b: Vec<u8>| Blob { mime: "application/octet-stream", bytes: b };
         Ok(match r {
             BlobRequest::Waveform { id, overview } => {
@@ -858,6 +949,10 @@ impl App {
                 self.video_frame(check_deck(deck)?)?.map(|b| Blob { mime: "image/jpeg", bytes: b.to_vec() })
             }
             BlobRequest::Cdg { deck } => Some(raw(self.cdg_bytes(check_deck(deck)?)?)),
+            BlobRequest::SourceCover { source, reference } => {
+                let b = self.source_cover(source, &reference)?;
+                image_mime(&b).map(|mime| Blob { mime, bytes: b })
+            }
         })
     }
 
@@ -936,7 +1031,7 @@ impl App {
         self.bus.emit(&Event::Library);
     }
 
-    fn crate_tracks(&self, id: Option<i64>) -> Result<Vec<Track>> {
+    pub(crate) fn crate_tracks(&self, id: Option<i64>) -> Result<Vec<Track>> {
         let sort = match id {
             Some(i) if self.lib.crate_by_id(i).map_err(text)?.rules.is_none() => SortKey::Position,
             _ => SortKey::Artist,
@@ -970,6 +1065,24 @@ impl App {
                 let p = with_ext(path, &["xml"])?;
                 let lists = vec![(name, tracks.iter().map(|t| t.id).collect())];
                 rekordbox::write(&self.lib, &p, &tracks, &lists, &|t| PathBuf::from(&t.path)).map_err(text)?;
+                p
+            }
+            ListFormat::Traktor => {
+                let p = with_ext(path, &["nml"])?;
+                let lists = [(name, tracks.iter().map(|t| t.id).collect())];
+                traktor::write(&self.lib, &p, &tracks, &lists).map_err(text)?;
+                p
+            }
+            ListFormat::Serato => {
+                if !path.is_absolute() || !path.is_dir() {
+                    return Err(self.tr("Choisissez un dossier.", "Choose a folder.").into());
+                }
+                let paths: Vec<PathBuf> = tracks.iter().map(|t| PathBuf::from(&t.path)).collect();
+                serato::write_crate(path, &name, &paths).map_err(text)?
+            }
+            ListFormat::Cue => {
+                let p = with_ext(path, &["cue"])?;
+                cue::write(&p, &name, &tracks).map_err(text)?;
                 p
             }
             _ => {
@@ -1036,7 +1149,7 @@ impl App {
         }
     }
 
-    /// Reconnaît rekordbox (XML), Traktor (NML), Serato (`_Serato_`), VirtualDJ, Mixxx, Engine DJ et M3U.
+    /// Reconnaît rekordbox (XML), Traktor (NML), Serato (`_Serato_`), VirtualDJ, Mixxx, Engine DJ, CUE et M3U.
     pub fn import_collection(self: &Arc<Self>, path: PathBuf) -> Result<u64> {
         let app = self.clone();
         let label = self.tr("Import de collection", "Importing collection").to_string();
@@ -1055,6 +1168,7 @@ impl App {
                     "sqlite" => (mixxx::read(&path).map_err(text)?, "mixxx"),
                     "db" => (engine_dj::read(&path).map_err(text)?, "enginedj"),
                     "nml" => (traktor::read(&path).map_err(text)?, "traktor"),
+                    "cue" => (cue::read(&path).map_err(text)?, "cue"),
                     "m3u" | "m3u8" => {
                         let paths = m3u::read(&path).map_err(text)?;
                         let name = path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
@@ -1063,7 +1177,7 @@ impl App {
                         app.lib.import(&paths, "m3u", &AtomicBool::new(false), &|_, _| {}).map_err(text)?;
                         (opendeck_library::interop::ForeignLibrary { tracks: vec![], lists: vec![list] }, "m3u")
                     }
-                    _ => return Err("format non reconnu : rekordbox (XML), Traktor (NML), Serato (dossier _Serato_), VirtualDJ (database.xml), Mixxx (mixxxdb.sqlite), Engine DJ (m.db) ou M3U".into()),
+                    _ => return Err("format non reconnu : rekordbox (XML), Traktor (NML), Serato (dossier _Serato_), VirtualDJ (database.xml), Mixxx (mixxxdb.sqlite), Engine DJ (m.db), CUE ou M3U".into()),
                 }
             };
             let r = app.lib.import_foreign(&f, source).map_err(text)?;
@@ -1071,6 +1185,7 @@ impl App {
                 let ids = app.lib.unanalyzed().map_err(text)?;
                 app.analyze_tracks(&ids, Priority::Normal);
             }
+            app.settle_wanted();
             app.bus.emit(&Event::Library);
             ok(r)
         })

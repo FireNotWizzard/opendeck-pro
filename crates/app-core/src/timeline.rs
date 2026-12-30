@@ -1,6 +1,6 @@
 //! Timeline Studio : aperçu, montage automatique et export ; pré-écoute de la bibliothèque.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread::JoinHandle;
@@ -10,6 +10,7 @@ use opendeck_analyzer::SectionKind;
 use opendeck_engine::Frame;
 use opendeck_engine::buffer::TrackBuffer;
 use opendeck_engine::control::EngineHandle;
+use opendeck_engine::decode::StreamingLoad;
 use opendeck_engine::encode::{AudioFormat, create};
 use opendeck_engine::engine::Msg;
 use opendeck_engine::recorder::{cue_sheet, sanitize_file_name, tracklist_text};
@@ -38,14 +39,15 @@ impl Running {
 #[derive(Default)]
 pub struct Preview {
     timeline: Option<Running>,
-    track: Option<(i64, Running)>,
+    /// Morceau écouté : sa fiche, ou `service:identifiant` pour un extrait en ligne.
+    track: Option<(Value, Running)>,
 }
 
 impl Preview {
     pub fn view(&self) -> Value {
         let live = |r: &Running| r.thread.as_ref().is_some_and(|t| !t.is_finished());
         json!({ "playing": self.timeline.as_ref().is_some_and(live),
-            "track": self.track.as_ref().filter(|t| live(&t.1)).map(|t| t.0) })
+            "track": self.track.as_ref().filter(|t| live(&t.1)).map(|t| &t.0) })
     }
 
     pub fn position(&self) -> Option<f64> {
@@ -66,9 +68,9 @@ impl Preview {
 
 impl App {
     /// Charge l'audio d'un clip ; les stems ne sont calculés que si une courbe les utilise.
-    fn clip_audio(&self, c: &Clip, rate: u32, cancel: &AtomicBool) -> Result<ClipAudio> {
+    fn clip_audio(self: &Arc<Self>, c: &Clip, rate: u32, cancel: &AtomicBool) -> Result<ClipAudio> {
         let t = self.lib.track(c.track_id).map_err(text)?;
-        let path = Path::new(&t.path);
+        let path = &self.whole_file(&t)?;
         let frames =
             opendeck_engine::decode::decode_all(path, rate, cancel).map_err(|e| format!("{} : {e}", t.display()))?;
         let stems = if c.automation.stems.iter().any(|s| !s.0.is_empty()) {
@@ -163,7 +165,13 @@ impl App {
     pub fn preview_track(self: &Arc<Self>, id: i64, from: f64) -> Result<()> {
         self.preview_stop();
         let t = self.lib.track(id).map_err(text)?;
-        let load = self.open_stream(Path::new(&t.path))?;
+        let load = self.open_audio(&t)?.0;
+        self.preview_stream(json!(id), load, from)
+    }
+
+    /// Écoute au casque, jamais sur la sortie du public. `tag` : ce que l'interface affiche comme écouté.
+    pub(crate) fn preview_stream(self: &Arc<Self>, tag: Value, load: StreamingLoad, from: f64) -> Result<()> {
+        self.preview_stop();
         let sr = self.engine.sample_rate();
         let (mut tx, rx) = RingBuffer::<Frame>::new(sr as usize / 4);
         self.engine.post(Msg::PreviewStream(Some(Box::new(rx))));
@@ -173,8 +181,13 @@ impl App {
             .name("odp-preview".into())
             .spawn(move || {
                 let mut i = (from.max(0.0) * sr as f64) as isize;
-                while !s.load(Ordering::Relaxed) && (i as usize) < load.buffer.len() {
-                    if !load.buffer.is_ready_at(i) || tx.push(load.buffer.frame(i)).is_err() {
+                while !s.load(Ordering::Relaxed) {
+                    let more = (i as usize) < load.buffer.len();
+                    if !more && load.buffer.is_complete() {
+                        break;
+                    }
+                    // Longueur encore inconnue, bloc pas encore reçu ou tampon plein : on patiente.
+                    if !more || !load.buffer.is_ready_at(i) || tx.push(load.buffer.frame(i)).is_err() {
                         std::thread::sleep(Duration::from_millis(5));
                         continue;
                     }
@@ -184,7 +197,7 @@ impl App {
                 app.touch();
             })
             .map_err(text)?;
-        self.preview.lock().track = Some((id, Running { stop, pos: Arc::default(), thread: Some(thread) }));
+        self.preview.lock().track = Some((tag, Running { stop, pos: Arc::default(), thread: Some(thread) }));
         self.touch();
         Ok(())
     }

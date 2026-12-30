@@ -373,6 +373,36 @@ pub struct ServerPrefs {
     pub user: String,
 }
 
+/// Services de musique et dossier WebDAV. Les identifiants d'application sont ceux que l'utilisateur a créés
+/// chez Spotify et SoundCloud ; mots de passe et jetons restent dans le trousseau du système.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct SourcesPrefs {
+    pub spotify_client: String,
+    pub soundcloud_client: String,
+    pub deezer: bool,
+    /// Numéro du profil public dont les playlists sont affichées.
+    pub deezer_profile: String,
+    pub dav_url: String,
+    pub dav_user: String,
+    /// Place accordée aux morceaux lus depuis un serveur.
+    pub cache_mb: u64,
+}
+
+impl Default for SourcesPrefs {
+    fn default() -> Self {
+        Self {
+            spotify_client: String::new(),
+            soundcloud_client: String::new(),
+            deezer: false,
+            deezer_profile: String::new(),
+            dav_url: String::new(),
+            dav_user: String::new(),
+            cache_mb: 8_192,
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum DmxMode {
@@ -459,6 +489,7 @@ pub struct Settings {
     pub broadcast: BroadcastPrefs,
     pub cloud: CloudPrefs,
     pub server: ServerPrefs,
+    pub sources: SourcesPrefs,
     pub portal: PortalPrefs,
     pub dmx: DmxPrefs,
     /// Préférences propres à l'interface (thème, disposition, raccourcis), opaques pour le cœur.
@@ -533,6 +564,15 @@ impl Settings {
         [&mut c.url, &mut c.user, &mut c.bucket, &mut c.region, &mut c.prefix].into_iter().for_each(|s| line(s, 500));
         c.keep = c.keep.clamp(1, 200);
         [&mut self.server.url, &mut self.server.user].into_iter().for_each(|s| line(s, 500));
+        let x = &mut self.sources;
+        [&mut x.dav_url, &mut x.dav_user].into_iter().for_each(|s| line(s, 500));
+        // Un identifiant d'application n'a ni espace ni ponctuation : le reste est une erreur de copie.
+        for s in [&mut x.spotify_client, &mut x.soundcloud_client] {
+            s.retain(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_');
+            s.truncate(128);
+        }
+        x.deezer_profile = crate::sources::deezer_profile(&x.deezer_profile);
+        x.cache_mb = x.cache_mb.clamp(512, 1 << 20);
         let x = &mut self.dmx;
         line(&mut x.target, 64);
         x.universe = x.universe.min(32_767);

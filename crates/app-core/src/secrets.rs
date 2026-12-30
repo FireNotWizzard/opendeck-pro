@@ -6,8 +6,11 @@ use parking_lot::Mutex;
 
 const SERVICE: &str = "OpenDeck Pro";
 
-/// Emplacements autorisés : l'interface ne peut pas écrire sous un nom arbitraire.
-pub const NAMES: [&str; 5] = ["broadcast", "cloud", "cloud-secret-key", "cloud-passphrase", "server"];
+/// Emplacements que l'interface peut remplir : jamais un nom arbitraire.
+pub const NAMES: [&str; 7] =
+    ["broadcast", "cloud", "cloud-secret-key", "cloud-passphrase", "server", "dav", "soundcloud-secret"];
+/// Jetons obtenus par l'application elle-même, hors de portée de l'interface.
+const TOKENS: [&str; 2] = ["spotify-token", "soundcloud-token"];
 
 #[derive(Default)]
 pub struct Secrets {
@@ -27,7 +30,7 @@ impl Secrets {
 
     /// Enregistre un secret (vide = supprime). Renvoie faux s'il n'a pu être gardé que pour la session.
     pub fn set(&self, name: &str, value: &str) -> Result<bool, String> {
-        if !NAMES.contains(&name) {
+        if !NAMES.contains(&name) && !TOKENS.contains(&name) {
             return Err("secret inconnu".into());
         }
         if value.is_empty() {

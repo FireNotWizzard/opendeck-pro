@@ -1,6 +1,6 @@
 //! Analyse en tâche de fond, dossiers surveillés et analyse pendant les temps morts.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 use std::time::{Duration, Instant};
@@ -47,7 +47,7 @@ impl App {
     fn analyze_one(self: &Arc<Self>, id: i64, cancel: &AtomicBool) -> Result<()> {
         let t = self.lib.track(id).map_err(text)?;
         let tempo = self.settings.read().library.tempo;
-        let frames = decode_all(Path::new(&t.path), RATE, cancel).map_err(|e: DecodeError| text(e))?;
+        let frames = decode_all(&self.whole_file(&t)?, RATE, cancel).map_err(|e: DecodeError| text(e))?;
         let out = analyze(&frames, RATE, &Options { tempo }, cancel, &|_| {}).map_err(text)?;
         drop(frames);
         self.lib.save_analysis(id, &out).map_err(text)?;
@@ -147,6 +147,7 @@ impl App {
                     self.analyze_tracks(&r.added, Priority::Normal);
                 }
                 if !r.added.is_empty() || !r.updated.is_empty() {
+                    self.settle_wanted();
                     self.bus.emit(&Event::Library);
                 }
             }
@@ -163,6 +164,7 @@ impl App {
             if app.settings.read().library.analyze_new {
                 app.analyze_tracks(&r.added, Priority::Normal);
             }
+            app.settle_wanted();
             app.bus.emit(&Event::Library);
             app.touch();
             // Fichiers désignés un par un, dans l'ordre : l'interface les charge là où on les a déposés.
